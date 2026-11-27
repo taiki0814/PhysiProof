@@ -88,6 +88,18 @@ try {
   await verify('profile edit', '/users/me', runner, 200, 'PUT', profile);
   await verify('body values save', '/users/me/vitals', runner, 200, 'PUT', { height: 170, current_weight: 65, target_weight: 64, gender: 'other' });
   await verify('profile persists', '/users/me', runner, 200, 'GET', undefined, data => data.age === 26 || data.user?.age === 26);
+  // Exercise the atomic claim/XP SQL on actual D1, not only the SQLite adapter.
+  const completedMission = randomUUID();
+  await db.prepare(`INSERT INTO user_missions
+    (id,user_id,mission_date,title,description,target_type,target_count,current_count,is_completed)
+    VALUES(?,?,'2000-01-01','Synthetic run','Synthetic run','running',1,1,1)`)
+    .bind(completedMission, runner.userId).run();
+  await verify('completed mission awards XP atomically', '/missions/claim', runner, 200, 'POST', { missionId: completedMission });
+  const awarded = await db.prepare('SELECT level,xp,status_points FROM users WHERE id=?').bind(runner.userId).first();
+  cases.push({ name: 'actual D1 applies level and status reward', passed: awarded.level === 2 && awarded.xp === 0 && awarded.status_points === 3 });
+  await verify('completed mission replay denied', '/missions/claim', runner, 400, 'POST', { missionId: completedMission });
+  const replayed = await db.prepare('SELECT level,xp,status_points FROM users WHERE id=?').bind(runner.userId).first();
+  cases.push({ name: 'actual D1 never awards duplicate XP', passed: JSON.stringify(replayed) === JSON.stringify(awarded) });
   await verify('unrelated profile map denied', '/profiles/' + runner.userId + '/territory-map', outsider, 403);
   await verify('friend request', '/friends/request', runner, 200, 'POST', { target_user_id: friend.userId });
   const pending = await request('/friends/requests', friend);
