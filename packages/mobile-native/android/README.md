@@ -4,8 +4,8 @@
 
 ## ビルド・試す
 
-- JDK17、Android SDK35、Gradle8.11.1、AGP8.9.2。Android8(API26)以上、歩数カウンター搭載の実機が必要。
-- GitHub Actionsの **Build Android Runner** が単体テスト、APKビルド、署名検証、Android 15エミュレーターでの起動テストを実行する。成功したrunのArtifactsから **Foope-Android-debug** をダウンロード。保持30日。Google Play登録・課金・決済情報の登録は行わない。
+- JDK17、Android SDK35、Gradle8.11.1、AGP8.9.2。Android8(API26)以上、WebView107以降、歩数カウンター搭載の実機が必要。古いWebViewでは更新案内を表示する。OSの対応だけではWeb画面の動作を保証しない。
+- GitHub Actionsの **Build Android Runner** が単体テスト、APKビルド、署名検証、Android 8/15エミュレーターでの起動テストを実行する。古いエンジンでは更新案内を検証し、未対応ブリッジ試験は明示的にスキップする。成功したAPI35のArtifactsから **Foope-Android-debug** をダウンロード。保持30日。Google Play登録・課金・決済情報の登録は行わない。
 - Android Studioではこの`android`フォルダーを開き、`runner`を選択。SDKの導入・ライセンス同意は開発者自身で行う。Gradle導入済みなら次のコマンド。
 
 ```powershell
@@ -18,7 +18,7 @@ gradle -p packages/mobile-native/android :runner:testDebugUnitTest :runner:assem
 
 ### インストールと更新
 
-1. 配布された `foope-0.3.1.apk` をAndroid端末へ転送し、ファイルアプリ等から開く。必要な場合は、そのファイルアプリだけ「不明なアプリのインストール」を端末で許可する。インストール後はこの許可を戻せる。端末の警告確認は本人が行う。
+1. 配布された `foope-0.3.2.apk` をAndroid端末へ転送し、ファイルアプリ等から開く。必要な場合は、そのファイルアプリだけ「不明なアプリのインストール」を端末で許可する。インストール後はこの許可を戻せる。端末の警告確認は本人が行う。
 2. foopeを開き、従来のID・パスワード、または下のGoogleログインを選択する。既存アカウント・DBはWebと共通。Chromeとはログイン状態が別。
 3. GoogleログインはChrome等のシステムブラウザーで行う。アプリに表示された8桁コードを入力し、表示されたアカウントへのログインを許可した後、アプリへ戻る。ブラウザーがすでにログイン済みなら、そのアカウントを確認して許可する。新規ユーザーの表示名・年齢入力はWeb版と同じ。
 4. 更新時は同じ署名鍵・同じパッケージIDで `versionCode` を増やしたAPKを上書きする。表示名はfoope、互換性維持のためパッケージIDは `com.physiproof.runner` を継続する。

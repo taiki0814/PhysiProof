@@ -20,6 +20,19 @@ import static org.junit.Assert.*;
 public class AppLaunchTest {
     @Test public void launchesPinnedFoopeAndExposesOnlyTheTrustedAppBridge() throws Exception {
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
+            android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
+            if(!WebRuntime.supports(provider==null?null:provider.versionName,
+                    androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER))){
+                scenario.onActivity(activity -> {
+                    android.widget.TextView notice=activity.findViewById(android.R.id.content).findViewWithTag("foope-webview-update");
+                    assertNotNull("An old engine must show update instructions instead of a blank page",notice);
+                    assertEquals(android.view.View.VISIBLE,notice.getVisibility());
+                    assertTrue(notice.getText().toString().contains("WebViewを更新してください"));
+                });
+                InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+                captureScreen();
+                return;
+            }
             AtomicReference<String> state = new AtomicReference<>("");
             boolean ready = false;
             for (int attempt = 0; attempt < 60; attempt++) {
@@ -59,13 +72,17 @@ public class AppLaunchTest {
             visible.recycle();
             // Gradle uninstalls the test app and removes its external files. The
             // test-only shell captures outside app data before that cleanup.
-            try (ParcelFileDescriptor descriptor = InstrumentationRegistry.getInstrumentation().getUiAutomation()
-                    .executeShellCommand("screencap -p /sdcard/Download/foope-app-launch.png");
-                 FileInputStream output = new FileInputStream(descriptor.getFileDescriptor())) {
-                byte[] buffer = new byte[1024];
-                while (output.read(buffer) != -1) { /* Wait for capture completion. */ }
-            }
+            captureScreen();
             assertTrue("Login DOM exists but the Android screen is blank", coloredPixels>100);
+        }
+    }
+
+    private static void captureScreen() throws Exception {
+        try (ParcelFileDescriptor descriptor = InstrumentationRegistry.getInstrumentation().getUiAutomation()
+                .executeShellCommand("screencap -p /sdcard/Download/foope-app-launch.png");
+             FileInputStream output = new FileInputStream(descriptor.getFileDescriptor())) {
+            byte[] buffer = new byte[1024];
+            while (output.read(buffer) != -1) { /* Wait for capture completion. */ }
         }
     }
 }

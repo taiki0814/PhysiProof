@@ -200,6 +200,10 @@ public class BridgeLifecycleTest {
     }
 
     private static ActivityScenario<MainActivity> fixture(String top) throws Exception {
+        android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
+        assumeTrue("Native bridge cases require a supported WebView; the update screen is tested separately",
+            WebRuntime.supports(provider==null?null:provider.versionName,
+                androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)));
         ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class);
         try {
             scenario.onActivity(activity -> {

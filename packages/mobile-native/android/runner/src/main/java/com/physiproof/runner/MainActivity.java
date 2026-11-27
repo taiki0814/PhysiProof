@@ -89,6 +89,17 @@ public class MainActivity extends Activity {
         connectionError.setVisibility(View.GONE);
         root.addView(connectionError,new FrameLayout.LayoutParams(-1,-1));
         setContentView(root);
+        android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
+        if(!WebRuntime.supports(provider==null?null:provider.versionName,
+                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER))){
+            notice.setTag("foope-webview-update");
+            notice.setText("WebViewを更新してください\n\nこの端末のWeb表示機能が古いため、foopeを開けません。Google ChromeまたはAndroidシステムのWebViewを更新し、アプリを開き直してください。WebView 107以降が必要です。");
+            retry.setText("Web版をブラウザーで開く");
+            retry.setOnClickListener(view -> openBrowser(Uri.parse(ORIGIN)));
+            progress.setVisibility(View.GONE);
+            connectionError.setVisibility(View.VISIBLE);
+            return;
+        }
         WebSettings s=web.getSettings();
         s.setUserAgentString(s.getUserAgentString()+" FoopeAndroid/"+BuildConfig.VERSION_NAME);
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
