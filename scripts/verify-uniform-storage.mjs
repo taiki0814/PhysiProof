@@ -9,9 +9,9 @@ import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {randomUUID} from 'node:crypto';
 import {deflateSync} from 'node:zlib';
-import {DatabaseSync} from 'node:sqlite';
 import {build} from 'esbuild';
 import {Miniflare,Log,LogLevel} from 'miniflare';
+import {unstable_splitSqlQuery} from 'wrangler';
 
 const root=resolve(import.meta.dirname,'..');
 const state=await mkdtemp(join(tmpdir(),'physiproof-uniform-storage-'));
@@ -49,32 +49,21 @@ const payload={kind:'pattern',name:'Synthetic persistence check',category:'Verif
   status:'draft',sort_order:0,revision:0,png_data_url:dataUrl,thumbnail_data_url:dataUrl,color_mode:'original',placement:'body',scale:100,drawing_source,color_regions};
 try{
   await runtime.ready;
+  console.log(JSON.stringify({stage:'runtime-ready',provider}));
   const db=await runtime.getD1Database('DB');
   const migrations=join(root,'packages/backend/migrations');
-  // D1 exec() splits on newlines and cannot apply multiline triggers. Use the
-  // SQLite parser to identify complete statements, then D1's prepared API.
-  const parser=new DatabaseSync(':memory:');
-  try {
-    for(const name of (await readdir(migrations)).filter(n=>/^\d{4}.*\.sql$/.test(n)).sort()){
-      let sql='';
-      for(const char of await readFile(join(migrations,name),'utf8')){
-        sql+=char;if(char!==';')continue;
-        let statement;
-        try{statement=parser.prepare(sql);}catch(error){
-          if(/incomplete input|unrecognized token|did not contain a statement/.test(error.message))continue;
-          throw error;
-        }
-        try{statement.run();}catch(error){
-          // A semicolon inside a leading SQL comment yields an empty native
-          // statement; keep accumulating until the following real statement.
-          if(error.code==='ERR_INVALID_STATE'&&/finalized/.test(error.message))continue;
-          throw error;
-        }
-        await db.prepare(sql).run();sql='';
-      }
-      check(!sql.replace(/--[^\n]*/g,'').trim(),'Unterminated migration statement: '+name);
+  // Use Wrangler's D1 splitter to keep multiline triggers intact. Execute
+  // each migration on real D1 without probing partial SQL in node:sqlite.
+  for(const name of (await readdir(migrations)).filter(n=>/^\d{4}.*\.sql$/.test(n)).sort()){
+    try {
+      const statements=unstable_splitSqlQuery(await readFile(join(migrations,name),'utf8'));
+      check(statements.length>0,'Empty migration: '+name);
+      await db.batch(statements.map(sql=>db.prepare(sql)));
+    }catch(error){
+      throw new Error('D1 migration failed: '+name,{cause:error});
     }
-  }finally{parser.close();}
+  }
+  console.log(JSON.stringify({stage:'migrations-applied',provider}));
   await db.prepare('INSERT INTO users(id,login_id,password_hash,name,role) VALUES(?,?,?,?,?)').bind(fixtureId,loginId,password,'Synthetic administrator','admin').run();
   let response=await request('/auth/login',{method:'POST',body:{loginId,password},proof:false,identity:false});
   check(response.status===200,'Fixture login should succeed');
@@ -100,6 +89,7 @@ try{
 
   // Restart the runtime against the same on-disk storage, not a memory mock.
   await runtime.dispose();runtime=new Miniflare(options);await runtime.ready;
+  console.log(JSON.stringify({stage:'runtime-restarted',provider}));
   response=await request('/admin/uniform-assets/'+asset.id+'/image/1/full');
   check(response.status===200&&Buffer.from(await response.arrayBuffer()).equals(png),'PNG and administrator session must survive restart');
   check(JSON.stringify((await(await request('/uniform-assets/'+asset.id+'/versions/1/regions')).json()).regions)===JSON.stringify(color_regions),'Part map must survive process restart');

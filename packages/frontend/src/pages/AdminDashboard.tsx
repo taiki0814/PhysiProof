@@ -769,7 +769,7 @@ const AdminDashboard: React.FC = () => {
       else unaudited++;
     });
     
-    const total = dataList.length || 1;
+    const total = dataList.length;
     return { legitimate, suspicious, fraudulent, unaudited, total };
   };
 
@@ -780,10 +780,11 @@ const AdminDashboard: React.FC = () => {
     const r = 30;
     const circ = 2 * Math.PI * r;
     
-    const pLegit = stats.legitimate / stats.total;
-    const pSusp = stats.suspicious / stats.total;
-    const pFraud = stats.fraudulent / stats.total;
-    const pUn = stats.unaudited / stats.total;
+    const denominator = Math.max(1, stats.total);
+    const pLegit = stats.legitimate / denominator;
+    const pSusp = stats.suspicious / denominator;
+    const pFraud = stats.fraudulent / denominator;
+    const pUn = stats.unaudited / denominator;
     
     const sLegit = circ * pLegit;
     const sSusp = circ * pSusp;
@@ -968,8 +969,8 @@ const AdminDashboard: React.FC = () => {
                 <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem', color: '#00ff88', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '0.5rem' }}><AppIcon name="monitor" /> システム状態とヘルスステータス</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', fontSize: '0.8rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#8a8a93' }}>Database (D1 Connection):</span>
-                    <span style={{ color: '#00ff88', fontWeight: 'bold' }}><AppIcon name="success" /> ONLINE / HEALTHY</span>
+                    <span style={{ color: '#8a8a93' }}>管理APIのデータ取得:</span>
+                    <span style={{ color: summary && !error ? '#00ff88' : '#8a8a93', fontWeight: 'bold' }}>{summary && !error ? '取得済み' : '未確認'}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#8a8a93' }}>Edge Runtime environment:</span>
@@ -977,7 +978,7 @@ const AdminDashboard: React.FC = () => {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#8a8a93' }}>AI API (Gemini Gateway):</span>
-                    <span style={{ color: '#00ff88', fontWeight: 'bold' }}><AppIcon name="success" /> READY</span>
+                    <span style={{ color: '#8a8a93' }}>疎通未確認</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
                     <span style={{ color: '#8a8a93' }}>Device Integrity Service:</span>

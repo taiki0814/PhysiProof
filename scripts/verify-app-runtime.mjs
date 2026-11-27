@@ -7,9 +7,9 @@ import { randomUUID, createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
 import { build } from 'esbuild';
 import { Miniflare, Log, LogLevel } from 'miniflare';
+import { unstable_splitSqlQuery } from 'wrangler';
 
 const root = resolve(import.meta.dirname, '..');
 const evidenceDir = join(root, '.android-local', 'verification-20261127');
@@ -44,22 +44,17 @@ async function verify(name, path, account, expected = 200, method = 'GET', body,
   return result.data;
 }
 async function applyMigrations(db) {
-  const parser = new DatabaseSync(':memory:');
-  try {
-    for (const name of (await readdir(join(root, 'packages/backend/migrations'))).filter(n => /^\d{4}.*\.sql$/.test(n)).sort()) {
-      let sql = '';
-      for (const character of await readFile(join(root, 'packages/backend/migrations', name), 'utf8')) {
-        sql += character; if (character !== ';') continue;
-        let statement;
-        try { statement = parser.prepare(sql); }
-        catch (error) { if (/incomplete input|unrecognized token|did not contain a statement/.test(error.message)) continue; throw error; }
-        try { statement.run(); }
-        catch (error) { if (error.code === 'ERR_INVALID_STATE' && /finalized/.test(error.message)) continue; throw error; }
-        await db.prepare(sql).run(); sql = '';
-      }
-      assert.equal(sql.replace(/--[^\n]*/g, '').trim(), '', 'Unterminated migration ' + name);
+  const migrations = join(root, 'packages/backend/migrations');
+  // Keep compound trigger statements intact and execute each file on D1.
+  for (const name of (await readdir(migrations)).filter(n => /^\d{4}.*\.sql$/.test(n)).sort()) {
+    try {
+      const statements = unstable_splitSqlQuery(await readFile(join(migrations, name), 'utf8'));
+      assert.ok(statements.length, 'Empty migration: ' + name);
+      await db.batch(statements.map(sql => db.prepare(sql)));
+    } catch (error) {
+      throw new Error('D1 migration failed: ' + name, { cause: error });
     }
-  } finally { parser.close(); }
+  }
 }
 try {
   console.log(JSON.stringify({ stage: 'initializing-runtime' }));
