@@ -449,6 +449,7 @@ const Dashboard: React.FC = () => {
             target_calories_consumed: dbUser.target_calories_consumed || null,
             gender: dbUser.gender || null,
             age: dbUser.age || null,
+            territory_map_visibility: dbUser.territory_map_visibility ?? 'private',
             height: dbUser.height || null,
             level: dbUser.level || 1,
             xp: dbUser.xp || 0,

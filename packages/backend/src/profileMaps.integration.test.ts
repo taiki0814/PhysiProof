@@ -16,15 +16,27 @@ let native: any;
 const owner = randomUUID(), friend = randomUUID(), outsider = randomUUID();
 const polygon = '[[35,139],[35,139.002],[35.002,139.002],[35.002,139]]';
 const geometry = JSON.stringify({type:'Polygon',coordinates:[[[139,35],[139.002,35],[139.002,35.002],[139,35.002],[139,35]]]});
-const statement = (sql: string, args: unknown[] = []): any => ({
-  bind: (...values: unknown[]) => statement(sql, values),
-  first: async () => native.prepare(sql).get(...args) ?? null,
-  all: async () => ({ success: true, results: native.prepare(sql).all(...args) }),
-  run: async () => ({ success: true, meta: { changes: Number(native.prepare(sql).run(...args).changes) } }),
-});
+const statement = (sql: string, args: unknown[] = []): any => {
+  const execute = () => {
+    const prepared = native.prepare(sql);
+    if (prepared.columns().length) {
+      // D1 returns rows for both SELECT and UPDATE ... RETURNING inside a batch.
+      const results = prepared.all(...args);
+      return { success: true, results, meta: { changes: /^\s*SELECT\b/i.test(sql) ? 0 : results.length } };
+    }
+    return { success: true, results: [], meta: { changes: Number(prepared.run(...args).changes) } };
+  };
+  return {
+    bind: (...values: unknown[]) => statement(sql, values),
+    first: async () => native.prepare(sql).get(...args) ?? null,
+    all: async () => execute(),
+    run: async () => execute(),
+    execute,
+  };
+};
 const db = { prepare: statement, batch: async (items: any[]) => {
   native.exec('BEGIN');
-  try { const result = []; for (const item of items) result.push(await item.run()); native.exec('COMMIT'); return result; }
+  try { const result = items.map(item => item.execute()); native.exec('COMMIT'); return result; }
   catch(e) { native.exec('ROLLBACK'); throw e; }
 } } as unknown as D1Database;
 let tokens: Record<string,string>;
@@ -144,7 +156,8 @@ describeSQLite('age and profile territory privacy', () => {
     sql(`INSERT INTO running_sessions(id,user_id,activity_mode,status,distance_m,duration_sec,started_at,completed_at)
       VALUES(?,?,'personal','completed',400,120,datetime('now','-2 minutes'),CURRENT_TIMESTAMP)`,session,owner);
     const payload = {user_id:owner,activity_session_id:session,latitude:35,longitude:139,area_polygon:polygon,area_sqm:40000,time_period:'morning'};
-    expect((await request('/territories',owner,'POST',payload)).status).toBe(200);
+    const saved = await request('/territories',owner,'POST',payload);
+    expect(saved.status, await saved.text()).toBe(200);
     expect(rows('SELECT * FROM personal_territory_history WHERE claim_key=?','run:'+session)).toHaveLength(1);
     expect((await request('/territories',owner,'POST',payload)).status).toBe(409);
     sql('DELETE FROM territories WHERE user_id=?',owner);

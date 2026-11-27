@@ -1263,10 +1263,6 @@ export const MapView: React.FC<MapViewProps> = ({
           <div style={{ fontSize: '1.05rem', fontWeight: 'bold', color: '#00ff88', marginTop: '2px', fontFamily: 'monospace' }}>
             {totalOwnAreaSqKm.toFixed(6)} <span style={{ fontSize: '0.65rem' }}>sq km</span>
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', borderTop: '1px solid rgba(0, 229, 255, 0.15)', paddingTop: '4px', fontSize: '0.55rem' }}>
-            <span style={{ color: 'rgba(0, 229, 255, 0.5)' }}>PLAYERS ACTIVE:</span>
-            <span style={{ fontWeight: 'bold', color: '#fff' }}>247</span>
-          </div>
         </div>
 
         {/* HUD 左下: USER XP & RANK */}

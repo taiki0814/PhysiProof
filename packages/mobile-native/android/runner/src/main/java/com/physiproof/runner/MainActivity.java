@@ -38,15 +38,17 @@ import androidx.webkit.WebViewFeature;
 import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.function.Consumer;
 
 public class MainActivity extends Activity {
     private static final String ORIGIN = AppNavigation.ORIGIN;
     private WebView web;
     private ProgressBar progress;
     private LinearLayout connectionError;
-    private JavaScriptReplyProxy pendingReply;
-    private JSONObject pendingStart;
-    private String pendingId;
+    private Consumer<Boolean> pendingRunPermission;
+    private boolean requestingRunPermission;
+    private int reservedRunStart;
+    private String startingRunSession;
     private ValueCallback<Uri[]> chooser;
     private GeolocationPermissions.Callback geoCallback;
     private String geoOrigin;
@@ -99,6 +101,7 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){
+                disarmRunStart();
                 if(chooser!=null){chooser.onReceiveValue(null);chooser=null;}
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
@@ -114,7 +117,7 @@ public class MainActivity extends Activity {
             @Override public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
                 if(!trusted(Uri.parse(origin))){callback.invoke(origin,false,false);return;}
                 if(granted(Manifest.permission.ACCESS_FINE_LOCATION)){callback.invoke(origin,true,false);return;}
-                if(geoCallback!=null||pendingReply!=null||healthPermissionReply!=null){callback.invoke(origin,false,false);return;}
+                if(geoCallback!=null||requestingRunPermission||healthPermissionReply!=null){callback.invoke(origin,false,false);return;}
                 geoCallback=callback;geoOrigin=origin;
                 requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},101);
             }
@@ -148,7 +151,7 @@ public class MainActivity extends Activity {
                     if(action.equals("status")){respond(reply,id,healthImport==null?new JSONObject().put("supported",false).put("authorized",false):healthImport.state());return;}
                     if(healthImport==null||!healthImport.supported()){respondError(reply,id,"外部連携の取り込みにはAndroid 14以降の対応端末が必要です。");return;}
                     if(action.equals("authorize")){
-                        if(healthPermissionReply!=null||pendingReply!=null||geoCallback!=null){respondError(reply,id,"別の権限確認中です。閉じてから再試行してください。");return;}
+                        if(healthPermissionReply!=null||requestingRunPermission||geoCallback!=null){respondError(reply,id,"別の権限確認中です。閉じてから再試行してください。");return;}
                         if(healthImport.authorized()){respond(reply,id,healthImport.state());return;}
                         healthPermissionReply=reply;healthPermissionId=id;requestPermissions(HealthImport.PERMISSIONS,104);
                     }else if(action.equals("read")){
@@ -161,27 +164,41 @@ public class MainActivity extends Activity {
             });
             WebViewCompat.addWebMessageListener(web,"PhysiProofMotion",Collections.singleton(ORIGIN),(view,message,sourceOrigin,isMainFrame,reply)->{
                 if(!isMainFrame||!trusted(sourceOrigin)||!trusted(Uri.parse(view.getUrl()==null?"":view.getUrl())))return;
+                String id="";
                 try {
                     JSONObject command=new JSONObject(message.getData());
-                    String id=command.getString("id"),action=command.getString("command");
+                    id=command.getString("id");
+                    String replyId=id,action=command.getString("command");
                     if(action.equals("capabilities")||action.equals("snapshot"))respond(reply,id,RunService.snapshot(hasCounter()));
                     else if(action.equals("start")){
-                        if(pendingReply!=null||geoCallback!=null||healthPermissionReply!=null){respondError(reply,id,"権限の確認中です。許可の画面を閉じてから再試行してください。");return;}
+                        if(requestingRunPermission||geoCallback!=null||healthPermissionReply!=null){respondError(reply,id,"権限の確認中です。許可の画面を閉じてから再試行してください。");return;}
                         if(!hasCounter()){respondError(reply,id,"この端末には歩数センサーがありません。");return;}
-                        String session=command.getString("session_id"),token=command.getString("access_token");
+                        String session=command.optString("session_id"),token=command.optString("access_token");
                         if(!session.matches("[a-fA-F0-9-]{36}")||!token.matches("[a-f0-9]{64}")){respondError(reply,id,"走行の本人確認が必要です。");return;}
-                        pendingReply=reply;pendingId=id;pendingStart=command;
                         ArrayList<String> permissions=new ArrayList<>();
                         if(!granted(Manifest.permission.ACCESS_FINE_LOCATION)){
                             permissions.add(Manifest.permission.ACCESS_FINE_LOCATION);permissions.add(Manifest.permission.ACCESS_COARSE_LOCATION);
                         }
                         if(Build.VERSION.SDK_INT>=29&&!granted(Manifest.permission.ACTIVITY_RECOGNITION))permissions.add(Manifest.permission.ACTIVITY_RECOGNITION);
                         if(Build.VERSION.SDK_INT>=33&&!granted(Manifest.permission.POST_NOTIFICATIONS))permissions.add(Manifest.permission.POST_NOTIFICATIONS);
-                        if(permissions.isEmpty())beginRun();else requestPermissions(permissions.toArray(new String[0]),102);
-                    } else if(action.equals("finish")) RunService.finish(value->runOnUiThread(()->respond(reply,id,value)));
-                    else if(action.equals("cancel")){RunService.cancel();respond(reply,id,RunService.snapshot(hasCounter()));}
+                        if(permissions.isEmpty())beginRun(command,reply,id);
+                        else {
+                            armRunPermission(session,proceed->{
+                                if(proceed)beginRun(command,reply,replyId);
+                                else respondError(reply,replyId,"計測の開始を中止しました。");
+                            });
+                            try {requestPermissions(permissions.toArray(new String[0]),102);}
+                            catch(RuntimeException error){requestingRunPermission=false;disarmRunStart();}
+                        }
+                    } else if(action.equals("finish")) RunService.finish(hasCounter(),value->respond(reply,replyId,value));
+                    else if(action.equals("cancel")){
+                        String session=command.optString("session_id","");
+                        if(session.isEmpty()||session.equals(startingRunSession))disarmRunStart();
+                        RunService.cancel(session);
+                        respond(reply,id,RunService.snapshot(hasCounter()));
+                    }
                     else respondError(reply,id,"未対応の計測操作です。");
-                } catch(Exception error){ /* Never include credential-bearing requests in logs. */ }
+                } catch(Exception error){respondError(reply,id,"計測操作を確認できませんでした。");}
             });
         }
         web.loadUrl(ORIGIN+"/dashboard");
@@ -192,24 +209,49 @@ public class MainActivity extends Activity {
     }
     private void showConnectionError(){progress.setVisibility(View.GONE);connectionError.setVisibility(View.VISIBLE);}
     private boolean hasCounter(){return ((SensorManager)getSystemService(SENSOR_SERVICE)).getDefaultSensor(Sensor.TYPE_STEP_COUNTER)!=null;}
-    private void beginRun(){
-        if(pendingReply==null)return;
+    private void beginRun(JSONObject command,JavaScriptReplyProxy reply,String id){
         if(!granted(Manifest.permission.ACCESS_FINE_LOCATION)||(Build.VERSION.SDK_INT>=29&&!granted(Manifest.permission.ACTIVITY_RECOGNITION))){
-            respondError(pendingReply,pendingId,"位置情報と身体活動の許可が必要です。設定を確認して再試行してください。");clearPending();return;
+            respondError(reply,id,"位置情報と身体活動の許可が必要です。設定を確認して再試行してください。");return;
         }
-        Intent intent=new Intent(this,RunService.class).putExtra("session",pendingStart.optString("session_id")).putExtra("token",pendingStart.optString("access_token")).putExtra("fast",pendingStart.optBoolean("high_frequency",false));
-        if(!RunService.prepareStart()){respondError(pendingReply,pendingId,"別の走行を計測中、または終了処理中です。");clearPending();return;}
-        try {startForegroundService(intent);respond(pendingReply,pendingId,RunService.snapshot(hasCounter()));}
-        catch(Exception error){respondError(pendingReply,pendingId,"計測サービスを開始できませんでした。アプリを開いて再試行してください。");}
-        clearPending();
+        int reservation=RunService.prepareStart();
+        if(reservation==0){respondError(reply,id,"別の走行を計測中、または終了処理中です。");return;}
+        reservedRunStart=reservation;
+        startingRunSession=command.optString("session_id");
+        Intent intent=new Intent(this,RunService.class).putExtra("session",command.optString("session_id"))
+            .putExtra("token",command.optString("access_token")).putExtra("fast",command.optBoolean("high_frequency",false))
+            .putExtra("reservation",reservation);
+        // The visible activity starts the service. Only a claimed start is promoted to foreground.
+        try {startService(intent);respond(reply,id,RunService.snapshot(hasCounter()));}
+        catch(Exception error){
+            disarmRunStart();
+            respondError(reply,id,"計測サービスを開始できませんでした。アプリを開いて再試行してください。");
+        }
     }
-    private void clearPending(){pendingReply=null;pendingStart=null;pendingId=null;}
+    void armRunPermission(String session,Consumer<Boolean> completion){
+        requestingRunPermission=true;
+        startingRunSession=session;
+        pendingRunPermission=completion;
+    }
+    private void completeRunPermission(boolean proceed){
+        Consumer<Boolean> completion=pendingRunPermission;
+        pendingRunPermission=null;
+        if(completion!=null)completion.accept(proceed);
+    }
+    private void disarmRunStart(){
+        completeRunPermission(false);
+        RunService.abandonStart(reservedRunStart);
+        reservedRunStart=0;
+        startingRunSession=null;
+    }
     private void respond(JavaScriptReplyProxy reply,String id,JSONObject data){try{reply.postMessage(new JSONObject().put("id",id).put("data",data).toString());}catch(Exception ignored){}}
     private void respondError(JavaScriptReplyProxy reply,String id,String error){try{reply.postMessage(new JSONObject().put("id",id).put("error",error).toString());}catch(Exception ignored){}}
     @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] result){
         super.onRequestPermissionsResult(code,permissions,result);
         if(code==101&&geoCallback!=null){geoCallback.invoke(geoOrigin,granted(Manifest.permission.ACCESS_FINE_LOCATION),false);geoCallback=null;}
-        if(code==102)beginRun();
+        if(code==102){
+            requestingRunPermission=false;
+            completeRunPermission(trusted(Uri.parse(web.getUrl()==null?"":web.getUrl())));
+        }
         if(code==104&&healthPermissionReply!=null){if(healthImport!=null)respond(healthPermissionReply,healthPermissionId,healthImport.state());healthPermissionReply=null;healthPermissionId=null;}
     }
     @Override protected void onActivityResult(int code,int result,Intent data){
@@ -228,5 +270,5 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
     @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
     @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
-    @Override public void onDestroy(){if(chooser!=null)chooser.onReceiveValue(null);if(healthImport!=null)healthImport.close();web.destroy();super.onDestroy();}
+    @Override public void onDestroy(){disarmRunStart();if(chooser!=null)chooser.onReceiveValue(null);if(healthImport!=null)healthImport.close();web.destroy();super.onDestroy();}
 }

@@ -1914,14 +1914,14 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
           return c.json({ error: 'このミッションの報酬は既に受け取り済みです。' }, 400);
         }
 
-        const claimResult = await db.prepare("UPDATE user_missions SET claimed = 1 WHERE id = ? AND user_id = ? AND target_type = 'running' AND is_completed = 1 AND claimed = 0")
-          .bind(missionId, user.sub)
-          .run();
-        if (!claimResult.meta.changes) {
+        const claim = db.prepare(`UPDATE user_missions SET claimed = 1
+          WHERE id = ? AND user_id = ? AND target_type = 'running' AND is_completed = 1 AND claimed = 0
+            AND EXISTS (SELECT 1 FROM users WHERE id = user_missions.user_id)`)
+          .bind(missionId, user.sub);
+        const xpResult = await awardXp(db, user.sub, 100, claim);
+        if (!xpResult) {
           return c.json({ error: 'このミッションの報酬は既に受け取り済みです。' }, 400);
         }
-
-        const xpResult = await addXpAndCheckLevelUp(db, user.sub, 100);
 
         return c.json({ 
           success: true, 
@@ -2875,17 +2875,20 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
       const teamId = crypto.randomUUID();
 
       try {
-        const existing = await db.prepare('SELECT id FROM teams WHERE name = ?').bind(name).first();
-        if (existing) {
-          return c.json({ error: '同名のチームが既に存在します。' }, 400);
-        }
-
-        await db.batch([
-          db.prepare('INSERT INTO teams (id, name, owner_id) VALUES (?, ?, ?)')
-            .bind(teamId, name, user.sub),
-          db.prepare('UPDATE users SET team_id = ? WHERE id = ?')
-            .bind(teamId, user.sub)
+        const [, membership] = await db.batch([
+          db.prepare(`INSERT INTO teams (id, name, owner_id)
+            SELECT ?, ?, id FROM users WHERE id = ? AND team_id IS NULL
+              AND NOT EXISTS (SELECT 1 FROM teams WHERE name = ?)`)
+            .bind(teamId, name, user.sub, name),
+          db.prepare(`UPDATE users SET team_id = ? WHERE id = ? AND team_id IS NULL
+            AND EXISTS (SELECT 1 FROM teams WHERE id = ? AND owner_id = users.id)`)
+            .bind(teamId, user.sub, teamId)
         ]);
+
+        if (!membership.meta.changes) {
+          const existing = await db.prepare('SELECT id FROM teams WHERE name = ?').bind(name).first();
+          return c.json({ error: existing ? '同名のチームが既に存在します。' : '既にチームに所属しています。' }, 400);
+        }
 
         return c.json({ success: true, teamId, name });
       } catch (e: any) {
@@ -2909,10 +2912,14 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
           return c.json({ error: '指定されたチームが存在しません。' }, 404);
         }
 
-        await db.batch([
-          db.prepare('UPDATE users SET team_id = ? WHERE id = ?')
-            .bind(team_id, user.sub)
-        ]);
+        const membership = await db.prepare(`UPDATE users SET team_id = ?
+          WHERE id = ? AND team_id IS NULL AND EXISTS (
+            SELECT 1 FROM teams JOIN users AS leader ON leader.id = teams.owner_id
+            WHERE teams.id = ? AND (leader.id = users.id OR leader.team_id = teams.id)
+          )`).bind(team_id, user.sub, team_id).run();
+        if (!membership.meta.changes) {
+          return c.json({ error: '既にチームに所属しているか、参加先のリーダーが不在です。' }, 400);
+        }
 
         return c.json({ success: true, teamId: team_id, name: team.name });
       } catch (e: any) {
@@ -2929,14 +2936,14 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
       const db = c.env.DB;
 
       try {
-        const dbUser = await db.prepare('SELECT team_id FROM users WHERE id = ?').bind(user.sub).first<{ team_id: string | null }>();
-        if (!dbUser || !dbUser.team_id) {
-          return c.json({ error: 'チームに所属していません。' }, 400);
+        const membership = await db.prepare(`UPDATE users SET team_id = NULL
+          WHERE id = ? AND team_id IS NOT NULL AND NOT EXISTS (
+            SELECT 1 FROM teams JOIN users AS member ON member.team_id = teams.id
+            WHERE teams.id = users.team_id AND teams.owner_id = users.id AND member.id <> users.id
+          )`).bind(user.sub).run();
+        if (!membership.meta.changes) {
+          return c.json({ error: 'チームに所属していないか、他のメンバーがいるためリーダーは脱退できません。' }, 400);
         }
-
-        await db.batch([
-          db.prepare('UPDATE users SET team_id = NULL WHERE id = ?').bind(user.sub)
-        ]);
 
         return c.json({ success: true, message: 'チームを脱退しました。' });
       } catch (e: any) {
@@ -3683,49 +3690,52 @@ async function addXpAndCheckLevelUp(
   db: D1Database,
   userId: string,
   xpAmount: number
-): Promise<{ levelUp: boolean; newLevel: number; newXp: number; newStatusPoints: number }> {
-  const user = await db.prepare('SELECT level, xp, status_points FROM users WHERE id = ?')
-    .bind(userId)
-    .first<{ level: number | null, xp: number | null, status_points: number | null }>();
+) {
+  return await awardXp(db, userId, xpAmount) ?? { levelUp: false, newLevel: 1, newXp: 0, newStatusPoints: 0 };
+}
 
-  if (!user) {
-    return { levelUp: false, newLevel: 1, newXp: 0, newStatusPoints: 0 };
-  }
+async function awardXp(db: D1Database, userId: string, xpAmount: number, claim?: D1PreparedStatement) {
+  // Within the D1 transaction, changes() reads the preceding claim update.
+  // Compute XP from the current row so another award cannot overwrite it.
+  const statements = [
+    db.prepare('SELECT COALESCE(NULLIF(level, 0), 1) AS level FROM users WHERE id = ?').bind(userId),
+    ...(claim ? [claim] : []),
+    db.prepare(`WITH RECURSIVE progress(level, xp, status_points) AS (
+      SELECT COALESCE(NULLIF(level, 0), 1), COALESCE(xp, 0) + ?, COALESCE(status_points, 0)
+      FROM users WHERE id = ? ${claim ? 'AND changes() = 1' : ''}
+      UNION ALL
+      SELECT level + 1, xp - level * 100, status_points + 3 FROM progress WHERE xp >= level * 100
+    )
+    UPDATE users SET (level, xp, status_points) = (SELECT level, xp, status_points FROM progress WHERE xp < level * 100)
+    WHERE id = ? AND EXISTS (SELECT 1 FROM progress)
+    RETURNING level, xp, status_points`).bind(xpAmount, userId, userId),
+  ];
+  const [before, ...writes] = await db.batch<{ level: number; xp: number; status_points: number }>(statements);
+  const updated = writes[writes.length - 1].results[0];
+  if (!updated) return null;
 
-  let currentLevel = user.level || 1;
-  let currentXp = (user.xp || 0) + xpAmount;
-  let currentStatusPoints = user.status_points || 0;
-  let levelUpOccurred = false;
-
-  while (currentXp >= currentLevel * 100) {
-    currentXp -= currentLevel * 100;
-    currentLevel += 1;
-    currentStatusPoints += 3;
-    levelUpOccurred = true;
-  }
-
-  await db.prepare('UPDATE users SET level = ?, xp = ?, status_points = ? WHERE id = ?')
-    .bind(currentLevel, currentXp, currentStatusPoints, userId)
-    .run();
-
-  if (levelUpOccurred) {
-    const notifId = crypto.randomUUID();
-    await db.prepare('INSERT INTO notifications (id, user_id, title, message, type) VALUES (?, ?, ?, ?, ?)')
-      .bind(
-        notifId,
-        userId,
-        '🎉 レベルアップ！',
-        `おめでとうございます！レベル ${currentLevel} に到達しました。ステータスポイントが 3 ポイント付与されました。`,
-        'level_up'
-      )
-      .run();
+  const levelUp = updated.level > before.results[0].level;
+  if (levelUp) {
+    try {
+      await db.prepare('INSERT INTO notifications (id, user_id, title, message, type) VALUES (?, ?, ?, ?, ?)')
+        .bind(
+          crypto.randomUUID(),
+          userId,
+          '🎉 レベルアップ！',
+          `おめでとうございます！レベル ${updated.level} に到達しました。ステータスポイントが 3 ポイント付与されました。`,
+          'level_up'
+        )
+        .run();
+    } catch (error) {
+      console.error('Failed to send level-up notification:', error);
+    }
   }
 
   return {
-    levelUp: levelUpOccurred,
-    newLevel: currentLevel,
-    newXp: currentXp,
-    newStatusPoints: currentStatusPoints
+    levelUp,
+    newLevel: updated.level,
+    newXp: updated.xp,
+    newStatusPoints: updated.status_points
   };
 }
 

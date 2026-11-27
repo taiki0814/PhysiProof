@@ -1,0 +1,162 @@
+/** Full API smoke against disposable real workerd/D1/KV, never production.
+ * --serve keeps the same isolated database available for manual browser QA.
+ * Credentials are random fixture-only values, saved only to an ignored local file.
+ */
+import assert from 'node:assert/strict';
+import { randomUUID, createHash } from 'node:crypto';
+import { mkdtemp, mkdir, readdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { build } from 'esbuild';
+import { Miniflare, Log, LogLevel } from 'miniflare';
+
+const root = resolve(import.meta.dirname, '..');
+const evidenceDir = join(root, '.android-local', 'verification-20261127');
+await mkdir(evidenceDir, { recursive: true });
+const state = await mkdtemp(join(tmpdir(), 'foope-system-qa-'));
+console.log(JSON.stringify({ stage: 'bundling', synthetic: true }));
+const bundled = await build({ absWorkingDir: root, entryPoints: ['packages/backend/src/index.ts'], bundle: true, format: 'esm', platform: 'browser', write: false });
+const runtime = new Miniflare({ modules: true, script: bundled.outputFiles[0].text, compatibilityDate: '2024-04-03',
+  host: '127.0.0.1', port: process.argv.includes('--serve') ? 8790 : 0,
+  d1Databases: { DB: 'foope-system-qa' }, d1Persist: join(state, 'd1'),
+  kvNamespaces: { UNIFORM_ASSETS_KV: 'foope-system-qa' }, kvPersist: join(state, 'kv'),
+  outboundService: () => new Response('External providers are disabled in this synthetic fixture', { status: 503 }),
+  log: new Log(LogLevel.ERROR),
+});
+const cases = [];
+const accounts = {};
+const headers = (account, extra = {}) => ({ 'Content-Type': 'application/json',
+  ...(account ? { Authorization: 'Bearer ' + account.accessToken } : {}),
+  ...(account?.uniformAdminToken ? { 'X-Uniform-Admin-Token': account.uniformAdminToken } : {}), ...extra });
+async function request(path, account, method = 'GET', body, extraHeaders = {}) {
+  const response = await runtime.dispatchFetch('http://foope-qa.invalid/api' + path, {
+    method, headers: headers(account, extraHeaders), body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => null);
+  return { status: response.status, data, response };
+}
+async function verify(name, path, account, expected = 200, method = 'GET', body, predicate) {
+  const result = await request(path, account, method, body);
+  const passed = (Array.isArray(expected) ? expected : [expected]).includes(result.status) && (!predicate || predicate(result.data));
+  cases.push({ name, method, path, status: result.status, passed });
+  if (!passed) console.error(JSON.stringify({ failed: name, status: result.status, error: result.data?.error ?? 'Unexpected response shape' }));
+  return result.data;
+}
+async function applyMigrations(db) {
+  const parser = new DatabaseSync(':memory:');
+  try {
+    for (const name of (await readdir(join(root, 'packages/backend/migrations'))).filter(n => /^\d{4}.*\.sql$/.test(n)).sort()) {
+      let sql = '';
+      for (const character of await readFile(join(root, 'packages/backend/migrations', name), 'utf8')) {
+        sql += character; if (character !== ';') continue;
+        let statement;
+        try { statement = parser.prepare(sql); }
+        catch (error) { if (/incomplete input|unrecognized token|did not contain a statement/.test(error.message)) continue; throw error; }
+        try { statement.run(); }
+        catch (error) { if (error.code === 'ERR_INVALID_STATE' && /finalized/.test(error.message)) continue; throw error; }
+        await db.prepare(sql).run(); sql = '';
+      }
+      assert.equal(sql.replace(/--[^\n]*/g, '').trim(), '', 'Unterminated migration ' + name);
+    }
+  } finally { parser.close(); }
+}
+try {
+  console.log(JSON.stringify({ stage: 'initializing-runtime' }));
+  await runtime.ready;
+  console.log(JSON.stringify({ stage: 'runtime-ready' }));
+  const db = await runtime.getD1Database('DB');
+  await applyMigrations(db);
+  console.log(JSON.stringify({ stage: 'migrations-applied' }));
+  await verify('public health', '/health', null, 200, 'GET', undefined, data => data.online === true);
+  await verify('anonymous profile denied', '/users/me', null, 401);
+  await verify('invalid password denied', '/auth/login', null, 401, 'POST', { loginId: 'qa-missing', password: randomUUID() });
+  for (const [key, role] of [['runner', 'user'], ['friend', 'user'], ['opponent', 'user'], ['outsider', 'user'], ['admin', 'admin']]) {
+    console.log(JSON.stringify({ stage: 'creating-synthetic-user', fixture: key }));
+    const loginId = 'qa-' + key + '-' + randomUUID().slice(0, 8), password = randomUUID();
+    const created = await verify(key + ' signup', '/auth/signup', null, 200, 'POST', { loginId, password, name: '[検証専用] ' + key, age: 25 });
+    if (!created?.userId) throw new Error('Fixture signup failed');
+    if (role === 'admin') await db.prepare('UPDATE users SET role=? WHERE id=?').bind('admin', created.userId).run();
+    const session = await verify(key + ' password login', '/auth/login', null, 200, 'POST', { loginId, password }, data => data.success && /^[a-f0-9]{64}$/.test(data.accessToken));
+    accounts[key] = { ...session, loginId, password };
+  }
+  const runner = accounts.runner, friend = accounts.friend, opponent = accounts.opponent, outsider = accounts.outsider, admin = accounts.admin;
+  await verify('member admin access denied', '/admin/summary', runner, 403);
+  for (const path of ['/users/me', '/missions/today', '/exercises/me', '/meals/history', '/achievements/me', '/notifications', '/friends', '/friends/requests',
+    '/teams/me', '/teams', '/teams/battles', '/ranking', '/territories?scope=all', '/territories?scope=mine', '/territories?scope=friends',
+    '/uniforms/me', '/uniforms/templates', '/uniform-assets?kind=model', '/running/steps/me', '/running/courses', '/running/rewards',
+    '/running/trends?scope=personal&weeks=4', '/running/trends?scope=community&weeks=8', '/running/places', '/running/places/preferences',
+    '/running/external', '/auth/google/config', '/schedules']) {
+    await verify('member read ' + path, path, runner);
+  }
+  const profile = { name: '[検証専用] runner', avatar_id: 'default', age: 26, territory_map_visibility: 'friends' };
+  await verify('profile edit', '/users/me', runner, 200, 'PUT', profile);
+  await verify('body values save', '/users/me/vitals', runner, 200, 'PUT', { height: 170, current_weight: 65, target_weight: 64, gender: 'other' });
+  await verify('profile persists', '/users/me', runner, 200, 'GET', undefined, data => data.age === 26 || data.user?.age === 26);
+  await verify('unrelated profile map denied', '/profiles/' + runner.userId + '/territory-map', outsider, 403);
+  await verify('friend request', '/friends/request', runner, 200, 'POST', { target_user_id: friend.userId });
+  const pending = await request('/friends/requests', friend);
+  const received = pending.data?.received ?? pending.data?.incoming ?? [];
+  const requestId = received[0]?.id ?? (await db.prepare("SELECT id FROM friend_requests WHERE sender_id=? AND receiver_id=? AND status='pending'").bind(runner.userId, friend.userId).first())?.id;
+  if (requestId) await verify('friend accepts', '/friends/request/respond', friend, 200, 'POST', { request_id: requestId, action: 'accept' });
+  await verify('friend profile map allowed', '/profiles/' + runner.userId + '/territory-map', friend);
+  await verify('private map toggle', '/users/me', runner, 200, 'PUT', { ...profile, territory_map_visibility: 'private' });
+  await verify('private map denies friend', '/profiles/' + runner.userId + '/territory-map', friend, 403);
+  await verify('restore friend visibility', '/users/me', runner, 200, 'PUT', profile);
+  const hostTeam = await verify('host team create', '/teams', runner, 200, 'POST', { name: '[検証専用] Red' });
+  const blueTeam = await verify('opponent team create', '/teams', friend, 200, 'POST', { name: '[検証専用] Blue' });
+  const yellowTeam = await verify('second opponent team create', '/teams', opponent, 200, 'POST', { name: '[検証専用] Yellow' });
+  const teamId = value => value?.team_id ?? value?.teamId ?? value?.id ?? value?.team?.id;
+  assert.ok(teamId(hostTeam) && teamId(blueTeam) && teamId(yellowTeam), 'Team creation must return IDs');
+  {
+    const battle = await verify('multi-opponent invitation', '/teams/battles', runner, 200, 'POST', {
+      opponent_team_ids: [teamId(blueTeam), teamId(yellowTeam)], starts_at: new Date(Date.now() + 3600000).toISOString(),
+      ends_at: new Date(Date.now() + 7200000).toISOString(), map_mode: 'isolated', spots_enabled: false, territory_lifetime_hours: 5,
+    });
+    const battleId = battle?.battle_id ?? battle?.id ?? battle?.battle?.id;
+    assert.ok(battleId, 'Battle creation must return an ID');
+    {
+      await verify('unrelated battle cancellation denied', '/teams/battles/' + battleId, outsider, [403,404,409], 'DELETE');
+      await verify('host cancels pending battle', '/teams/battles/' + battleId, runner, 200, 'DELETE');
+      await verify('host hides own battle history', '/teams/battles/' + battleId + '/history', runner, 200, 'DELETE');
+      const otherHistory = await verify('other participant history retained', '/teams/battles', friend);
+      const rows = otherHistory?.battles ?? [];
+      cases.push({ name: 'history hiding is participant-specific', passed: rows.some(row => row.id === battleId) });
+    }
+  }
+  for (const path of ['/admin/summary', '/admin/users', '/admin/territories', '/admin/exercises', '/admin/achievements', '/admin/notifications', '/admin/settings',
+    '/admin/api-usage', '/admin/running-places', '/admin/uniform-templates', '/admin/uniform-assets?kind=model', '/admin/chest-rewards']) {
+    await verify('administrator read ' + path, path, admin);
+  }
+  const run = await verify('online run starts', '/running/sessions', runner, 201, 'POST', { activity_mode: 'personal' });
+  if (run?.session_id) {
+    await verify('foreign run heartbeat denied', '/running/sessions/' + run.session_id + '/heartbeat', outsider, [403,404,409], 'POST', {});
+    await verify('own run heartbeat', '/running/sessions/' + run.session_id + '/heartbeat', runner, 200, 'POST', {});
+    await verify('run cancellation', '/running/sessions/' + run.session_id, runner, 200, 'DELETE');
+    await verify('cancelled run cannot heartbeat', '/running/sessions/' + run.session_id + '/heartbeat', runner, 409, 'POST', {});
+  }
+  await verify('future/stale telemetry denied', '/running/sessions/' + randomUUID() + '/telemetry', runner, 409, 'POST', {
+    sequence: 0, recorded_at_ms: Date.now() - 60000, source: 'unavailable', steps: null, fix: null,
+  });
+  const proof = randomUUID().replaceAll('-', '') + randomUUID().replaceAll('-', '');
+  const handoff = await verify('Android login handoff starts', '/auth/android/start', null, 200, 'POST', { proof_hash: createHash('sha256').update(proof).digest('hex') });
+  assert.ok(handoff?.request_id, 'Android handoff must return a request ID');
+  await verify('Android handoff pending', '/auth/android/' + handoff.request_id + '/exchange', null, 200, 'POST', { proof }, data => data.status === 'pending');
+  await verify('Android handoff approved', '/auth/android/' + handoff.request_id + '/approve', runner, 200, 'POST', { confirmation_code: handoff.confirmation_code });
+  const exchanged = await verify('Android handoff redeemed', '/auth/android/' + handoff.request_id + '/exchange', null, 200, 'POST', { proof }, data => data.status === 'signed_in' && data.session.userId === runner.userId);
+  await verify('Android handoff replay denied', '/auth/android/' + handoff.request_id + '/exchange', null, 409, 'POST', { proof });
+  if (exchanged?.session) await verify('temporary Android session logout', '/auth/logout', exchanged.session, 200, 'POST', {});
+  await verify('logout', '/auth/logout', outsider, 200, 'POST', {});
+  await verify('logged-out session denied', '/users/me', outsider, 401);
+  const result = { result: cases.every(item => item.passed) ? 'passed' : 'failed', checks: cases.length,
+    runtime: 'real workerd/D1/KV; isolated synthetic data; external providers disabled', cases };
+  await writeFile(join(evidenceDir, 'api-runtime-results.json'), JSON.stringify(result, null, 2));
+  console.log(JSON.stringify({ result: result.result, checks: result.checks, failures: cases.filter(item => !item.passed).map(item => item.name) }));
+  if (process.argv.includes('--serve')) {
+    // Fixture credentials never go to logs, Git or an external service.
+    await writeFile(join(evidenceDir, 'browser-fixtures.json'), JSON.stringify({ accounts: Object.fromEntries(Object.entries(accounts).map(([key, value]) =>
+      [key, { loginId: value.loginId, password: value.password, userId: value.userId }])) }), { mode: 0o600 });
+    console.log('Synthetic QA API listening at http://127.0.0.1:8790 (not local application D1 or production).');
+    await new Promise(resolve => { process.once('SIGINT', resolve); process.once('SIGTERM', resolve); });
+  } else if (!cases.every(item => item.passed)) process.exitCode = 1;
+} finally { await runtime.dispose(); }

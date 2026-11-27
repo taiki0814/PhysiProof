@@ -82,33 +82,14 @@ const HomeHubSection: React.FC<HomeHubSectionProps> = ({
   const xpProgress = Math.min(1, currentXp / xpNeeded);
 
 
-  // Past 7 Days calorie trend generator based on real target
-  const getPast7Days = () => {
-    const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-    const todayIdx = new Date().getDay(); // 0 is Sun, 1 is Mon...
-    const adjustedIdx = todayIdx === 0 ? 6 : todayIdx - 1; // convert 0-6 to Mon=0...Sun=6
-    
-    const list = [];
-    for (let i = 6; i >= 0; i--) {
-      const idx = (adjustedIdx - i + 7) % 7;
-      const isToday = i === 0;
-      
-      let value = 0;
-      if (isToday) {
-        value = Math.round(caloriesBurnedToday);
-      } else {
-        const base = targetBurn;
-        const seed = idx + 2;
-        const variance = Math.sin(seed * 2.3) * 60 + Math.cos(seed * 0.9) * 35;
-        value = Math.max(80, Math.round(base + variance));
-      }
-      list.push({ label: days[idx], val: value, isToday });
-    }
-    return list;
-  };
-
-  const chartData = getPast7Days();
-  const maxVal = Math.max(...chartData.map(d => d.val), targetBurn, 100);
+  const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+  const todayIndex = new Date().getDay();
+  const todayCalories = Math.round(caloriesBurnedToday);
+  const chartData = Array.from({ length: 7 }, (_, index) => ({
+    label: weekdays[(todayIndex + index + 1) % 7],
+    calories: index === 6 ? todayCalories : null,
+  }));
+  const maxVal = Math.max(todayCalories, targetBurn, 100);
 
   // Activities generator
   const getActivities = () => {
@@ -365,26 +346,21 @@ const HomeHubSection: React.FC<HomeHubSectionProps> = ({
               CALORIE TRACKER <span style={{ fontSize: '0.62rem', color: '#8a8a93', fontWeight: 'normal', textTransform: 'none' }}>- Last 7 days</span>
             </div>
             <div className="hud-bar-chart">
-              {chartData.map((d, i) => {
-                const heightPct = Math.max(10, Math.min(80, (d.val / maxVal) * 80));
+              {chartData.map(({ label, calories }) => {
+                const isToday = calories !== null;
                 return (
-                  <div key={i} className="hud-chart-col">
-                    <span className="hud-chart-val" style={{ color: d.isToday ? '#00ff88' : 'rgba(0, 255, 136, 0.7)' }}>{d.val}</span>
-                    <div
+                  <div key={label} className="hud-chart-col">
+                    <span className="hud-chart-val" style={{ color: isToday ? '#00ff88' : '#8a8a93' }}>{calories ?? '—'}</span>
+                    {calories !== null && <div
                       className="hud-chart-bar-fill"
-                      style={{
-                        height: `${heightPct}px`,
-                        background: d.isToday
-                          ? 'linear-gradient(to top, rgba(0, 255, 136, 0.4), rgba(0, 255, 136, 1))'
-                          : 'linear-gradient(to top, rgba(0, 255, 136, 0.1), rgba(0, 255, 136, 0.65))',
-                        boxShadow: d.isToday ? '0 0 10px rgba(0, 255, 136, 0.6)' : 'none'
-                      }}
-                    />
-                    <span className="hud-chart-label" style={{ color: d.isToday ? '#00ff88' : '#8a8a93', fontWeight: d.isToday ? 'bold' : 'normal' }}>{d.label}</span>
+                      style={{ height: `${Math.max(0, (calories / maxVal) * 80)}px` }}
+                    />}
+                    <span className="hud-chart-label" style={{ color: isToday ? '#00ff88' : '#8a8a93', fontWeight: isToday ? 'bold' : 'normal' }}>{label}</span>
                   </div>
                 );
               })}
             </div>
+            <div style={{ fontSize: '0.62rem', color: '#8a8a93' }}>過去6日分の消費カロリーは表示できません。</div>
           </div>
         )}
 

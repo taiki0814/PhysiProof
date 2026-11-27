@@ -1,0 +1,46 @@
+name: Verify Web and local runtime
+on:
+  push:
+    branches: [main]
+    paths: ['packages/**', 'scripts/**', '.github/workflows/functional-verification.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: foope-functional-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verification:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - name: All automated tests
+        run: npx vitest run
+      - name: Local startup tests
+        run: npx vitest run scripts/dev.test.mjs
+      - name: Type checks and production build
+        run: |
+          npm run typecheck
+          npx tsc --noEmit -p packages/backend/tsconfig.json
+          npm run build
+        env:
+          VITE_API_URL: https://my-app-backend.24jz0121.workers.dev
+      - name: Actual Worker and KV persistence
+        run: node scripts/verify-uniform-storage.mjs
+      - name: Legacy storage emulator compatibility
+        run: node scripts/verify-uniform-storage.mjs --r2
+      - name: Full API against disposable Worker D1 KV
+        run: node scripts/verify-app-runtime.mjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Foope-functional-verification
+          path: .android-local/verification-20261127/api-runtime-results.json
+          if-no-files-found: ignore
+          retention-days: 14

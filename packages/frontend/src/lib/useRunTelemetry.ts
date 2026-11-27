@@ -3,42 +3,107 @@ import {placeSharingSchema,runStepSummarySchema,type NativeRunState,type RunFix}
 import client from './hc';
 import {hasNativeRunBridge,nativeRunCommand} from './nativeRun';
 
+const cancelled = '計測の開始または終了を中止しました。';
+
+export function createNativeRunStartup() {
+  let pending: { id: string; posted: boolean } | null = null;
+
+  function cancel(force = false) {
+    const attempt = pending;
+    pending = null;
+    if ((attempt?.posted || force) && hasNativeRunBridge()) {
+      void nativeRunCommand('cancel',attempt?.posted ? attempt.id : undefined).catch(() => {});
+    }
+  }
+
+  async function start(id: string, highFrequency: boolean, onCapability: (available: boolean) => void, onActive: (state: NativeRunState) => void) {
+    if (!hasNativeRunBridge()) return;
+    if (pending) throw new Error('計測の開始を確認中です。');
+    const attempt = { id, posted: false };
+    pending = attempt;
+    const checkPending = () => {
+      if (pending !== attempt) throw new Error(cancelled);
+    };
+    try {
+      const capability = await nativeRunCommand('capabilities');
+      checkPending();
+      onCapability(capability.available);
+      if (!capability.available) return;
+      if (capability.active) throw new Error('別の走行を計測中です。');
+      attempt.posted = true;
+      await nativeRunCommand('start', id, highFrequency);
+      for (let i = 0; i < 10; i++) {
+        checkPending();
+        const current = await nativeRunCommand('snapshot');
+        checkPending();
+        if (current.error) throw new Error(current.error);
+        if (current.active && current.session_id === id) {
+          onActive(current);
+          return;
+        }
+        await new Promise(resolve => setTimeout(resolve, 300));
+      }
+      throw new Error('実測歩数の計測を開始できませんでした。');
+    } catch (error) {
+      if (pending !== attempt) throw new Error(cancelled);
+      cancel();
+      throw error;
+    } finally {
+      if (pending === attempt) pending = null;
+    }
+  }
+
+  return { start, cancel, isPending: () => pending !== null };
+}
+
 export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativeState:(state:NativeRunState)=>void,onFailure:(message:string)=>void,courseSelected=false,chestSelected=false){
   const [available,setAvailable]=useState(false),[nativeActive,setNativeActive]=useState(false),[state,setState]=useState<NativeRunState|null>(null);
+  const [startup]=useState(createNativeRunStartup);
+  const runGeneration=useRef(0);
   const active=useRef(false),finishing=useRef(false),fix=useRef<RunFix|null>(null),sequence=useRef(0);
   const completed=useRef(false),lastPost=useRef(0),webFinish=useRef<(()=>Promise<void>)|null>(null);
   const callbacks=useRef({onNativeState,onFailure});callbacks.current={onNativeState,onFailure};
-  useEffect(()=>{let live=true;if(hasNativeRunBridge())void nativeRunCommand('capabilities').then(s=>{if(live){setAvailable(s.available);active.current=s.active;setNativeActive(s.active);setState(s);}}).catch(()=>{});return()=>{live=false;};},[]);
+  useEffect(()=>{
+    let live=true;
+    const generation=runGeneration.current;
+    if(hasNativeRunBridge())void nativeRunCommand('capabilities').then(s=>{
+      if(live&&runGeneration.current===generation){setAvailable(s.available);active.current=s.active;setNativeActive(s.active);setState(s);}
+    }).catch(()=>{});
+    return()=>{live=false;startup.cancel();};
+  },[startup]);
   async function start(id:string,highFrequency=courseSelected||chestSelected){
+    if(startup.isPending())throw new Error('計測の開始を確認中です。');
+    const generation=++runGeneration.current;
     sequence.current=0;fix.current=null;finishing.current=false;completed.current=false;lastPost.current=0;setState(null);
-    if(!hasNativeRunBridge())return;
-    const capability=await nativeRunCommand('capabilities');setAvailable(capability.available);
-    if(!capability.available)return;
-    await nativeRunCommand('start',id,highFrequency);
-    for(let attempt=0;attempt<10;attempt++){
-      const current=await nativeRunCommand('snapshot');
-      if(current.error)throw new Error(current.error);
-      if(current.active&&current.session_id===id){active.current=true;setNativeActive(true);setState(current);return;}
-      await new Promise(resolve=>setTimeout(resolve,300));
-    }
-    void nativeRunCommand('cancel');throw new Error('実測歩数の計測を開始できませんでした。');
+    await startup.start(id,highFrequency,setAvailable,current=>{active.current=true;setNativeActive(true);setState(current);});
+    if(runGeneration.current!==generation)throw new Error(cancelled);
   }
   async function finish(){
+    const generation=runGeneration.current;
     if(!active.current){
       finishing.current=true;
-      try{await webFinish.current?.();completed.current=true;return null;}finally{finishing.current=false;}
+      try{
+        await webFinish.current?.();
+        if(runGeneration.current!==generation)throw new Error(cancelled);
+        completed.current=true;
+        return null;
+      }finally{if(runGeneration.current===generation)finishing.current=false;}
     }
     finishing.current=true;
     try{
-      const current=await nativeRunCommand('finish');setState(current);active.current=false;setNativeActive(false);
+      const current=await nativeRunCommand('finish');
+      if(runGeneration.current!==generation)throw new Error(cancelled);
+      setState(current);active.current=false;setNativeActive(false);
       if(current.error)throw new Error(current.error);
       return current.route;
-    }finally{completed.current=true;finishing.current=false;}
+    }finally{if(runGeneration.current===generation){completed.current=true;finishing.current=false;}}
   }
   function cancel(){
-    if(active.current&&hasNativeRunBridge())void nativeRunCommand('cancel').catch(()=>{});
+    runGeneration.current++;
+    // The service can already be active while the first capability snapshot is pending.
+    startup.cancel(true);
     active.current=false;setNativeActive(false);fix.current=null;
-    completed.current=true;
+    completed.current=true;finishing.current=false;
   }
   useEffect(()=>{
     if(!sessionId||!isTracking)return;

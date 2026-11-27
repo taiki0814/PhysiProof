@@ -1,0 +1,252 @@
+package com.physiproof.runner;
+
+import android.app.Activity;
+import android.app.Instrumentation;
+import android.content.Intent;
+import android.hardware.Sensor;
+import android.hardware.SensorManager;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebResourceResponse;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import androidx.test.core.app.ActivityScenario;
+import androidx.test.ext.junit.runners.AndroidJUnit4;
+import androidx.test.platform.app.InstrumentationRegistry;
+import java.io.ByteArrayInputStream;
+import java.nio.charset.StandardCharsets;
+import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
+import org.json.JSONObject;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import static org.junit.Assert.*;
+import static org.junit.Assume.assumeTrue;
+
+/** In-memory documents use the production origin checks. No user account or measured data is used. */
+@RunWith(AndroidJUnit4.class)
+public class BridgeLifecycleTest {
+    private static final String ROOT = AppNavigation.ORIGIN + "/__runner_fixture";
+    private static final String SAME_FRAME = ROOT + "/frame";
+    private static final String FOREIGN = "https://foope-fixture.invalid/";
+    private static final String SESSION = "00000000-0000-4000-8000-000000000001";
+    private static final String OTHER_SESSION = "00000000-0000-4000-8000-000000000002";
+    private static final String TOP = """
+        <!doctype html><title>Runner fixture</title>
+        <script>
+        window.replies = {};
+        window.framesSeen = {};
+        window.navFixture = true;
+        window.send = (bridge, id, command, extra={}) =>
+          window[bridge].postMessage(JSON.stringify({id, command, ...extra}));
+        for (const name of ['FoopeApp', 'PhysiProofMotion', 'PhysiProofHealth']) {
+          window[name].onmessage = event => {
+            const reply = JSON.parse(event.data);
+            replies[reply.id] = reply;
+          };
+        }
+        addEventListener('message', event => {
+          if (event.data.probe) framesSeen[event.data.probe] = event.data.bridges;
+          if (event.data.unexpectedReply) window.unexpectedReply = true;
+        });
+        </script>
+        """;
+    private static final String FRAME = """
+        <!doctype html><script>
+        const names = ['FoopeApp', 'PhysiProofMotion', 'PhysiProofHealth'];
+        const bridges = names.filter(name => !!window[name]);
+        for (const name of bridges) {
+          window[name].onmessage = () => parent.postMessage({unexpectedReply:true}, '*');
+          const command = name === 'PhysiProofMotion' ? 'capabilities' : 'invalid';
+          window[name].postMessage(JSON.stringify({id:'frame-probe', command}));
+        }
+        parent.postMessage({probe:location.pathname === '/__runner_fixture/frame' ? 'same' : 'foreign', bridges}, '*');
+        </script>
+        """;
+
+    @Test public void isolatesFramesAndRejectsUntrustedNavigation() throws Exception {
+        String html = TOP + "<iframe src='" + SAME_FRAME + "'></iframe><iframe src='" + FOREIGN + "'></iframe>";
+        try (ActivityScenario<MainActivity> scenario = fixture(html)) {
+            awaitJs(scenario, "framesSeen.same?.length === 3 && framesSeen.foreign?.length === 0");
+            eval(scenario, "send('PhysiProofHealth','health','status'); send('PhysiProofMotion','motion','capabilities');"
+                + "send('FoopeApp','app','invalid'); setTimeout(() => window.frameWaited=true,500);");
+            awaitJs(scenario, "frameWaited && replies.health?.data && replies.motion?.data && replies.app?.error");
+            assertEquals("false", eval(scenario, "!!window.unexpectedReply"));
+
+            scenario.onActivity(activity -> web(activity).loadUrl(FOREIGN));
+            awaitJs(scenario, "location.origin === " + JSONObject.quote(FOREIGN.substring(0, FOREIGN.length()-1)));
+            assertEquals("true", eval(scenario, "['FoopeApp','PhysiProofMotion','PhysiProofHealth'].every(name => !window[name])"));
+        }
+    }
+
+    @Test public void reportsMissingSensorWithoutStartingOrInventingMeasurements() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = fixture(TOP)) {
+            AtomicReference<Sensor> sensor = new AtomicReference<>();
+            scenario.onActivity(activity -> sensor.set(activity.getSystemService(SensorManager.class)
+                .getDefaultSensor(Sensor.TYPE_STEP_COUNTER)));
+            assumeTrue("Requires an emulator image without a step counter", sensor.get()==null);
+            eval(scenario, "send('PhysiProofMotion','caps','capabilities');"
+                + "send('PhysiProofMotion','start','start');"
+                + "send('PhysiProofMotion','invalid','invalid');");
+            awaitJs(scenario, "replies.caps?.data?.available === false && !replies.caps.data.active"
+                + " && replies.caps.data.summary === null && replies.caps.data.route.length === 0"
+                + " && replies.start?.error?.includes('歩数センサー') && !!replies.invalid?.error");
+        }
+    }
+
+    @Test public void cancelDisarmsPendingPermissionEvenWhenResultArrivesLater() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = fixture(TOP)) {
+            AtomicReference<Boolean> completion = new AtomicReference<>();
+            scenario.onActivity(activity -> activity.armRunPermission(SESSION, completion::set));
+            eval(scenario, "send('PhysiProofMotion','unrelated','cancel',{session_id:'" + OTHER_SESSION + "'});");
+            awaitJs(scenario, "replies.unrelated?.data?.active === false");
+            assertNull(completion.get());
+
+            eval(scenario, "send('PhysiProofMotion','cancel','cancel',{session_id:'" + SESSION + "'});");
+            awaitJs(scenario, "replies.cancel?.data?.active === false");
+            assertEquals(Boolean.FALSE, completion.get());
+            scenario.onActivity(activity -> activity.onRequestPermissionsResult(102, new String[0], new int[0]));
+            assertEquals(Boolean.FALSE, completion.get());
+        }
+    }
+
+    @Test public void destroyDisarmsPendingPermission() throws Exception {
+        AtomicReference<Boolean> completion = new AtomicReference<>();
+        try (ActivityScenario<MainActivity> scenario = fixture(TOP)) {
+            scenario.onActivity(activity -> activity.armRunPermission(SESSION, completion::set));
+        }
+        assertEquals(Boolean.FALSE, completion.get());
+    }
+
+    @Test public void replacingTrustedDocumentDisarmsPendingPermission() throws Exception {
+        try (ActivityScenario<MainActivity> scenario = fixture(TOP)) {
+            AtomicReference<Boolean> completion = new AtomicReference<>();
+            scenario.onActivity(activity -> {
+                activity.armRunPermission(SESSION, completion::set);
+                web(activity).loadUrl(ROOT + "/replacement");
+            });
+            awaitJs(scenario, "location.pathname.endsWith('/replacement') && window.navFixture");
+            assertEquals(Boolean.FALSE, completion.get());
+            scenario.onActivity(activity -> activity.onRequestPermissionsResult(102, new String[0], new int[0]));
+            assertEquals(Boolean.FALSE, completion.get());
+        }
+    }
+
+    @Test public void cancelledReservationCannotBeClaimedByLateServiceIntent() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            int cancelled = RunService.prepareStart();
+            assertNotEquals(0, cancelled);
+            RunService.abandonStart(cancelled);
+            int next = RunService.prepareStart();
+            try {
+                assertNotEquals(0, next);
+                assertNotEquals(cancelled, next);
+                assertFalse(RunService.claimStart(cancelled));
+                assertTrue(RunService.claimStart(next));
+                assertFalse(RunService.claimStart(next));
+            } finally {
+                RunService.abandonStart(next);
+            }
+        });
+    }
+
+    @Test public void handsOffOnlyRequestIdAndWarmReturnPreservesDocument() throws Exception {
+        Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+        AtomicReference<Intent> browser = new AtomicReference<>();
+        Instrumentation.ActivityMonitor monitor = new Instrumentation.ActivityMonitor() {
+            @Override public Instrumentation.ActivityResult onStartActivity(Intent intent) {
+                if (!Intent.ACTION_VIEW.equals(intent.getAction()) || intent.getData()==null
+                    || !"https".equals(intent.getData().getScheme())) return null;
+                browser.set(new Intent(intent));
+                return new Instrumentation.ActivityResult(Activity.RESULT_CANCELED, null);
+            }
+        };
+        instrumentation.addMonitor(monitor);
+        try (ActivityScenario<MainActivity> scenario = fixture(TOP)) {
+            eval(scenario, "send('FoopeApp','invalid','signin',{request_id:'bad'});");
+            awaitJs(scenario, "!!replies.invalid?.error");
+            assertNull(browser.get());
+
+            eval(scenario, "location.assign(" + JSONObject.quote(FOREIGN) + ");"
+                + "setTimeout(() => window.navigationWaited=true,300);");
+            awaitJs(scenario, "window.navigationWaited && window.navFixture && location.origin === " + JSONObject.quote(AppNavigation.ORIGIN));
+            assertNull("Gestureless foreign navigation opened a browser", browser.get());
+
+            eval(scenario, "window.attempt='fixture';send('FoopeApp','good','signin',{request_id:'" + SESSION + "'});");
+            awaitJs(scenario, "replies.good?.data?.opened === true");
+            Intent outbound = browser.get();
+            assertNotNull(outbound);
+            assertEquals(Uri.parse(AppNavigation.ORIGIN + "/app-login?request=" + SESSION), outbound.getData());
+            assertTrue(outbound.hasCategory(Intent.CATEGORY_BROWSABLE));
+            assertNull(outbound.getExtras());
+
+            scenario.onActivity(activity -> {
+                Intent returnLink = new Intent(Intent.ACTION_VIEW, Uri.parse("foope://auth/return"))
+                    .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(activity.getPackageName());
+                activity.startActivity(returnLink);
+            });
+            instrumentation.waitForIdleSync();
+            assertEquals("true", eval(scenario, "window.attempt === 'fixture' && replies.good.data.opened"));
+        } finally {
+            instrumentation.removeMonitor(monitor);
+        }
+    }
+
+    private static WebView web(MainActivity activity) {
+        return activity.findViewById(android.R.id.content).findViewWithTag("foope-web");
+    }
+
+    private static ActivityScenario<MainActivity> fixture(String top) throws Exception {
+        ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class);
+        try {
+            scenario.onActivity(activity -> {
+                WebView web = web(activity);
+                web.stopLoading();
+                WebViewClient original = web.getWebViewClient();
+                Map<String,String> documents = Map.of(ROOT, top, ROOT + "/replacement", TOP, SAME_FRAME, FRAME, FOREIGN, FRAME);
+                web.setWebViewClient(new WebViewClient() {
+                    @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+                        return original.shouldOverrideUrlLoading(view, request);
+                    }
+                    @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+                        original.onPageStarted(view,url,icon);
+                    }
+                    @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                        String html = documents.getOrDefault(request.getUrl().toString(), "");
+                        return new WebResourceResponse("text/html", "UTF-8",
+                            new ByteArrayInputStream(html.getBytes(StandardCharsets.UTF_8)));
+                    }
+                });
+                web.loadUrl(ROOT);
+            });
+            awaitJs(scenario, "window.navFixture && location.href === " + JSONObject.quote(ROOT));
+            return scenario;
+        } catch (Exception | AssertionError failure) {
+            scenario.close();
+            throw failure;
+        }
+    }
+
+    private static String eval(ActivityScenario<MainActivity> scenario, String script) throws InterruptedException {
+        CountDownLatch completed = new CountDownLatch(1);
+        AtomicReference<String> value = new AtomicReference<>();
+        scenario.onActivity(activity -> web(activity).evaluateJavascript(script, answer -> {
+            value.set(answer);
+            completed.countDown();
+        }));
+        assertTrue("WebView evaluation timed out", completed.await(5, TimeUnit.SECONDS));
+        return value.get();
+    }
+
+    private static void awaitJs(ActivityScenario<MainActivity> scenario, String condition) throws InterruptedException {
+        long deadline = SystemClock.elapsedRealtime()+10000;
+        do {
+            if ("true".equals(eval(scenario, "Boolean(" + condition + ")"))) return;
+            SystemClock.sleep(50);
+        } while (SystemClock.elapsedRealtime()<deadline);
+        fail("Fixture condition did not become true: " + condition);
+    }
+}

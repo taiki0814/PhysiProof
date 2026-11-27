@@ -48,6 +48,7 @@ const color_regions={version:1,width:32,height:32,parts:[{id:'part-1',name:'Left
 const payload={kind:'pattern',name:'Synthetic persistence check',category:'Verification',description:'Temporary local fixture only',
   status:'draft',sort_order:0,revision:0,png_data_url:dataUrl,thumbnail_data_url:dataUrl,color_mode:'original',placement:'body',scale:100,drawing_source,color_regions};
 try{
+  await runtime.ready;
   const db=await runtime.getD1Database('DB');
   const migrations=join(root,'packages/backend/migrations');
   // D1 exec() splits on newlines and cannot apply multiline triggers. Use the
@@ -98,7 +99,7 @@ try{
   check(JSON.stringify(await response.json())===JSON.stringify(drawing_source),provider+' should retain editable source');
 
   // Restart the runtime against the same on-disk storage, not a memory mock.
-  await runtime.dispose();runtime=new Miniflare(options);
+  await runtime.dispose();runtime=new Miniflare(options);await runtime.ready;
   response=await request('/admin/uniform-assets/'+asset.id+'/image/1/full');
   check(response.status===200&&Buffer.from(await response.arrayBuffer()).equals(png),'PNG and administrator session must survive restart');
   check(JSON.stringify((await(await request('/uniform-assets/'+asset.id+'/versions/1/regions')).json()).regions)===JSON.stringify(color_regions),'Part map must survive process restart');

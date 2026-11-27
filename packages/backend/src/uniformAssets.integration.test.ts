@@ -11,6 +11,7 @@ import {uniformRoutes} from './routes/uniforms';
 import {issueUniformAdminSession,verifyUniformAdminSession} from './services/uniformAdminSession';
 import {validateUniformPng} from './services/uniformAssetStorage';
 import {UNIFORM_STORAGE_BUDGET_BYTES,UNIFORM_DAILY_OBJECT_WRITE_BUDGET} from '@my-app/shared';
+import type {UniformAsset,UniformAssetList,UniformState} from '@my-app/shared';
 
 type NativeDB={exec:(sql:string)=>void;prepare:(sql:string)=>{get:(...v:unknown[])=>Record<string,unknown>|undefined;all:(...v:unknown[])=>Record<string,unknown>[];run:(...v:unknown[])=>{changes:number}};close:()=>void};
 let SQLite:(new(path:string)=>NativeDB)|undefined;
@@ -56,7 +57,12 @@ async function request(path:string,method='GET',body?:unknown,uid:string|null='a
   if(withToken)headers['X-Uniform-Admin-Token']=token;
   return app.request(path,{method,headers,body:body?JSON.stringify(body):undefined},{AUTH_TEST_MODE:'isolated-fixture',DB:db as unknown as D1Database,UNIFORM_ASSETS:storage?bucket as unknown as R2Bucket:undefined,UNIFORM_ASSETS_KV:storage&&useKv?kv as unknown as KVNamespace:undefined});
 }
-async function create(payload:unknown=modelPayload){const res=await request('/api/admin/uniform-assets','POST',payload);expect(res.status).toBe(201);return(await res.json()).asset;}
+async function jsonBody<T>(response:Response|Promise<Response>):Promise<T>{
+  return (await (await response).json()) as T;
+}
+async function create(payload:unknown=modelPayload){const res=await request('/api/admin/uniform-assets','POST',payload);expect(res.status).toBe(201);return(await jsonBody<{asset:UniformAsset}>(res)).asset;}
+const readUniforms=()=>jsonBody<{uniforms:UniformState}>(request('/api/uniforms/me','GET',undefined,'user'));
+const readCatalog=(path:string,uid='admin')=>jsonBody<UniformAssetList>(request(path,'GET',undefined,uid));
 (SQLite?describe:describe.skip)('uniform component storage with real migrations and transactions',()=>{
   beforeEach(async()=>{
     native=new SQLite!(':memory:');native.exec('PRAGMA foreign_keys=ON');
@@ -69,9 +75,9 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
   it('lists reward-only uploads for admins and keeps them out of the ordinary studio catalogue', async () => {
     const asset = await create({ ...imagePayload, reward_only: true });
     const normal = await request('/api/uniform-assets?kind=pattern', 'GET', undefined, 'user');
-    expect((await normal.json()).items).toEqual([]);
+    expect((await jsonBody<UniformAssetList>(normal)).items).toEqual([]);
     const admin = await request('/api/admin/uniform-assets?kind=pattern&reward_only=true&status=published');
-    expect((await admin.json()).items).toMatchObject([{ id: asset.id, reward_only: true }]);
+    expect((await jsonBody<UniformAssetList>(admin)).items).toMatchObject([{ id: asset.id, reward_only: true }]);
     const change = await request(`/api/admin/uniform-assets/${asset.id}`, 'PUT', { ...imagePayload, revision: 1 });
     expect(change.status).toBe(400);
   });
@@ -80,14 +86,14 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
     useKv=kvMode;
     const drawing_source={format:'uniform-studio-drawing',version:1,document:{kind:'pattern',template:'pattern-body',name:'Private drawing',width:244,height:480,layers:[]}};
     const a=await create({...imagePayload,color_regions:regions(),drawing_source});
-    expect(a.color_regions.parts.map((p:{name:string})=>p.name)).toEqual(['左','右']);expect(a.color_regions).not.toHaveProperty('labels_base64');
+    expect(a.color_regions?.parts.map(p=>p.name)).toEqual(['左','右']);expect(a.color_regions).not.toHaveProperty('labels_base64');
     const response=await request(`/api/uniform-assets/${a.id}/versions/1/regions`,'GET',undefined,'user');
-    expect(response.status).toBe(200);const data=await response.json();expect(uniformColorRegionsSchema.parse(data.regions)).toEqual(regions());expect(data).not.toHaveProperty('drawing');
+    expect(response.status).toBe(200);const data=await jsonBody<{regions:unknown}>(response);expect(uniformColorRegionsSchema.parse(data.regions)).toEqual(regions());expect(data).not.toHaveProperty('drawing');
     expect(await(await request(`/api/admin/uniform-assets/${a.id}/source/1`)).json()).toEqual(drawing_source);
     expect(kvMode?kv.puts:bucket.puts).toBe(3);
     const list=await(await request('/api/uniform-assets?kind=pattern','GET',undefined,'user')).json();expect(JSON.stringify(list)).not.toContain('base64');
     const storage=kvMode?kv.objects:bucket.objects;
-    expect((await(await request('/api/admin/uniform-assets?kind=pattern')).json()).storage.used_bytes).toBe([...storage.values()].reduce((s,b)=>s+b.length,0));
+    expect((await readCatalog('/api/admin/uniform-assets?kind=pattern')).storage?.used_bytes).toBe([...storage.values()].reduce((s,b)=>s+b.length,0));
   });
   it('keeps region-only sources private on the drawing endpoint and protects draft region maps',async()=>{
     const a=await create({...imagePayload,status:'draft',color_regions:regions()});expect(a.drawing_available).toBe(false);
@@ -101,7 +107,7 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
     const a=await create({...imagePayload,color_regions:regions()}),ref={id:a.id,revision:1};
     const design={...createStudioUniform(),front_pattern:ref,back_pattern:ref,part_colors:{front_pattern:{'part-1':'#00ff00'},back_pattern:{'part-2':'#0000ff'}}};
     expect((await request('/api/uniforms/personal','PUT',{design,revision:0},'user')).status).toBe(200);
-    expect((await(await request('/api/uniforms/me','GET',undefined,'user')).json()).uniforms.personal.design).toEqual(design);
+    expect((await readUniforms()).uniforms.personal.design).toEqual(design);
     expect((await request('/api/uniforms/team/team','PUT',{design,revision:0},'leader')).status).toBe(200);
     for(const bad of [{...design,part_colors:{front_pattern:{'part-3':'#ffffff'}}},{...design,front_pattern:'stripe'},{...design,part_colors:{emblem:{'part-1':'#ffffff'}}}]){
       expect((await request('/api/uniforms/personal','PUT',{design:bad,revision:1},'user')).status).toBe(400);
@@ -116,7 +122,7 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
     await request('/api/admin/uniform-assets/'+a.id+'/hide','POST');
     expect(await(await request(`/api/uniform-assets/${a.id}/versions/1/regions`,'GET',undefined,'user')).json()).toEqual({regions:regions()});
     expect((await request(`/api/uniform-assets/${a.id}/versions/2/regions`,'GET',undefined,'user')).status).toBe(404);
-    expect((await(await request('/api/uniforms/me','GET',undefined,'user')).json()).uniforms.personal.design).toEqual(design);
+    expect((await readUniforms()).uniforms.personal.design).toEqual(design);
   });
   it('rejects invalid indices, dimensions, duplicate IDs and global tint before storage writes',async()=>{
     for(const color_regions of [{...regions(),width:1,labels_base64:'AQI='},{...regions(),labels_base64:'AQIDAA=='},{...regions(),parts:[regions().parts[0],regions().parts[0]]}])
@@ -133,7 +139,7 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
   });
   it('applies additive migration without modifying legacy JSON',async()=>{
     const design=createDefaultUniform();native.prepare('INSERT INTO user_uniforms(user_id,design_json,revision) VALUES(?,?,?)').run('user',JSON.stringify(design),8);
-    const res=await request('/api/uniforms/me','GET',undefined,'user');const result=await res.json();expect(result.uniforms.personal).toEqual({design,revision:8});
+    const result=await readUniforms();expect(result.uniforms.personal).toEqual({design,revision:8});
   });
   it('requires password-issued proof even if an admin UID is forged',async()=>{
     expect((await request('/api/admin/uniform-assets','POST',modelPayload,'admin',false)).status).toBe(403);
@@ -162,22 +168,22 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
   });
   it('registers models without R2, and publishes paginated metadata only',async()=>{
     const res=await request('/api/admin/uniform-assets','POST',modelPayload,'admin',true,false);expect(res.status).toBe(201);
-    const list=await(await request('/api/uniform-assets?kind=model&limit=12&page=1','GET',undefined,'user')).json();
+    const list=await readCatalog('/api/uniform-assets?kind=model&limit=12&page=1','user');
     expect(list.total).toBe(4);expect(list.items[3].name).toBe(metadata.name);expect(JSON.stringify(list)).not.toContain('base64');
   });
   it('keeps append-only versions and returns conflicts for stale edits',async()=>{
     const a=await create();
     expect((await request('/api/admin/uniform-assets/'+a.id,'PUT',{...modelPayload,revision:1,name:'Updated'})).status).toBe(200);
     expect((await request('/api/admin/uniform-assets/'+a.id,'PUT',{...modelPayload,revision:1,name:'Stale'})).status).toBe(409);
-    const old=await(await request('/api/uniform-assets/'+a.id+'/versions/1','GET',undefined,'user')).json();
+    const old=await jsonBody<{asset:UniformAsset}>(request('/api/uniform-assets/'+a.id+'/versions/1','GET',undefined,'user'));
     expect(old.asset.name).toBe(metadata.name);
     expect(()=>native.exec("UPDATE uniform_asset_versions SET metadata_json='{}'")).toThrow(/immutable/);
     expect(()=>native.exec('DELETE FROM uniform_asset_versions')).toThrow(/retained/);
   });
   it('hides from new selections without breaking existing pinned references',async()=>{
     const a=await create(imagePayload);await request('/api/admin/uniform-assets/'+a.id+'/hide','POST');
-    const list=await(await request('/api/uniform-assets?kind=pattern','GET',undefined,'user')).json();expect(list.total).toBe(0);
-    const admin=await(await request('/api/admin/uniform-assets?kind=pattern')).json();expect(admin.items[0].status).toBe('hidden');
+    const list=await readCatalog('/api/uniform-assets?kind=pattern','user');expect(list.total).toBe(0);
+    const admin=await readCatalog('/api/admin/uniform-assets?kind=pattern');expect(admin.items[0].status).toBe('hidden');
     expect((await request('/api/uniform-assets/'+a.id+'/versions/1/image/full','GET',undefined,null,false)).status).toBe(200);
     const design={...createStudioUniform(),front_pattern:{id:a.id,revision:1}};
     expect((await request('/api/uniforms/personal','PUT',{design,revision:0},'user')).status).toBe(200);
@@ -206,7 +212,7 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
     expect((await request('/api/uniforms/team/team','PUT',{design,revision:0},'user')).status).toBe(403);
     expect((await request('/api/uniforms/team/team','PUT',{design,revision:0},'leader')).status).toBe(200);
     expect((await request('/api/uniforms/team/team/personalization','PUT',{personalization:{jersey_name:'Me',number:'9'},revision:0},'user')).status).toBe(200);
-    const result=await(await request('/api/uniforms/me','GET',undefined,'user')).json();expect(result.uniforms.team.design.version).toBe(2);expect(result.uniforms.team.personalization.number).toBe('9');
+    const result=await readUniforms();expect(result.uniforms.team?.design.version).toBe(2);expect(result.uniforms.team?.personalization.number).toBe('9');
   });
   it('keeps editable drawing source private and persists it across immutable versions',async()=>{
     const drawing_source={format:'uniform-studio-drawing',version:1,document:{kind:'pattern',template:'pattern-body',name:'Fixture',width:244,height:480,layers:[]}};
@@ -246,7 +252,7 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
     expect(Buffer.from(await res.arrayBuffer())).toEqual(Buffer.from(png().slice(22),'base64'));
     expect(await(await request(`/api/admin/uniform-assets/${a.id}/source/1`)).json()).toEqual(drawing_source);
     expect((await request(`/api/admin/uniform-assets/${a.id}/source/1`,'GET',undefined,'user')).status).toBe(403);
-    const catalog=await(await request('/api/admin/uniform-assets?kind=pattern')).json();
+    const catalog=await readCatalog('/api/admin/uniform-assets?kind=pattern');
     expect(catalog.storage).toMatchObject({provider:'kv',used_bytes:[...kv.objects.values()].reduce((s,b)=>s+b.length,0),writes_reserved_today:3});
     expect(native.prepare('SELECT state FROM uniform_storage_reservations').get()!.state).toBe('committed');
   });
@@ -269,9 +275,9 @@ async function create(payload:unknown=modelPayload){const res=await request('/ap
     }
     const results=await Promise.all([request('/api/admin/uniform-assets','POST',imagePayload),request('/api/admin/uniform-assets','POST',imagePayload)]);
     expect(results.map(r=>r.status).sort()).toEqual([201,413]);expect(kv.puts).toBe(2);
-    const catalog=await(await request('/api/admin/uniform-assets?kind=pattern')).json();
-    expect(catalog.storage.used_bytes).toBeLessThanOrEqual(UNIFORM_STORAGE_BUDGET_BYTES);
-    expect(catalog.storage.writes_reserved_today).toBeLessThanOrEqual(UNIFORM_DAILY_OBJECT_WRITE_BUDGET);
+    const catalog=await readCatalog('/api/admin/uniform-assets?kind=pattern');
+    expect(catalog.storage?.used_bytes).toBeLessThanOrEqual(UNIFORM_STORAGE_BUDGET_BYTES);
+    expect(catalog.storage?.writes_reserved_today).toBeLessThanOrEqual(UNIFORM_DAILY_OBJECT_WRITE_BUDGET);
   });
   it('retains failed write reservations conservatively and leaves no visible partial version',async()=>{
     useKv=true;kv.failAt=2;kv.objects.set('other-fixture',new Uint8Array([42]));
