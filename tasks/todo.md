@@ -2,7 +2,7 @@
 
 - [x] Reproduce the inactive/silent submission and distinguish form validation, prerequisites and API failure.
 - [x] Fix the cause with explicit visible feedback while preserving battle rules and server validation.
-- [ ] Verify the actual team screen, mobile layout and successful disposable invitation; tests/build, commit/push/deploy.
+- [x] Verify the actual team screen, mobile layout and successful disposable invitation; tests/build, commit/push/deploy.
 
 Acceptance: pressing the invitation action either submits a valid invitation once or tells the user what to correct. Shared/isolated modes and spots on/off must remain supported. No synthetic battle invitations or GPS are sent to production. Preserve unrelated output files and avoid billing changes.
 
@@ -11,6 +11,8 @@ Findings: spots default ON, region initially null, and the submit disabled condi
 Changes: keep the action clickable unless a request is busy; validate opponents/dates/region explicitly with feedback adjacent to the action and an always-visible prerequisite note. Add GPS/preparation/submission progress, completion notice, decimal-lifetime invalid callback, noValidate with explicit date validation, and a ref lock preventing duplicate submissions. Server/gameplay rules and location privacy remain unchanged. Synthetic QA now stubs location and region preparation and can hold/fail requests; it never obtains actual GPS or sends invitations to production.
 
 Verified so far: actual TeamSection at390px, authenticated disposable runner and real workerd/D1/KV, successfully submitted to2 fixture teams and saw approval0/2 with5h lifetime; invitation persisted after page reload. At320px all controls fit214px form width with0 overflows; the missing-region alert is wholly above the bottom navigation. UI fixture: missing opponents/region sends0 requests and shows why; isolated/spotsON with preparation succeeds; shared/spotsOFF sendsnull lifetime; invalid lifetime sends0 additional requests; held submit disables action and shows progress; API error appears next to it. Full1140 tests/57 files, root types and production build pass. API runtime91checks passed. Final deployment check follows. Native code is unchanged; no APK update is needed. The reported physical Android device cannot be controlled here, so its exact failure is not asserted beyond the reproduced shared Web UI defect.
+
+Results: fix1c44c0a committed/pushed. Cloudflare deployment46582678525 and Web/runtime verification46582678584 both succeeded. Production serves /assets/index-wO0wzqMf.js with prerequisite, current-location progress and invitation-success messages. No DB migration, native code or gameplay changes; reopen the Android app/page to load the updated hosted UI. Temporary QA servers stopped and test tabs closed. Screenshots are in local visualization folder battle-invitation (actual screen with synthetic accounts, not a production battle).
 
 # Google sign-in and Android confirmation clarity (2026-12-01)
 
