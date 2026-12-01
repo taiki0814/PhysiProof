@@ -1,3 +1,19 @@
+# Web and Android functional verification (2026-11-27)
+
+- [x] Run the complete automated suite, both type checks and production build; inventory feature coverage.
+- [x] Verify real local Worker/D1/KV persistence and public production availability without production writes.
+- [x] Exercise the real Web dashboard/admin and representative save/readback/error paths at desktop/mobile widths.
+- [x] Rebuild and exercise Android permissions, bridges, navigation, lifecycle and app UI in an emulator; verify the distributed APK signature.
+- [x] Resolve reproduced defects, rerun affected checks and deliver a feature matrix with evidence and explicit unverified field tests.
+
+Acceptance: every current feature group has an explicit observed result (automated runtime test, browser/emulator operation, failure or not verified). Passing the unit suite alone is not proof of every screen/device behavior. Use only synthetic local/test data for writes; no production battle invitations, rewards, profile changes, health reads or GPS injection. No fees, billing enrollment or iPhone work. Preserve unrelated presentation/output files and private signing material. Physical running, battery use, real Google account consent and wearable data require user/device-assisted checks if unavailable.
+
+Working notes: baseline main is dcd525f, with no tracked edits before this audit. Reuse the existing isolated workerd storage harness and exact production Android origin. New emulator tests must never fabricate real-user activity or broaden production access.
+
+Results finalized 2026-12-01: repaired profile visibility mapping, atomic mission/XP awards, team membership/leader integrity, Android pending-start/finish cancellation and online network continuity, and misleading placeholder/health displays. Full Web CI 45929067796 passes 1,108 tests plus 10 startup tests, type/build checks, actual workerd KV68/R2-compat68/API91 checks. Production deployment 45929067792 succeeded. Final Android CI45929067764 passes 16 JVM and 8 API35 instrumentation cases. API26's bundled Chrome69 cannot run the hosted app; version0.3.2 shows a verified update guide (2 passed,6 explicitly unsupported/skipped). Modern-WebView Android8 full operations remain unverified, rather than counted as passed.
+
+Retrieved Android artifacts and matched GitHub ZIP SHA-256 before repackaging. The same private update key signed output/android/foope-0.3.2.apk; v2/v3 verified, APK SHA-256 bdf14542f073782fa3e8805866849e6cd5f5b0c642ab2f28e040313957e2b43f. Full feature matrix: docs/verification-2026-11-27.md, with representative real browser save/reload checks, mobile390px/admin13 sections, actual emulator screenshots, and explicit physical-run/HealthConnect/Google/keyboard/battery limitations. No fees or iPhone work. Production was read-only for QA; only approved application deployment changed production code.
+
 # Installable Android pilot (2026-11-19)
 
 - [x] Inspect the existing runner, native measurement bridge and free build/distribution options.
