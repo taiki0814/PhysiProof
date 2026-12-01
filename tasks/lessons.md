@@ -130,3 +130,7 @@
 - Failure mode: the team battle form combined native fieldset/select intrinsic minima, content-box controls and a fixed two-column date grid inside several padded cards. At320px the old date fields were about95px wide, even though the document did not report horizontal overflow.
 - Detection: inspect the actual leader settings form, each control and the scrolling main container; body scrollWidth alone is masked by shell overflow rules. Check long50-character team names and both map/spot states.
 - Prevention: scope border-box and min-width:0 to the form, use minmax(0,1fr) for fieldsets/labels, let the date grid adapt to its actual available width, and keep datetime text16px. Verify320/360/390px as well as desktop and an actual disposable form submission, not only an empty tab or default-width screenshot.
+
+## 2026-12-01 — Map layer visibility is separate from game selection
+- Failure mode: after locating treasure chests the map exposed only search/selection controls, so the overlay could not be hidden.
+- Prevention: keep a presentation-only visibility flag and clean up the entire Leaflet layer group when hidden. Preserve selected/running chests and rewards, keep the toggle enabled during tracking, and gate both automatic framing and selection flyTo. A late search result must not undo a user's hide; cached re-show must not trigger GPS/API calls. Verify marker/circle counts and selected state, including a restored run without a catalog.

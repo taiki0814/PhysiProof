@@ -1,3 +1,15 @@
+# Treasure chest map visibility (2026-12-01)
+
+- [x] Add a show/hide control that clears/restores chest markers and their circles without changing the selected/run chest.
+- [x] Verify cached re-show, in-flight loading and active-run behavior, including mobile layout.
+- [ ] Build, commit/push, and confirm successful production deployment.
+
+Acceptance: a displayed chest layer can be hidden and shown again without another location lookup. Hiding must preserve selection, run telemetry and reward behavior, clean up all Leaflet layers, and prevent hidden results from moving the map. Use synthetic preview data for UI checks; no production GPS/battle/reward writes.
+
+Implementation: MapTreasureChests adds a pressed-state display button after search/selection (including during loading and tracking). The visibility flag gates Leaflet layers, fitBounds and dropdown flyTo; effect cleanup removes markers and selected circles. Selection, cached catalog, expiry, preview polling and game APIs remain independent. An explicit new search opens visibility; a late response does not override a hide made while loading. Visibility/cache are local to the current map mount.
+
+Verified with the actual React component and Leaflet in qa/map-chests.html:3 pins+1circle ->0+0 ->3+1 with unchanged GPS/API counts and selected chest; active-run display and medium preview hide/reappear; restored selected-only run with no catalog yields1+1 ->0+0 ->1+1; a held API response completed while hidden causes0 pins and no camera movement, and hidden dropdown changes do not flyTo. All coordinates, API replies and run state in this page are synthetic, not actual GPS/telemetry/persistence. Widths320/390/1280 fit without control overflow. Screenshots: local visualization folder chest-toggle.
+
 # Team battle settings responsive overflow (2026-12-01)
 
 - [x] Reproduce horizontal overflow in the real team screen and identify the overflowing controls.

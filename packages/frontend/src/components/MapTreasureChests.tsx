@@ -19,12 +19,14 @@ export default function MapTreasureChests({ map, selected, onSelect, disabled, c
   const [catalog, setCatalog] = useState<ReturnType<typeof mapChestsSchema.parse>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const [visible, setVisible] = useState(true);
   const chests = catalog?.chests;
   const framedCatalog = useRef<{ map: L.Map; chests: MapChest[] }>();
 
   async function findChests() {
     if (!navigator.geolocation) { setMessage('この端末では位置情報を取得できません。'); return; }
     setBusy(true);
+    setVisible(true);
     setMessage('');
     setCatalog(undefined);
     onSelect(null);
@@ -53,14 +55,14 @@ export default function MapTreasureChests({ map, selected, onSelect, disabled, c
   }, [catalog, disabled, onSelect]);
 
   useEffect(() => {
-    if (!map || !chests?.length || disabled) return;
+    if (!map || !visible || !chests?.length || disabled) return;
     if (framedCatalog.current?.map === map && framedCatalog.current.chests === chests) return;
     framedCatalog.current = { map, chests };
     map.fitBounds(chests.map(chest => [chest.latitude, chest.longitude]), { padding: [40, 40], maxZoom: 16 });
-  }, [map, chests, disabled]);
+  }, [map, chests, disabled, visible]);
 
   useEffect(() => {
-    if (!map) return;
+    if (!map || !visible) return;
     const displayed = chests ?? [];
     const pins = selected && !displayed.some(chest => chest.id === selected.id) ? [...displayed, selected] : displayed;
     const group = L.layerGroup().addTo(map);
@@ -84,14 +86,18 @@ export default function MapTreasureChests({ map, selected, onSelect, disabled, c
       if (chosen) L.circle(latLng, { radius: CHEST_INNER_MARGIN_M, color: '#ffcb66', fillOpacity: .13, dashArray: '4 3', interactive: false }).addTo(group);
     });
     return () => { group.remove(); };
-  }, [map, chests, selected, disabled, claimedIds, onSelect, previewTier]);
+  }, [map, chests, selected, disabled, claimedIds, onSelect, previewTier, visible]);
 
   return <section className="pp-map-chests" aria-label="個人マップの宝箱">
     <div className="pp-map-chest-actions">
       <strong>宝箱</strong>
-      <InfoHint label="宝箱の取り方" text={`出発前に１箱選び、地図の黄色い円が内側に入るようにオンラインで一周してください。面積の目安は ${CHEST_TIERS.map(tier => `${tier.label} ${tier.area.toLocaleString('ja-JP')} m²`).join('、')} です。獲得は箱ごとに自分だけ１回。ほかの人も同じ箱に挑戦できます。`} />
+      <InfoHint label="宝箱の取り方" text={`出発前に１箱選び、地図の黄色い円が内側に入るようにオンラインで一周してください。面積の目安は ${CHEST_TIERS.map(tier => `${tier.label} ${tier.area.toLocaleString('ja-JP')} m²`).join('、')} です。獲得は箱ごとに自分だけ１回。ほかの人も同じ箱に挑戦できます。「非表示」は地図のピンと黄色い円だけを隠し、選択中・挑戦中の宝箱は解除しません。`} />
       {!disabled && <button type="button" disabled={busy} onClick={() => void findChests()}>{busy ? '探しています…' : '現在地で宝箱を探す'}</button>}
+      {(catalog || selected || busy) && <button type="button" aria-pressed={visible} onClick={() => setVisible(value => !value)}>
+        {visible ? '宝箱を非表示' : '宝箱を表示'}
+      </button>}
     </div>
+    {!visible && <p role="status">宝箱のピンを非表示にしています。</p>}
     {message && <p role="status">{message}</p>}
     {catalog && <p>{catalog.prefecture} · {catalog.chests.length}箱 · 入れ替え {new Date(catalog.expires_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>}
     {catalog && !catalog.chests.length && <p>今週は、この都道府県に配置できる公開歩行ルートが見つかりませんでした。</p>}
@@ -99,7 +105,7 @@ export default function MapTreasureChests({ map, selected, onSelect, disabled, c
       <select value={selected?.id ?? ''} onChange={event => {
         const chest = catalog.chests.find(item => item.id === event.target.value) ?? null;
         onSelect(chest);
-        if (chest && map) map.flyTo([chest.latitude, chest.longitude], Math.max(16, map.getZoom()));
+        if (visible && chest && map) map.flyTo([chest.latitude, chest.longitude], Math.max(16, map.getZoom()));
       }}>
         <option value="">選択なし</option>
         {catalog.chests.map((chest, index) => <option key={chest.id} value={chest.id} disabled={chest.claimed || claimedIds.includes(chest.id)}>

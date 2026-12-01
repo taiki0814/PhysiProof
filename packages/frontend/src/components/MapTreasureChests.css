@@ -1,4 +1,6 @@
 .pp-map-chests {
+  box-sizing: border-box;
+  min-width: 0;
   padding: .7rem .85rem;
   margin-bottom: .85rem;
   border: 1px solid #665331;
@@ -13,6 +15,9 @@
   gap: .45rem;
 }
 .pp-map-chests :is(button, select) {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
   min-height: 44px;
   padding: .35rem .65rem;
   border: 1px solid #81683f;
@@ -21,6 +26,8 @@
   color: #ffe6ab;
   font-size: 1rem;
 }
+.pp-map-chests button { white-space: normal; }
+.pp-map-chests button[aria-pressed=false] { background: transparent; }
 .pp-map-chests p { margin: .35rem 0; font-size: .86rem; }
 .pp-chest-pin {
   display: grid;
