@@ -2,13 +2,15 @@
 
 - [x] Reproduce horizontal overflow in the real team screen and identify the overflowing controls.
 - [x] Apply a scoped responsive layout fix without changing battle rules or submitted values.
-- [ ] Verify 320/360/390px mobile widths and desktop, then build, commit/push and verify deployment.
+- [x] Verify 320/360/390px mobile widths and desktop, then build, commit/push and verify deployment.
 
 Acceptance: the battle settings and long labels fit the available width; datetime/select/input controls remain usable, including the spots-enabled and shared-map states. Preserve the gameplay/API behavior and unrelated local output files. Use disposable QA data for writes.
 
 Working findings: native fieldset/control intrinsic minima, content-box widths and fixed two-column datetime fields made narrow nested cards unreadable (the old datetime fields were about95px wide at320px). Body-level overflow hiding masked inner layout problems. Added scoped border-box/min-width/grid constraints, adaptive one/two-column dates, compact panel padding and shorter select captions. Long opponent names and sibling team names wrap instead of imposing a width floor. No API/gameplay changes.
 
 Verified locally: real dashboard connected to disposable workerd/D1 at320/360/390/768/1280px. Panel/form/main clientWidth equals scrollWidth; no control outside the panel. Datetime fields are214px at320px and remain16px text; desktop uses two columns. Shared map/spots on/off, a50-character team name and an actual synthetic invitation (1.5h lifetime) all worked. Screenshots are in the local visualization folder team-layout; complete production build passes.
+
+Results: implementation commit63b8147 pushed. Web verification CI46552741245 and production deployment46552741120 both succeeded. The public page returns200 and its current CSS contains both the scoped battle settings and adaptive date layout rules. No native Android code or gameplay/API behavior changed; the shared hosted UI receives this update. Safari/physical-device rendering was not directly exercised, so responsive evidence is from the browser at the listed sizes.
 
 # Web and Android functional verification (2026-11-27)
 
