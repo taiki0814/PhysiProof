@@ -77,6 +77,7 @@ type Bindings = {
   GEMINI_API_KEY: string;
   GEMINI_API_KEY_MAP?: string;
   GOOGLE_CLIENT_ID?: string;
+  GOOGLE_ANDROID_CLIENT_ID?: string;
 };
 
 type Variables = {

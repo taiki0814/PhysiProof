@@ -11,6 +11,7 @@ let DatabaseSync: typeof import('node:sqlite').DatabaseSync | undefined;
 try { DatabaseSync = createRequire(import.meta.url)('node:sqlite').DatabaseSync; } catch { /* Requires Node 22+. */ }
 const sqlSuite = DatabaseSync ? describe : describe.skip;
 const CLIENT = '123456-testclient.apps.googleusercontent.com';
+const ANDROID_CLIENT = '123456-androidclient.apps.googleusercontent.com';
 const users = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()];
 
 sqlSuite('Google sign-in with signed JWTs and real SQLite transactions', () => {
@@ -27,11 +28,11 @@ sqlSuite('Google sign-in with signed JWTs and real SQLite transactions', () => {
     all: async () => ({ results: sqlite.prepare(query).all(...args) }),
     run: async () => ({ meta: { changes: Number(sql(query, ...args).changes) } }),
   });
-  function request(path: string, method = 'GET', body?: unknown, user = -1, client = CLIENT) {
+  function request(path: string, method = 'GET', body?: unknown, user = -1, client = CLIENT, androidClient?: string) {
     return app.request('/api' + path, {
       method, body: body === undefined ? undefined : JSON.stringify(body),
       headers: { 'Content-Type': 'application/json', ...(user >= 0 ? { Authorization: 'Bearer ' + tokens[user] } : {}) },
-    }, { DB: db, GOOGLE_CLIENT_ID: client } as any);
+    }, { DB: db, GOOGLE_CLIENT_ID: client, GOOGLE_ANDROID_CLIENT_ID: androidClient } as any);
   }
   async function challenge(user = -1) {
     const response = await request('/auth/google/' + (user >= 0 ? 'link/challenge' : 'challenge'), 'POST', undefined, user);
@@ -136,6 +137,21 @@ sqlSuite('Google sign-in with signed JWTs and real SQLite transactions', () => {
     expect(await (await request('/auth/google/link', 'GET', undefined, 0)).json()).toMatchObject({ linked: true, email: 'runner@example.com' });
     const changedEmail = await (await signIn(await challenge(), undefined, { email: 'new@example.com' })).json() as any;
     expect(changedEmail.session.userId).toBe(users[0]);
+  });
+
+  it('accepts only the configured Android presenter while retaining the server audience, nonce and one-use challenge', async () => {
+    const input = await challenge();
+    const token = await credential(input.nonce, { azp: ANDROID_CLIENT });
+    const body = { challenge_id: input.challenge_id, credential: token, profile: { name: 'Native Runner', age: 22 } };
+    expect((await request('/auth/google/signin', 'POST', body)).status).toBe(401);
+    expect((await request('/auth/google/signin', 'POST', body, -1, CLIENT, 'invalid')).status).toBe(401);
+    for (const claims of [{ azp: '123456-foreign.apps.googleusercontent.com' }, { azp: ANDROID_CLIENT, aud: ANDROID_CLIENT }, { azp: ANDROID_CLIENT, nonce: 'wrong' }]) {
+      expect((await request('/auth/google/signin', 'POST', { ...body, credential: await credential(input.nonce, claims) }, -1, CLIENT, ANDROID_CLIENT)).status).toBe(401);
+    }
+    const response = await request('/auth/google/signin', 'POST', body, -1, CLIENT, ANDROID_CLIENT);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ status: 'signed_in', session: { name: 'Native Runner', role: 'user' } });
+    expect((await request('/auth/google/signin', 'POST', body, -1, CLIENT, ANDROID_CLIENT)).status).toBe(409);
   });
 
   it('rejects signed tokens for the wrong client, issuer, nonce or time, and invalid signatures', async () => {

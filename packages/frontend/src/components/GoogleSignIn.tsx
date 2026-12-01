@@ -10,6 +10,7 @@ import { readGoogleResponse } from '../lib/googleIdentity';
 import GoogleIdentityButton from './GoogleIdentityButton';
 import AndroidSignIn from './AndroidSignIn';
 import { isAndroidApp } from '../lib/androidApp';
+import { supportsNativeGoogleSignIn } from '../lib/nativeGoogleIdentity';
 
 const profileSchema = googleAuthRequestSchema.shape.profile.unwrap();
 type GoogleProfile = NonNullable<GoogleAuthRequest['profile']>;
@@ -30,6 +31,8 @@ export default function GoogleSignIn({ onSignedIn, onPasswordLogin, disabled = f
   const [pending, setPending] = useState<{ request: GoogleAuthRequest; expiresAt: number } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const native = isAndroidApp();
+  const [nativeSupported, setNativeSupported] = useState<boolean | null>(native ? null : false);
   const mounted = useRef(false);
   const busy = useRef(false);
   const profileForm = useForm<GoogleProfile>({ resolver: zodResolver(profileSchema), defaultValues: { name: '' } });
@@ -38,6 +41,12 @@ export default function GoogleSignIn({ onSignedIn, onPasswordLogin, disabled = f
     mounted.current = true;
     return () => { mounted.current = false; };
   }, []);
+
+  useEffect(() => {
+    let active = true;
+    if (native) void supportsNativeGoogleSignIn().then(value => { if (active) setNativeSupported(value); });
+    return () => { active = false; };
+  }, [native]);
 
   useEffect(() => {
     let active = true;
@@ -106,7 +115,8 @@ export default function GoogleSignIn({ onSignedIn, onPasswordLogin, disabled = f
     setAttempt(value => value + 1);
   };
 
-  if (isAndroidApp()) return <AndroidSignIn onSignedIn={onSignedIn} onBusyChange={onBusyChange} disabled={disabled} />;
+  if (native && nativeSupported === null) return <p className="google-auth__note" role="status">Googleログインを準備しています…</p>;
+  if (native && !nativeSupported) return <AndroidSignIn onSignedIn={onSignedIn} onBusyChange={onBusyChange} disabled={disabled} />;
 
   // Config failures are recoverable without exposing disabled-provider UI or loading Google's SDK.
   if (!clientId) return configError ? <button type="button" className="google-auth__secondary" style={{ marginTop: 20 }} disabled={disabled} onClick={() => setConfigAttempt(value => value + 1)}>別のログイン方法を再読み込み</button> : null;
@@ -114,7 +124,7 @@ export default function GoogleSignIn({ onSignedIn, onPasswordLogin, disabled = f
   return (
     <section className="google-auth" aria-label="Googleログイン">
       <h4>{pending ? 'Googleで新規登録' : 'Googleでログイン'}</h4>
-      <p className="google-auth__note">すでにアカウントをお持ちの方は、ID・パスワードでログインし、プロフィール設定でGoogleを連携してください。</p>
+      <p className="google-auth__note">Google連携済みのアカウントは、下のGoogleボタンからログインできます。IDで作成したアカウントを初めてGoogleと連携する場合は、ID・パスワードでログインし、プロフィール設定で連携してください。</p>
       {error && <p className="google-auth__error" role="alert">{error}</p>}
       {submitting && <p className="google-auth__note" role="status">Googleの認証を確認しています…</p>}
       {pending ? (
@@ -138,7 +148,7 @@ export default function GoogleSignIn({ onSignedIn, onPasswordLogin, disabled = f
       ) : error ? (
         <button type="button" className="google-auth__secondary" disabled={submitting || disabled} onClick={restart}>Google認証からやり直す</button>
       ) : (
-        <GoogleIdentityButton key={attempt} clientId={clientId} createChallenge={createChallenge} onCredential={(request, expiresAt) => { void submit(request, expiresAt); }} disabled={submitting || disabled} />
+        <GoogleIdentityButton key={attempt} clientId={clientId} createChallenge={createChallenge} onCredential={(request, expiresAt) => { void submit(request, expiresAt); }} disabled={submitting || disabled} onBusyChange={onBusyChange} />
       )}
     </section>
   );

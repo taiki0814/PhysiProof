@@ -17,14 +17,18 @@ export function googleClientId(value: string | undefined) {
   return value && /^[0-9]+-[A-Za-z0-9_-]+\.apps\.googleusercontent\.com$/.test(value) ? value : null;
 }
 
-export async function verifyGoogleIdentity(credential: string, clientId: string, nonceHash: string) {
+export async function verifyGoogleIdentity(credential: string, clientId: string, nonceHash: string, androidClientId?: string) {
   const { payload } = await jwtVerify(credential, keys, {
     algorithms: ['RS256'], issuer: ['https://accounts.google.com', 'accounts.google.com'],
     audience: clientId, requiredClaims: ['sub', 'exp', 'iat', 'nonce'],
     maxTokenAge: '10 minutes', clockTolerance: 5,
   });
-  if ((payload.azp !== undefined && payload.azp !== clientId)
-    || (Array.isArray(payload.aud) && payload.aud.length > 1 && payload.azp !== clientId)) {
+  // The audience stays the Web/server client. Allow only the explicitly registered
+  // certificate-bound Android client as an additional presenter of that token.
+  const authorizedParties = [clientId, googleClientId(androidClientId)].filter(Boolean);
+  const authorizedPresenter = typeof payload.azp === 'string' && authorizedParties.includes(payload.azp);
+  if ((payload.azp !== undefined && !authorizedPresenter)
+    || (Array.isArray(payload.aud) && payload.aud.length > 1 && !authorizedPresenter)) {
     throw new Error('Google authorized party mismatch');
   }
   const identity = identitySchema.parse(payload);

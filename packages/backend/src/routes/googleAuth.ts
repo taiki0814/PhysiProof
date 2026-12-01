@@ -9,7 +9,7 @@ import { tokenHash } from '../services/authSession';
 import { googleClientId, verifyGoogleIdentity } from '../services/googleIdentity';
 import { createLoginResponse, readLoginProfile } from '../services/loginProfile';
 
-type Env = { Bindings: { DB: D1Database; GOOGLE_CLIENT_ID?: string }; Variables: { firebaseUser: { sub: string } } };
+type Env = { Bindings: { DB: D1Database; GOOGLE_CLIENT_ID?: string; GOOGLE_ANDROID_CLIENT_ID?: string }; Variables: { firebaseUser: { sub: string } } };
 type Challenge = { nonce_hash: string };
 type Purpose = 'login' | 'link';
 
@@ -38,7 +38,7 @@ async function verifyChallenge(c: Context<Env>, request: GoogleAuthRequest, purp
     .bind(request.challenge_id, purpose, userId).first<Challenge>();
   if (!challenge) throw new HTTPException(409, { message: '認証の有効期限が切れたか、完了済みです。Googleログインをやり直してください。' });
   try {
-    return await verifyGoogleIdentity(request.credential, clientId, challenge.nonce_hash);
+    return await verifyGoogleIdentity(request.credential, clientId, challenge.nonce_hash, c.env.GOOGLE_ANDROID_CLIENT_ID);
   } catch {
     throw new HTTPException(purpose === 'link' ? 400 : 401, { message: 'Googleの本人確認を完了できませんでした。もう一度お試しください。' });
   }

@@ -44,6 +44,7 @@
 
 .google-auth__primary,
 .google-auth__secondary {
+  box-sizing: border-box;
   width: 100%;
   min-height: 44px;
   padding: 10px 12px;
@@ -71,3 +72,18 @@
 .android-auth__code { display: block; margin: 16px 0; padding: 14px; text-align: center; border-radius: 10px; background: #0e1012; color: #cfff42; font: 700 30px/1.4 monospace; letter-spacing: 0.1em; }
 .android-auth__link { display: block; box-sizing: border-box; text-align: center; margin-top: 16px; color: #cfff42; text-decoration: underline; }
 .android-auth__link.google-auth__primary { color: #111114; text-decoration: none; }
+.google-auth__native {
+  box-sizing: border-box;
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 11px 20px;
+  border: 1px solid #747775;
+  border-radius: 20px;
+  background: #fff;
+  color: #1f1f1f;
+  font: 500 16px/1.4 system-ui, sans-serif;
+  cursor: pointer;
+}
+.google-auth__native:disabled { opacity: .6; cursor: wait; }
+.google-auth__native:focus-visible { outline: 3px solid #a8c7fa; outline-offset: 3px; }

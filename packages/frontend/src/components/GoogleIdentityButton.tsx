@@ -3,7 +3,8 @@ import { googleAuthChallengeSchema, type GoogleAuthRequest } from '@my-app/share
 import { loadGoogleIdentity } from '../lib/googleIdentity';
 import { hasNativeRunBridge } from '../lib/nativeRun';
 import { hasNativeHealthBridge } from '../lib/nativeHealth';
-import { isAndroidApp, openAndroidBrowser } from '../lib/androidApp';
+import { isAndroidApp } from '../lib/androidApp';
+import NativeGoogleIdentityButton from './NativeGoogleIdentityButton';
 import './GoogleAuth.css';
 
 interface GoogleIdentityButtonProps {
@@ -12,9 +13,10 @@ interface GoogleIdentityButtonProps {
   onCredential: (request: GoogleAuthRequest, expiresAt: number) => void;
   disabled?: boolean;
   linking?: boolean;
+  onBusyChange?: (busy: boolean) => void;
 }
 
-export default function GoogleIdentityButton({ clientId, createChallenge, onCredential, disabled = false, linking = false }: GoogleIdentityButtonProps) {
+export default function GoogleIdentityButton({ clientId, createChallenge, onCredential, disabled = false, linking = false, onBusyChange }: GoogleIdentityButtonProps) {
   const container = useRef<HTMLDivElement>(null);
   const callbacks = useRef({ createChallenge, onCredential, disabled });
   callbacks.current = { createChallenge, onCredential, disabled };
@@ -92,11 +94,7 @@ export default function GoogleIdentityButton({ clientId, createChallenge, onCred
     };
   }, [attempt, clientId, isNative, linking]);
 
-  if (isNative) return <>
-    <p className="google-auth__note">Googleの連携はブラウザーのプロフィール設定から行います。アプリと同じアカウントでログインして連携してください。連携後はアプリのGoogleログインも使えます。</p>
-    <button type="button" className="google-auth__secondary" onClick={() => { void openAndroidBrowser().catch(cause => setError(cause instanceof Error ? cause.message : 'ブラウザーを開けませんでした。')); }}>ブラウザーでfoopeを開く</button>
-    {error && <p className="google-auth__error" role="alert">{error}</p>}
-  </>;
+  if (isNative) return <NativeGoogleIdentityButton clientId={clientId} createChallenge={createChallenge} onCredential={onCredential} disabled={disabled} linking={linking} onBusyChange={onBusyChange} />;
 
   return (
     <div aria-busy={loading || disabled}>

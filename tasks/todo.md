@@ -1,3 +1,19 @@
+# Google sign-in and Android confirmation clarity (2026-12-01)
+
+Scope update after user explicitly approved the recommendation: implement standard native Credential Manager Google account choice in Android0.3.3; remove manual confirmation from the new app's primary path. Retain the existing device handoff only for older APKs, with clear code-first/no-email guidance. Native bridge/client tests and OAuth Android registration must use the same project/stable signing certificate, no billing or extra Google scopes.
+
+- [x] Confirm production Google sign-in/config and distinguish the app confirmation code from Google account verification.
+- [x] Register Android OAuth for the existing stable APK certificate in the same Google project, without billing or new scopes.
+- [x] Implement native Credential Manager account choice, server verification and explicit sign-out clearing; retain clarified old-APK fallback.
+- [x] Verify asynchronous/cancel behavior, UI and auth tests; Android API26/35 build/device tests and same-key signed APK.
+- [ ] Commit/push, confirm production deployment and document installation / remaining actual Google device verification.
+
+Acceptance: new Android0.3.3 uses the standard Google account picker without manually transferring an8-digit code. Existing Web login and ID/password login stay available, and old APKs show their app code before the browser. Existing-account linking, one-use challenge, server audience, nonce and provider signature verification remain enforced. No fees, billing changes or native permission expansion. Google may independently request its normal account security checks.
+
+Working notes: actual production Web Google login succeeded for an existing linked user. Android OAuth client610074930398-khbj2tscv70akpbbm4k0g47sib1t206c.apps.googleusercontent.com registered for com.physiproof.runner and SHA1 01:3C:9F:AA:7B:67:38:34:98:15:10:AD:C1:DA:77:56:F5:D5:B6:61, derived from the public signed0.3.2 APK without exposing private keys. Server accepts only this additional azp, with the existing Web-client audience and Google signature+nonce checks. No automatic email-based account merging. Native/web bridge shares one reply handler, bounded timeouts and per-request cancellation; credentials stay in memory and HTTPS request bodies.
+
+Verification so far: native commit0e435e8, Android workflow46557939873 API26/35 successful,27 JVM cases and real-WebView instrumented boundary tests (synthetic Google provider, no real device account). Stable-key signed output/android/foope-0.3.3.apk SHA256 ca828b64562beeeaeb2db774046075ab45e4858fc71f0fa0c43f8335d2bdbb66; v2/v3 signature/certificate match existing distribution. Actual native Google account authentication still needs a Google-equipped physical device; it is not proven by synthetic tests. Existing Web Google sign-in was actually completed. UI QA confirms explicit-click-only native requests, cancel/retry, ignored stale challenge/credential and duplicate reply, legacy code-first/no automatic browser and one-time synthetic approval, no live credentials or API writes. Controls fit390px; focused auth44 tests, root/backend types and production build pass. Full suite passed before the final field-whitelist regression was added; final CI reruns all tests.
+
 # Treasure chest map visibility (2026-12-01)
 
 - [x] Add a show/hide control that clears/restores chest markers and their circles without changing the selected/run chest.

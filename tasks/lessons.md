@@ -1,5 +1,10 @@
 # UI verification lessons
 
+## Google sign-in versus app handoff codes
+- Failure mode: an Android device-approval code was hidden immediately by opening the browser, and users expected an email code. A new native capability also shares FoopeApp with browser handoff, so replacing its reply handler would break pending operations.
+- Detection signal: the reported prompt was「アプリに表示された確認コード」「8桁の数字」; production Web Google authentication itself succeeded. Synthetic bridge validation additionally caught a server challenge_id being forwarded through a structural argument.
+- Prevention rule: use Credential Manager for new Android Google sign-in, preserve the existing signature/audience/nonce and explicit account-link checks, keep old-APK handoff code-first with no-email guidance, share one bounded bridge reply bus, whitelist outbound fields, and verify cancel/retry/stale replies. Register OAuth against the actual distribution certificate, not the changing CI debug certificate. Distinguish real Google authentication from synthetic provider and emulator boundary tests.
+
 ## Android instrumented-test screenshots
 - Failure mode: a successful connected Android test saved its screenshot under the target app's external files, then Gradle uninstalled the app and removed the file before CI could retrieve it.
 - Detection signal: the Android 15 instrumentation reported 1/1 passed, while the following adb pull failed with a missing path.

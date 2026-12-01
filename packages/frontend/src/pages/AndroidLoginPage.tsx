@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { androidAuthRequestSchema, androidAuthApproveSchema } from '@my-app/shared';
 import client from '../lib/hc';
@@ -16,6 +16,8 @@ export default function AndroidLoginPage() {
   const [done, setDone] = useState(false);
   const [sessionChanged, setSessionChanged] = useState(false);
   const [sessionSnapshot] = useState(() => localStorage.getItem('physiproof_access_token'));
+  const generation = useRef(0);
+  const approving = useRef<number | null>(null);
   let name = '';
   try { name = String(JSON.parse(localStorage.getItem('physiproof_user') || '{}').name || ''); } catch { /* Display only. The server authenticates the approving account. */ }
   const signedIn = !!localStorage.getItem('physiproof_access_token');
@@ -23,7 +25,9 @@ export default function AndroidLoginPage() {
   useEffect(() => {
     const checkSession = () => {
       if (localStorage.getItem('physiproof_access_token') !== sessionSnapshot) {
+        generation.current++;
         setSessionChanged(true); setReady(false); setCode('');
+        setBusy(false);
         setError('別の画面でログイン状態が変わりました。再読み込みしてアカウントを確認してください。');
       }
     };
@@ -33,36 +37,43 @@ export default function AndroidLoginPage() {
   }, [sessionSnapshot]);
 
   useEffect(() => {
-    let live = true;
-    setReady(false); setError(null);
+    const current = ++generation.current;
+    setReady(false); setError(null); setDone(false); setCode(''); setBusy(false);
     if (!id) { setError('ログインの依頼を確認できません。foopeアプリからやり直してください。'); return; }
     void (async () => {
       try {
         androidAuthRequestSchema.parse(await readGoogleResponse(await client.api.auth.android[':request_id'].$get({ param: { request_id: id } })));
-        if (live) setReady(true);
-      } catch { if (live) setError('ログインの依頼が期限切れか、完了済みです。foopeアプリからやり直してください。'); }
+        if (generation.current === current) setReady(true);
+      } catch (cause) {
+        if (generation.current === current) setError(cause instanceof Error && cause.name !== 'ZodError' ? cause.message : 'ログインの依頼を確認できません。通信状態を確認し、foopeアプリからやり直してください。');
+      }
     })();
-    return () => { live = false; };
+    return () => { generation.current++; };
   }, [id]);
 
   const approve = async (event: React.FormEvent) => {
     event.preventDefault();
-    if (!id || busy || done || sessionChanged) return;
+    if (!id || busy || done || sessionChanged || approving.current === generation.current) return;
     if (!sessionSnapshot || localStorage.getItem('physiproof_access_token') !== sessionSnapshot) {
       setSessionChanged(true); setReady(false); setCode('');
       setError('ログイン状態が変わりました。再読み込みしてアカウントを確認してください。'); return;
     }
     const parsed = androidAuthApproveSchema.safeParse({ confirmation_code: code.replace(/[\s-]/g, '') });
     if (!parsed.success) { setError('アプリに表示された8桁の確認コードを入力してください。'); return; }
+    const current = generation.current;
+    approving.current = current;
     setBusy(true); setError(null);
     try {
       const result = await readGoogleResponse(await client.api.auth.android[':request_id'].approve.$post(
         { param: { request_id: id }, json: parsed.data }, { headers: { Authorization: 'Bearer ' + sessionSnapshot } },
       ));
       if (!result || typeof result !== 'object' || !('success' in result) || result.success !== true) throw new Error('ログインを許可できませんでした。アプリからやり直してください。');
-      setDone(true); setCode('');
-    } catch (cause) { setError(cause instanceof Error ? cause.message : 'ログインを許可できませんでした。'); }
-    finally { setBusy(false); }
+      if (generation.current === current) { setDone(true); setCode(''); }
+    } catch (cause) { if (generation.current === current) setError(cause instanceof Error ? cause.message : 'ログインを許可できませんでした。'); }
+    finally {
+      if (approving.current === current) approving.current = null;
+      if (generation.current === current) setBusy(false);
+    }
   };
 
   return <main className="android-auth__page">
@@ -76,12 +87,13 @@ export default function AndroidLoginPage() {
       </> : ready && signedIn ? <form onSubmit={event => { void approve(event); }}>
         <p className="google-auth__note"><strong>{name || '現在のアカウント'}</strong>で、操作中のfoopeアプリへのログインを許可します。</p>
         <label htmlFor="android-confirmation">アプリに表示された確認コード</label>
-        <input id="android-confirmation" className="android-auth__input" value={code} onChange={event => setCode(event.target.value)} inputMode="numeric" autoComplete="off" maxLength={11} placeholder="8桁の数字" disabled={busy} required />
-        <p className="google-auth__note">ご自身でfoopeアプリから開始した場合だけ入力してください。確認コードの有効期限は5分です。</p>
+        <input id="android-confirmation" className="android-auth__input" value={code} onChange={event => setCode(event.target.value)} inputMode="numeric" autoComplete="off" maxLength={11} placeholder="8桁の数字" aria-describedby="android-code-note" disabled={busy} required />
+        <p id="android-code-note" className="google-auth__note">このコードはメールには送信されません。foopeアプリのログイン画面に表示された8桁を入力してください。ご自身でアプリから開始した場合だけ入力し、5分以内に確認してください。</p>
+        <a className="android-auth__link" href="foope://auth/return">アプリへ戻って確認コードを見る</a>
         <button type="submit" className="google-auth__primary" disabled={busy}>{busy ? '確認しています…' : 'このアカウントでアプリにログイン'}</button>
         <Link className="android-auth__link" to={'/login?app_request=' + id}>別のアカウントでログイン</Link>
       </form> : ready ? <>
-        <p className="google-auth__note">GoogleまたはID・パスワードでfoopeにログインした後、アプリの確認コードを入力します。</p>
+        <p className="google-auth__note">GoogleまたはID・パスワードでfoopeにログインした後、foopeアプリに表示された8桁を入力します。確認コードはメールには送信されません。</p>
         <Link className="google-auth__primary android-auth__link" to={'/login?app_request=' + id}>ログインへ進む</Link>
       </> : !error ? <p role="status">ログインの依頼を確認しています…</p> : null}
       {error && <p className="google-auth__error" role="alert">{error}</p>}

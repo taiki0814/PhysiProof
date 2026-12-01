@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import client from '../lib/hc';
 import { useRunTelemetry } from '../lib/useRunTelemetry';
 import { hasNativeRunBridge, nativeRunCommand } from '../lib/nativeRun';
+import { clearNativeGoogleIdentity } from '../lib/nativeGoogleIdentity';
 import RunningCoursesPanel,{type CompletedCourseDraft} from '../components/RunningCoursesPanel';
 import ChestTitlesSection from '../components/ChestTitlesSection';
 import {runningCourseListSchema,type RunningCourse,type CourseRewardInventory} from '@my-app/shared';
@@ -803,6 +804,7 @@ const Dashboard: React.FC = () => {
   const handleLogout = async () => {
     motion.cancel();
     await client.api.auth.logout.$post({}, { init: { signal: AbortSignal.timeout(5000) } }).catch(() => undefined);
+    await clearNativeGoogleIdentity().catch(() => undefined);
     localStorage.removeItem('physiproof_access_token');
     localStorage.removeItem('physiproof_user');
     localStorage.removeItem('physiproof_test_uid');

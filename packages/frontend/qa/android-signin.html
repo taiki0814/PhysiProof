@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ws://localhost:* ws://127.0.0.1:* ws://[::1]:*; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'" />
+    <title>Android native picker and handoff — SYNTHETIC TEST ONLY | foope</title>
+    <style>
+      :root { color-scheme: dark; font: 15px/1.55 system-ui, sans-serif; background: #101318; color: #eef3f7; }
+      * { box-sizing: border-box; }
+      body { margin: 0; }
+      main { max-width: 1240px; margin: auto; padding: 24px 16px 48px; }
+      h1 { font-size: 26px; margin: 18px 0 6px; }
+      h2 { font-size: 19px; margin: 0 0 14px; }
+      p { margin: 8px 0 14px; }
+      button, select { font: inherit; min-height: 44px; padding: 8px 12px; border: 1px solid #526174; border-radius: 8px; color: inherit; background: #253040; }
+      button { cursor: pointer; }
+      button:disabled { opacity: .45; cursor: default; }
+      button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid #8de7d2; outline-offset: 3px; }
+      a { color: #9de8d5; }
+      code, output { overflow-wrap: anywhere; }
+      .notice { border: 2px solid #e8b65e; border-radius: 12px; padding: 14px; background: #332812; }
+      .layout { display: grid; grid-template-columns: minmax(280px, 390px) minmax(0, 1fr); gap: 18px; margin: 22px 0; align-items: start; }
+      .panel { padding: 20px; border: 1px solid #3a4656; border-radius: 14px; background: #191f28; min-width: 0; }
+      .controls { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; margin-bottom: 14px; }
+      .controls label { display: inline-flex; gap: 8px; align-items: center; }
+      input[type=checkbox] { width: 20px; height: 20px; }
+      .metrics { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; margin: 16px 0; }
+      .metric { padding: 10px; border: 1px solid #3a4656; border-radius: 8px; }
+      .metric output { display: block; font-size: 24px; font-weight: 700; color: #a9eedb; }
+      .table-scroll { overflow-x: auto; }
+      table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
+      th, td { padding: 10px 8px; border-bottom: 1px solid #3a4656; vertical-align: top; }
+      td:first-child { min-width: 200px; }
+      td code { display: block; }
+      td button { display: block; width: 100%; margin: 6px 0; }
+      .pending { border-left: 3px solid #e8b65e; padding-left: 12px; margin-top: 16px; }
+      .pending .controls { margin-top: 8px; }
+      .muted { color: #bdc9d7; }
+      .events { max-height: 220px; overflow: auto; font: 13px/1.6 ui-monospace, monospace; padding-left: 24px; }
+      .scenarios li { margin-bottom: 10px; }
+      @media (max-width: 800px) { .layout { grid-template-columns: 1fr; } }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./android-signin.jsx"></script>
+  </body>
+</html>
