@@ -1,5 +1,10 @@
 # UI verification lessons
 
+## Invitation buttons must explain prerequisites
+- Failure mode: battle invitation was silently disabled for missing location/region while keeping the same bright active appearance; errors above a long mobile form were also out of view.
+- Detection signal: an opponent-selected button had disabled=true, opacity1 and the normal gradient. The default spots-enabled workflow requires a separate current-location step. Existing markup tests did not exercise it and the old QA fixture could not prepare a region.
+- Prevention rule: show missing requirements at the action, return visible feedback on a press, disable only during an active request with a clear progress state, and validate dates before location work. Exercise actual submit interactions with synthetic GPS/provider replies and save a real invitation only in a disposable environment. Distinguish this reproduced UI problem from any unobserved physical-device-specific failure.
+
 ## Google sign-in versus app handoff codes
 - Failure mode: an Android device-approval code was hidden immediately by opening the browser, and users expected an email code. A new native capability also shares FoopeApp with browser handoff, so replacing its reply handler would break pending operations.
 - Detection signal: the reported prompt was「アプリに表示された確認コード」「8桁の数字」; production Web Google authentication itself succeeded. Synthetic bridge validation additionally caught a server challenge_id being forwarded through a structural argument.

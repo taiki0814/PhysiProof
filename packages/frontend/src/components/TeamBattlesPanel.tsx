@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { MAX_TEAM_BATTLE_OPPONENTS, battleRegionResponseSchema,battleLifetimeTextSchema,parseBattleLifetimeHours,type BattleLifetimeText } from '@my-app/shared';
 import {useForm} from 'react-hook-form';
 import {zodResolver} from '@hookform/resolvers/zod';
@@ -8,6 +8,7 @@ import AppIcon from './AppIcon';
 import InfoHint from './InfoHint';
 import BattleRulesHelp from './BattleRulesHelp';
 import { readBattleLocation } from '../lib/battleLocation';
+import { battleInvitationIssue } from '../lib/battleInvitation';
 import './TeamBattlesPanel.css';
 
 type TeamSummary = Pick<Team, 'id' | 'name' | 'owner_id'>;
@@ -60,10 +61,15 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
   const [spotsEnabled, setSpotsEnabled] = useState(true);
   const [region, setRegion] = useState<BattleRegionResponse | null>(null);
   const [preparingRegion, setPreparingRegion] = useState(false);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
+  const requestInFlight = useRef(false);
+  const feedbackId = useId();
   const lifetimeForm=useForm<BattleLifetimeText>({resolver:zodResolver(battleLifetimeTextSchema),defaultValues:{hours:'5'}});
 
   const isLeader = currentTeam?.owner_id === currentUserId;
   const opponents = teams.filter((team) => team.id !== currentTeam?.id);
+  const invitationIssue = () => battleInvitationIssue({ opponentCount: opponentTeamIds.length, startsAt, endsAt, spotsEnabled, regionReady: !!region });
   const hasPendingOrLiveBattle = battles.some((battle) => (
     battle.display_status === 'pending' || battle.display_status === 'scheduled' || battle.display_status === 'active'
   ));
@@ -111,9 +117,13 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
   }, [refreshBattles, hasPendingOrLiveBattle, currentTeam?.id]);
 
   const handlePrepareRegion = async () => {
-    setIsLoading(true); setPreparingRegion(true); setError(null); setRegion(null);
+    if (isLoading || requestInFlight.current) return;
+    requestInFlight.current = true;
+    setIsLoading(true); setPreparingRegion(true); setError(null); setSuccess(null); setRegion(null);
+    setProgress('現在地を取得しています…');
     try {
       const location = await readBattleLocation();
+      setProgress('都道府県の地図を確認しています…');
       const response = await client.api.teams['battle-region'].$post({ json: location });
       const data: unknown = await response.json();
       if (!response.ok) {
@@ -122,19 +132,24 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
       }
       setRegion(battleRegionResponseSchema.parse(data));
     } catch (error) { setError(error instanceof Error ? error.message : '現在地を確認できませんでした。'); }
-    finally { setIsLoading(false); setPreparingRegion(false); }
+    finally { requestInFlight.current = false; setIsLoading(false); setPreparingRegion(false); setProgress(null); }
   };
 
   const handleCreateBattle = lifetimeForm.handleSubmit(async values => {
-    if (opponentTeamIds.length === 0 || !startsAt || !endsAt) return;
+    if (isLoading || requestInFlight.current) return;
+    setSuccess(null);
+    const issue = invitationIssue();
+    if (issue) { setError(issue); return; }
 
+    requestInFlight.current = true;
     setIsLoading(true);
     setError(null);
     try {
-      if (spotsEnabled && !region) throw new Error('リーダーの現在地から都道府県を確認してください。');
       // Reacquire at submission so moving after preparation cannot silently
       // create a battle in a different prefecture or reuse an old GPS fix.
+      setProgress(spotsEnabled ? '申し込み用の現在地を確認しています…' : '対戦を申し込んでいます…');
       const location = spotsEnabled ? await readBattleLocation() : null;
+      setProgress('対戦を申し込んでいます…');
       const response = await client.api.teams.battles.$post({
         json: {
           opponent_team_ids: opponentTeamIds,
@@ -153,13 +168,19 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
         setError(('error' in data && data.error) || '対戦を申し込めませんでした。');
         return;
       }
+      setSuccess(`${opponentTeamIds.length}チームへ対戦を申し込みました。相手チームの承認をお待ちください。`);
       setOpponentTeamIds([]);
       await refreshBattles();
     } catch (e) {
       setError(e instanceof Error ? e.message : '通信エラーが発生しました。');
     } finally {
+      requestInFlight.current = false;
+      setProgress(null);
       setIsLoading(false);
     }
+  }, errors => {
+    setSuccess(null);
+    setError(errors.hours?.message || '入力内容を確認してください。');
   });
 
   const handleDecision = async (battleId: string, decision: 'accept' | 'reject') => {
@@ -167,6 +188,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
     if (decision === 'accept' && battle?.map_rules_version === 1 && !window.confirm(
       `${battle.map_mode === 'shared' ? '共有型：対戦外チームの領域奪取も勝敗に影響します。' : '専用型：通常マップに影響しない独立した対戦です。'}\n領域の消滅：${battle.territory_lifetime_hours==null?'期限なし':`取得から${battle.territory_lifetime_hours}時間`}\n${battle.prefecture_name ? `スポット配置県：${battle.prefecture_name}\n` : ''}スポット${battle.spots_enabled ? `${battle.spot_count}個・保持${battle.spot_holding_multiplier}倍・初回${battle.spot_capture_points}pt` : 'なし'}。\n対戦マップで配置とルールを確認しましたか？この設定で承認します。`)) return;
     setIsLoading(true);
+    setSuccess(null);
     setError(null);
     try {
       const response = decision === 'accept'
@@ -189,6 +211,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
     if (!window.confirm('この対戦の申し込みを取り消しますか？相手チームにも中止として表示されます。')) return;
 
     setIsLoading(true);
+    setSuccess(null);
     setError(null);
     try {
       const response = await client.api.teams.battles[':id'].$delete({ param: { id: battleId } });
@@ -209,6 +232,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
     if (!window.confirm('この対戦を自分の履歴一覧から削除しますか？対戦相手の履歴やチーム、対戦データには影響しません。')) return;
 
     setIsLoading(true);
+    setSuccess(null);
     setError(null);
     try {
       const response = await client.api.teams.battles[':id'].history.$delete({ param: { id: battleId } });
@@ -240,14 +264,8 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
       </div>
       <BattleRulesHelp />
 
-      {error && (
-        <div role="alert" style={{ padding: '0.65rem 0.8rem', borderRadius: '10px', color: '#ff7777', background: 'rgba(255,68,68,0.1)', fontSize: '0.82rem' }}>
-          {error}
-        </div>
-      )}
-
       {currentTeam && isLeader && opponents.length > 0 && (
-        <form className="pp-team-battle-settings" onSubmit={handleCreateBattle} style={{ display: 'grid', gap: '0.65rem' }}>
+        <form className="pp-team-battle-settings" noValidate onSubmit={handleCreateBattle} aria-busy={isLoading} style={{ display: 'grid', gap: '0.65rem' }}>
           <fieldset disabled={isLoading} style={{ display: 'grid', gap: '.65rem', margin: 0, padding: '.8rem', borderRadius: 10, border: '1px solid rgba(66,223,229,.25)' }}>
             <legend style={{ color: '#42dfe5', fontSize: '.8rem' }}>マップ・スポット</legend>
             <label style={{ display: 'grid', gap: '.4rem', fontSize: '.8rem', color: '#c8c8d0' }}>対戦マップ
@@ -264,7 +282,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
             {mapMode === 'shared' && <div role="note" style={{ color: '#ffd58a', fontSize: '.75rem' }}>対戦外チームの奪取も得点に影響します。古い領域はバフ対象外です。</div>}
             <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', color: '#fff', fontSize: '.8rem' }}><input type="checkbox" checked={spotsEnabled} onChange={e => setSpotsEnabled(e.target.checked)} />スポットを配置する</label>
             {spotsEnabled && <>
-              <button type="button" onClick={() => void handlePrepareRegion()} style={{ padding: '.6rem', borderRadius: 8, color: '#42dfe5', background: 'transparent', border: '1px solid #445' }}>{preparingRegion ? '現在地・都道府県の地図を確認中…' : 'リーダーの現在地を確認'}</button>
+              <button type="button" onClick={() => void handlePrepareRegion()} style={{ padding: '.6rem', borderRadius: 8, color: '#42dfe5', background: 'transparent', border: '1px solid #445' }}>{preparingRegion ? progress : 'リーダーの現在地を確認'}</button>
               <div role="status" style={{ color: region ? '#9ff3d5' : '#9ba8b9', fontSize: '.8rem', overflowWrap: 'anywhere' }}>{region ? `配置する都道府県：${region.prefecture_name}` : '現在地を確認すると、配置する都道府県を表示します。'}</div>
               <small style={{ color: '#9ba8b9', lineHeight: 1.6 }}>県全域の公開歩行路に配置。県とスポットは申込時に固定されます。</small>
               <InfoHint label="都道府県と現在地の取り扱い" text="現在地はサーバー内で都道府県の判定に使います。地図サービスには県コードだけを送り、正確な現在地は対戦相手へ表示しません。初回の地図準備は最大約90秒かかる場合があります。候補を1日間再利用し、取得先が停止中は7日以内の候補を使います。申し込み時も現在地を再取得するため、別の県へ移動した場合は再確認してください。地図を確認できない場合、申請は保存されません。1分以上待って再確認するか、スポットなしで申し込めます。" />
@@ -309,14 +327,21 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
                 style={{ minWidth: 0, padding: '0.6rem', borderRadius: '9px', color: '#fff', colorScheme: 'dark', background: '#11131a', border: '1px solid rgba(255,255,255,0.12)' }} />
             </label>
           </div>
-          <button type="submit" disabled={isLoading || opponentTeamIds.length === 0 || (spotsEnabled && !region)} style={{
+          <p className="pp-team-battle-submit-note" id={feedbackId + '-requirements'}>{isLoading ? progress || '処理しています…' : success ? '申し込み済みの対戦は下の一覧から確認できます。' : invitationIssue() || '申し込みできます。送信後は相手チームの承認をお待ちください。'}</p>
+          <button type="submit" disabled={isLoading} aria-describedby={feedbackId + '-requirements ' + feedbackId} style={{
             padding: '0.75rem', border: 0, borderRadius: '10px', color: '#001015', fontWeight: 800,
             background: 'linear-gradient(135deg, #00d4ff, #00ff88)', cursor: isLoading ? 'wait' : 'pointer'
           }}>
-            {isLoading ? '処理中…' : `${opponentTeamIds.length}チームへ対戦を申し込む`}
+            {isLoading ? progress || '処理中…' : opponentTeamIds.length ? `${opponentTeamIds.length}チームへ対戦を申し込む` : '対戦を申し込む'}
           </button>
         </form>
       )}
+
+      <div id={feedbackId} className="pp-team-battle-feedback" hidden={!progress && !error && !success}>
+        {progress && <p role="status">{progress}</p>}
+        {error && <p role="alert">{error}</p>}
+        {success && <p role="status" className="pp-team-battle-success">{success}</p>}
+      </div>
 
       {currentTeam && isLeader && opponents.length === 0 && (
         <div style={{ color: '#8e8e98', fontSize: '0.78rem' }}>対戦相手に選べる他のチームがありません。</div>

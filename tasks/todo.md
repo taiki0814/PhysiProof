@@ -1,3 +1,17 @@
+# Team battle invitation button response (2026-12-01)
+
+- [x] Reproduce the inactive/silent submission and distinguish form validation, prerequisites and API failure.
+- [x] Fix the cause with explicit visible feedback while preserving battle rules and server validation.
+- [ ] Verify the actual team screen, mobile layout and successful disposable invitation; tests/build, commit/push/deploy.
+
+Acceptance: pressing the invitation action either submits a valid invitation once or tells the user what to correct. Shared/isolated modes and spots on/off must remain supported. No synthetic battle invitations or GPS are sent to production. Preserve unrelated output files and avoid billing changes.
+
+Findings: spots default ON, region initially null, and the submit disabled condition silently blocked selected opponents until location/region preparation. The disabled button retained full opacity/gradient and looked active. Other failures were rendered above the long form, offscreen on phones. The five-minute default start could also elapse while users filled the form.
+
+Changes: keep the action clickable unless a request is busy; validate opponents/dates/region explicitly with feedback adjacent to the action and an always-visible prerequisite note. Add GPS/preparation/submission progress, completion notice, decimal-lifetime invalid callback, noValidate with explicit date validation, and a ref lock preventing duplicate submissions. Server/gameplay rules and location privacy remain unchanged. Synthetic QA now stubs location and region preparation and can hold/fail requests; it never obtains actual GPS or sends invitations to production.
+
+Verified so far: actual TeamSection at390px, authenticated disposable runner and real workerd/D1/KV, successfully submitted to2 fixture teams and saw approval0/2 with5h lifetime; invitation persisted after page reload. At320px all controls fit214px form width with0 overflows; the missing-region alert is wholly above the bottom navigation. UI fixture: missing opponents/region sends0 requests and shows why; isolated/spotsON with preparation succeeds; shared/spotsOFF sendsnull lifetime; invalid lifetime sends0 additional requests; held submit disables action and shows progress; API error appears next to it. Full1140 tests/57 files, root types and production build pass. API runtime91checks passed. Final deployment check follows. Native code is unchanged; no APK update is needed. The reported physical Android device cannot be controlled here, so its exact failure is not asserted beyond the reproduced shared Web UI defect.
+
 # Google sign-in and Android confirmation clarity (2026-12-01)
 
 Scope update after user explicitly approved the recommendation: implement standard native Credential Manager Google account choice in Android0.3.3; remove manual confirmation from the new app's primary path. Retain the existing device handoff only for older APKs, with clear code-first/no-email guidance. Native bridge/client tests and OAuth Android registration must use the same project/stable signing certificate, no billing or extra Google scopes.

@@ -64,3 +64,10 @@
   min-width: 0;
   gap: .6rem;
 }
+
+.pp-team-battle-submit-note { margin: 0; color: #b9cbd5; font-size: .82rem; line-height: 1.7; }
+.pp-team-battle-feedback p { margin: 0; padding: .7rem .8rem; border-radius: 10px; font-size: .85rem; line-height: 1.7; overflow-wrap: anywhere; }
+.pp-team-battle-feedback [role=alert] { color: #ffaaaa; background: rgba(255,68,68,.12); }
+.pp-team-battle-feedback [role=status] { color: #b9e8f0; background: rgba(0,212,255,.07); }
+.pp-team-battle-feedback .pp-team-battle-success { color: #adf3ce; }
+.pp-team-battle-settings button:disabled { opacity: .55; cursor: wait; }
