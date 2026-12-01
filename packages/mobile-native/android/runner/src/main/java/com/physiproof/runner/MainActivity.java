@@ -55,6 +55,8 @@ public class MainActivity extends Activity {
     private HealthImport healthImport;
     private JavaScriptReplyProxy healthPermissionReply;
     private String healthPermissionId;
+    private GoogleAuthFlow googleAuth;
+    private String googlePageUrl;
     private boolean trusted(Uri uri) { return AppNavigation.trusted(uri.toString()); }
     private boolean granted(String permission) { return Build.VERSION.SDK_INT < 23 || checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED; }
     @Override public void onCreate(Bundle savedInstanceState) {
@@ -105,6 +107,7 @@ public class MainActivity extends Activity {
         s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false); s.setAllowContentAccess(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW); s.setSafeBrowsingEnabled(true);
+        setGoogleCredentialProvider(new GoogleCredentialProvider(this));
         web.setWebViewClient(new WebViewClient(){
             @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if(!request.isForMainFrame() || trusted(request.getUrl())) return false;
@@ -112,8 +115,12 @@ public class MainActivity extends Activity {
                 return true;
             }
             @Override public void onPageStarted(WebView view,String url,android.graphics.Bitmap icon){
+                googlePageChanged(url, true);
                 disarmRunStart();
                 if(chooser!=null){chooser.onReceiveValue(null);chooser=null;}
+            }
+            @Override public void doUpdateVisitedHistory(WebView view,String url,boolean isReload){
+                googlePageChanged(url, false);
             }
             @Override public void onReceivedError(WebView view,WebResourceRequest request,WebResourceError error){
                 if(request.isForMainFrame())showConnectionError();
@@ -144,15 +151,29 @@ public class MainActivity extends Activity {
                 if(!isMainFrame||!trusted(sourceOrigin)||!trusted(Uri.parse(view.getUrl()==null?"":view.getUrl())))return;
                 String id="";
                 try{
-                    JSONObject command=new JSONObject(message.getData());id=command.getString("id");
-                    if(command.getString("command").equals("signin")){
+                    String raw=message.getData();
+                    if(raw==null||raw.length()>GoogleAuthFlow.MAX_MESSAGE_LENGTH)throw new IllegalArgumentException();
+                    JSONObject command=new JSONObject(raw);
+                    if(!GoogleAuthFlow.validId(command.opt("id")))throw new IllegalArgumentException();
+                    id=command.getString("id");
+                    String action=command.getString("command");
+                    if(action.equals("capabilities")){
+                        respond(reply,id,new JSONObject().put("google_sign_in",true));
+                    }else if(action.equals("google_signin")){
+                        googleAuth.signIn(id,command.opt("client_id"),command.opt("nonce"),googleReply(reply,id));
+                    }else if(action.equals("cancel_google_signin")){
+                        if(!GoogleAuthFlow.validId(command.opt("request_id")))throw new IllegalArgumentException();
+                        respond(reply,id,new JSONObject().put("cancelled",googleAuth.cancel(command.opt("request_id"))));
+                    }else if(action.equals("google_signout")){
+                        googleAuth.signOut(id,googleReply(reply,id));
+                    }else if(action.equals("signin")){
                         if(!openBrowser(Uri.parse(AppNavigation.signInUrl(command.getString("request_id")))))throw new IllegalStateException();
                         respond(reply,id,new JSONObject().put("opened",true));
-                    }else if(command.getString("command").equals("website")){
+                    }else if(action.equals("website")){
                         if(!openBrowser(Uri.parse(ORIGIN+"/dashboard")))throw new IllegalStateException();
                         respond(reply,id,new JSONObject().put("opened",true));
                     }else respondError(reply,id,"未対応のアプリ操作です。");
-                }catch(Exception ignored){respondError(reply,id,"ブラウザーを開けません。Chromeなどのブラウザーを確認してください。");}
+                }catch(Exception ignored){respondError(reply,id,"アプリ操作を完了できませんでした。再試行してください。");}
             });
             if(Build.VERSION.SDK_INT>=34)healthImport=new HealthImport(this);
             WebViewCompat.addWebMessageListener(web,"PhysiProofHealth",Collections.singleton(ORIGIN),(view,message,sourceOrigin,isMainFrame,reply)->{
@@ -214,11 +235,29 @@ public class MainActivity extends Activity {
         }
         web.loadUrl(ORIGIN+"/dashboard");
     }
+    void setGoogleCredentialProvider(GoogleAuthFlow.Provider provider){
+        if(googleAuth!=null)googleAuth.close();
+        googleAuth=new GoogleAuthFlow(provider,()->!isDestroyed()&&!isFinishing()&&web!=null
+            &&AppNavigation.trusted(web.getUrl())&&java.util.Objects.equals(googlePageUrl,web.getUrl()));
+    }
+    private void googlePageChanged(String url,boolean newDocument){
+        if(googleAuth!=null&&(newDocument||!java.util.Objects.equals(googlePageUrl,url)))googleAuth.pageChanged();
+        googlePageUrl=url;
+    }
+    private GoogleAuthFlow.Reply googleReply(JavaScriptReplyProxy reply,String id){
+        return new GoogleAuthFlow.Reply(){
+            @Override public void success(String credential){
+                try{respond(reply,id,credential==null?new JSONObject().put("cleared",true):new JSONObject().put("credential",credential));}
+                catch(Exception ignored){respondError(reply,id,GoogleAuthFlow.ERROR);}
+            }
+            @Override public void error(String message){respondError(reply,id,message);}
+        };
+    }
     private boolean openBrowser(Uri uri){
         try{startActivity(new Intent(Intent.ACTION_VIEW,uri).addCategory(Intent.CATEGORY_BROWSABLE));return true;}
         catch(Exception ignored){return false;}
     }
-    private void showConnectionError(){progress.setVisibility(View.GONE);connectionError.setVisibility(View.VISIBLE);}
+    private void showConnectionError(){if(googleAuth!=null)googleAuth.pageChanged();progress.setVisibility(View.GONE);connectionError.setVisibility(View.VISIBLE);}
     private boolean hasCounter(){return ((SensorManager)getSystemService(SENSOR_SERVICE)).getDefaultSensor(Sensor.TYPE_STEP_COUNTER)!=null;}
     private void beginRun(JSONObject command,JavaScriptReplyProxy reply,String id){
         if(!granted(Manifest.permission.ACCESS_FINE_LOCATION)||(Build.VERSION.SDK_INT>=29&&!granted(Manifest.permission.ACTIVITY_RECOGNITION))){
@@ -281,5 +320,5 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();if(web!=null)web.onResume();}
     @Override protected void onPause(){if(web!=null)web.onPause();super.onPause();}
     @Override public void onBackPressed(){if(web.canGoBack())web.goBack();else super.onBackPressed();}
-    @Override public void onDestroy(){disarmRunStart();if(chooser!=null)chooser.onReceiveValue(null);if(healthImport!=null)healthImport.close();web.destroy();super.onDestroy();}
+    @Override public void onDestroy(){if(googleAuth!=null)googleAuth.close();disarmRunStart();if(chooser!=null)chooser.onReceiveValue(null);if(healthImport!=null)healthImport.close();web.destroy();super.onDestroy();}
 }

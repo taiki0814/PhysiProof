@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.Map;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
@@ -34,6 +35,8 @@ public class BridgeLifecycleTest {
     private static final String FOREIGN = "https://foope-fixture.invalid/";
     private static final String SESSION = "00000000-0000-4000-8000-000000000001";
     private static final String OTHER_SESSION = "00000000-0000-4000-8000-000000000002";
+    private static final String NONCE = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    private static final String GOOGLE_INPUT = "{client_id:'" + GoogleAuthFlow.CLIENT_ID + "',nonce:'" + NONCE + "'}";
     private static final String TOP = """
         <!doctype html><title>Runner fixture</title>
         <script>
@@ -60,8 +63,15 @@ public class BridgeLifecycleTest {
         const bridges = names.filter(name => !!window[name]);
         for (const name of bridges) {
           window[name].onmessage = () => parent.postMessage({unexpectedReply:true}, '*');
-          const command = name === 'PhysiProofMotion' ? 'capabilities' : 'invalid';
+          const command = name === 'PhysiProofHealth' ? 'status' : 'capabilities';
           window[name].postMessage(JSON.stringify({id:'frame-probe', command}));
+          if (name === 'FoopeApp') {
+            for (const command of ['google_signin', 'cancel_google_signin', 'google_signout']) {
+              window[name].postMessage(JSON.stringify({id:'frame-auth', command,
+                client_id:'610074930398-pni2jpj7els7qnf5c7n560cmre9o25tp.apps.googleusercontent.com',
+                nonce:'0123456789abcdef'.repeat(4), request_id:'top-selection'}));
+            }
+          }
         }
         parent.postMessage({probe:location.pathname === '/__runner_fixture/frame' ? 'same' : 'foreign', bridges}, '*');
         </script>
@@ -69,17 +79,105 @@ public class BridgeLifecycleTest {
 
     @Test public void isolatesFramesAndRejectsUntrustedNavigation() throws Exception {
         String html = TOP + "<iframe src='" + SAME_FRAME + "'></iframe><iframe src='" + FOREIGN + "'></iframe>";
-        try (ActivityScenario<MainActivity> scenario = fixture(html)) {
+        FakeGoogleProvider google = new FakeGoogleProvider();
+        try (ActivityScenario<MainActivity> scenario = fixture(html, google)) {
             awaitJs(scenario, "framesSeen.same?.length === 3 && framesSeen.foreign?.length === 0");
             eval(scenario, "send('PhysiProofHealth','health','status'); send('PhysiProofMotion','motion','capabilities');"
-                + "send('FoopeApp','app','invalid'); setTimeout(() => window.frameWaited=true,500);");
-            awaitJs(scenario, "frameWaited && replies.health?.data && replies.motion?.data && replies.app?.error");
+                + "send('FoopeApp','app','capabilities'); setTimeout(() => window.frameWaited=true,500);");
+            awaitJs(scenario, "frameWaited && replies.health?.data && replies.motion?.data && replies.app?.data?.google_sign_in === true");
             assertEquals("false", eval(scenario, "!!window.unexpectedReply"));
+            scenario.onActivity(activity -> assertTrue(google.calls.isEmpty()));
 
             scenario.onActivity(activity -> web(activity).loadUrl(FOREIGN));
             awaitJs(scenario, "location.origin === " + JSONObject.quote(FOREIGN.substring(0, FOREIGN.length()-1)));
             assertEquals("true", eval(scenario, "['FoopeApp','PhysiProofMotion','PhysiProofHealth'].every(name => !window[name])"));
         }
+    }
+
+    @Test public void googleProtocolValidatesInputsAndCancelsOnlyOriginalRequest() throws Exception {
+        FakeGoogleProvider google = new FakeGoogleProvider();
+        try (ActivityScenario<MainActivity> scenario = fixture(TOP, google)) {
+            eval(scenario, "send('FoopeApp','bad-client','google_signin',{client_id:'other',nonce:'" + NONCE + "'});"
+                + "send('FoopeApp','bad-nonce','google_signin',{client_id:'" + GoogleAuthFlow.CLIENT_ID + "',nonce:'" + NONCE.toUpperCase() + "'});"
+                + "send('FoopeApp','number-nonce','google_signin',{client_id:'" + GoogleAuthFlow.CLIENT_ID + "',nonce:7});"
+                + "send('FoopeApp','oversized','google_signin',{padding:'x'.repeat(8193)});"
+                + "send('FoopeApp','bad-cancel','cancel_google_signin',{request_id:7});");
+            awaitJs(scenario, "replies['bad-client']?.error && replies['bad-nonce']?.error && replies['number-nonce']?.error"
+                + " && replies['']?.error && replies['bad-cancel']?.error");
+            scenario.onActivity(activity -> assertTrue(google.calls.isEmpty()));
+
+            startGoogle(scenario, "first", "started");
+            scenario.onActivity(activity -> {
+                assertEquals(1, google.calls.size());
+                assertEquals(NONCE, google.nonces.get(0));
+            });
+            eval(scenario, "send('FoopeApp','unrelated','cancel_google_signin',{request_id:'different'});");
+            awaitJs(scenario, "replies.unrelated?.data?.cancelled === false && !replies.first");
+            scenario.onActivity(activity -> assertEquals(0, google.cancellations));
+            eval(scenario, "send('FoopeApp','cancel','cancel_google_signin',{request_id:'first'});");
+            awaitJs(scenario, "replies.cancel?.data?.cancelled === true && !!replies.first?.error");
+            scenario.onActivity(activity -> {
+                assertEquals(1, google.cancellations);
+                google.calls.get(0).success("late-fixture");
+            });
+            assertEquals("true", eval(scenario, "!!replies.first.error && !replies.first.data"));
+
+            startGoogle(scenario, "second", "started-second");
+            scenario.onActivity(activity -> {
+                google.calls.get(0).success("stale-fixture");
+                google.calls.get(1).success("fixture-id-token");
+            });
+            awaitJs(scenario, "replies.second?.data?.credential === 'fixture-id-token'");
+            assertEquals("true", eval(scenario, "Object.keys(replies.second).sort().join(',') === 'data,id'"
+                + " && Object.keys(replies.second.data).join(',') === 'credential' && !location.href.includes('fixture-id-token')"));
+
+            eval(scenario, "send('FoopeApp','clear','google_signout'); send('FoopeApp','clearing','capabilities');");
+            awaitJs(scenario, "replies.clearing?.data?.google_sign_in === true && !replies.clear");
+            scenario.onActivity(activity -> {
+                assertEquals(1, google.clears);
+                assertEquals(3, google.calls.size());
+                google.calls.get(2).success(null);
+            });
+            awaitJs(scenario, "replies.clear?.data?.cleared === true && !replies.clear.data.credential");
+        }
+    }
+
+    @Test public void googleNavigationAndHistoryChangesDiscardOldPageCallbacks() throws Exception {
+        FakeGoogleProvider google = new FakeGoogleProvider();
+        try (ActivityScenario<MainActivity> scenario = fixture(TOP, google)) {
+            startGoogle(scenario, "old", "started");
+            scenario.onActivity(activity -> web(activity).loadUrl(ROOT + "/replacement"));
+            awaitJs(scenario, "location.pathname.endsWith('/replacement') && window.navFixture");
+            scenario.onActivity(activity -> {
+                assertEquals(1, google.cancellations);
+                google.calls.get(0).success("previous-document-fixture");
+            });
+            assertEquals("true", eval(scenario, "!replies.old"));
+            startGoogle(scenario, "old", "started-again");
+            scenario.onActivity(activity -> google.calls.get(0).success("previous-generation-fixture"));
+            assertEquals("true", eval(scenario, "!replies.old"));
+
+            eval(scenario, "history.pushState({}, '', '/__runner_fixture/route');");
+            awaitJs(scenario, "location.pathname.endsWith('/route')");
+            scenario.onActivity(activity -> {
+                assertEquals(2, google.cancellations);
+                google.calls.get(1).success("previous-route-fixture");
+            });
+            assertEquals("true", eval(scenario, "!replies.old"));
+        }
+    }
+
+    @Test public void googleDestroyCancelsSelectionAndDiscardsLateProviderResult() throws Exception {
+        FakeGoogleProvider google = new FakeGoogleProvider();
+        try (ActivityScenario<MainActivity> scenario = fixture(TOP, google)) {
+            startGoogle(scenario, "destroy", "started");
+        }
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> {
+            assertEquals(1, google.cancellations);
+            assertFalse(google.calls.get(0).isActive());
+            google.calls.get(0).success("destroyed-fixture");
+            google.calls.get(0).failure(false);
+        });
     }
 
     @Test public void reportsMissingSensorWithoutStartingOrInventingMeasurements() throws Exception {
@@ -200,6 +298,10 @@ public class BridgeLifecycleTest {
     }
 
     private static ActivityScenario<MainActivity> fixture(String top) throws Exception {
+        return fixture(top, null);
+    }
+
+    private static ActivityScenario<MainActivity> fixture(String top, GoogleAuthFlow.Provider google) throws Exception {
         android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
         assumeTrue("Native bridge cases require a supported WebView; the update screen is tested separately",
             WebRuntime.supports(provider==null?null:provider.versionName,
@@ -207,6 +309,7 @@ public class BridgeLifecycleTest {
         ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class);
         try {
             scenario.onActivity(activity -> {
+                if (google != null) activity.setGoogleCredentialProvider(google);
                 WebView web = web(activity);
                 web.stopLoading();
                 WebViewClient original = web.getWebViewClient();
@@ -217,6 +320,9 @@ public class BridgeLifecycleTest {
                     }
                     @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
                         original.onPageStarted(view,url,icon);
+                    }
+                    @Override public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                        original.doUpdateVisitedHistory(view,url,isReload);
                     }
                     @Override public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
                         String html = documents.getOrDefault(request.getUrl().toString(), "");
@@ -231,6 +337,25 @@ public class BridgeLifecycleTest {
         } catch (Exception | AssertionError failure) {
             scenario.close();
             throw failure;
+        }
+    }
+
+    private static void startGoogle(ActivityScenario<MainActivity> scenario, String id, String barrier) throws Exception {
+        eval(scenario, "send('FoopeApp','" + id + "','google_signin'," + GOOGLE_INPUT + ");"
+            + "send('FoopeApp','" + barrier + "','capabilities');");
+        awaitJs(scenario, "replies['" + barrier + "']?.data?.google_sign_in === true");
+    }
+
+    private static final class FakeGoogleProvider implements GoogleAuthFlow.Provider {
+        final ArrayList<GoogleAuthFlow.Completion> calls = new ArrayList<>();
+        final ArrayList<String> nonces = new ArrayList<>();
+        int cancellations, clears;
+        @Override public void signIn(String nonce, GoogleAuthFlow.Completion completion) { record(nonce, completion); }
+        @Override public void signOut(GoogleAuthFlow.Completion completion) { clears++; record(null, completion); }
+        private void record(String nonce, GoogleAuthFlow.Completion completion) {
+            calls.add(completion);
+            nonces.add(nonce);
+            completion.onCancel(() -> cancellations++);
         }
     }
 
