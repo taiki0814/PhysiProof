@@ -157,8 +157,8 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefresh
           boxShadow: '0 8px 24px rgba(0,0,0,0.3)',
           position: 'relative'
         }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.2rem' }}>
-            <div>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.2rem' }}>
+            <div style={{ minWidth: 0, flex: '1 1 10rem', overflowWrap: 'anywhere' }}>
               <div style={{ fontSize: '0.72rem', fontWeight: 'bold', color: '#00ff88', letterSpacing: '0.5px' }}>YOUR TEAM</div>
               <h3 style={{ margin: '0.2rem 0 0 0', fontSize: '1.4rem', color: '#ffffff', fontWeight: '900' }}>
                 <AppIcon name="team" size={24} /> {myTeam.name}
@@ -355,6 +355,9 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefresh
               return (
                 <div key={t.id} style={{
                   display: 'flex',
+                  flexWrap: 'wrap',
+                  gap: '0.65rem',
+                  minWidth: 0,
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   padding: '0.8rem 1rem',
@@ -362,7 +365,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefresh
                   backgroundColor: isJoined ? 'rgba(0,255,136,0.06)' : 'rgba(255,255,255,0.01)',
                   border: isJoined ? '1px solid rgba(0,255,136,0.2)' : '1px solid rgba(255,255,255,0.04)'
                 }}>
-                  <div>
+                  <div style={{ minWidth: 0, flex: '1 1 10rem', overflowWrap: 'anywhere' }}>
                     <div style={{ fontSize: '0.9rem', fontWeight: 'bold', color: '#fff' }}>
                       {t.name}
                     </div>
@@ -371,7 +374,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefresh
                     </div>
                   </div>
 
-                  <div>
+                  <div style={{ flexShrink: 0 }}>
                     {isJoined ? (
                       <span style={{ fontSize: '0.75rem', fontWeight: 'bold', color: '#00ff88', backgroundColor: 'rgba(0,255,136,0.1)', padding: '0.35rem 0.75rem', borderRadius: '8px' }}>
                         所属中

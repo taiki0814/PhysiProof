@@ -8,6 +8,7 @@ import AppIcon from './AppIcon';
 import InfoHint from './InfoHint';
 import BattleRulesHelp from './BattleRulesHelp';
 import { readBattleLocation } from '../lib/battleLocation';
+import './TeamBattlesPanel.css';
 
 type TeamSummary = Pick<Team, 'id' | 'name' | 'owner_id'>;
 
@@ -225,8 +226,8 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
   };
 
   return (
-    <section style={{
-      display: 'flex', flexDirection: 'column', gap: '1rem', padding: '1.2rem',
+    <section className="pp-team-battles" style={{
+      display: 'flex', flexDirection: 'column', gap: '1rem',
       borderRadius: '20px', border: '1px solid rgba(0, 212, 255, 0.18)',
       background: 'linear-gradient(135deg, rgba(0, 212, 255, 0.045), rgba(255,255,255,0.015))'
     }}>
@@ -246,13 +247,13 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
       )}
 
       {currentTeam && isLeader && opponents.length > 0 && (
-        <form onSubmit={handleCreateBattle} style={{ display: 'grid', gap: '0.65rem' }}>
+        <form className="pp-team-battle-settings" onSubmit={handleCreateBattle} style={{ display: 'grid', gap: '0.65rem' }}>
           <fieldset disabled={isLoading} style={{ display: 'grid', gap: '.65rem', margin: 0, padding: '.8rem', borderRadius: 10, border: '1px solid rgba(66,223,229,.25)' }}>
             <legend style={{ color: '#42dfe5', fontSize: '.8rem' }}>マップ・スポット</legend>
             <label style={{ display: 'grid', gap: '.4rem', fontSize: '.8rem', color: '#c8c8d0' }}>対戦マップ
               <select aria-label="対戦マップ形式" value={mapMode} onChange={e => {setMapMode(e.target.value as 'isolated' | 'shared');lifetimeForm.reset({hours:e.target.value==='shared'?'':'5'});}} style={{ padding: '.6rem', background: '#11131a', color: '#fff', border: '1px solid #445', borderRadius: 8, fontSize: 16, width: '100%' }}>
-                <option value="isolated">専用型（参加チームだけ・空の領域から）</option>
-                <option value="shared">共有型（通常チーム領域・外部の干渉あり）</option>
+                <option value="isolated">専用型（参加チームのみ）</option>
+                <option value="shared">共有型（外部の干渉あり）</option>
               </select>
             </label>
             {mapMode==='isolated'?<label style={{display:'grid',gap:8,color:'#c8c8d0',fontSize:14}}>領域が消えるまでの時間（時間）
@@ -273,7 +274,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
             <legend style={{ padding: '0 0.25rem', color: '#c8c8d0', fontSize: '0.8rem', fontWeight: 700 }}>
               対戦相手（複数選択可）
             </legend>
-            <div style={{ display: 'grid', gap: '0.35rem', maxHeight: '180px', overflowY: 'auto' }}>
+            <div className="pp-team-battle-opponents" style={{ display: 'grid', gap: '0.35rem', maxHeight: '180px', overflowY: 'auto' }}>
               {opponents.map((team) => (
                 <label key={team.id} style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', padding: '0.35rem', color: '#fff', fontSize: '0.82rem', cursor: 'pointer' }}>
                   <input
@@ -296,7 +297,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
             </span>
           </fieldset>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.6rem' }}>
+          <div className="pp-team-battle-period">
             <label style={{ display: 'grid', gap: '0.35rem', color: '#c8c8d0', fontSize: '0.75rem' }}>
               開始日時
               <input type="datetime-local" value={startsAt} onChange={(event) => setStartsAt(event.target.value)} required disabled={isLoading}

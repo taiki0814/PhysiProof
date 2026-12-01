@@ -1,0 +1,66 @@
+.pp-team-battles {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  padding: clamp(.75rem, 3vw, 1.2rem);
+  overflow-wrap: anywhere;
+}
+
+.pp-team-battle-settings,
+.pp-team-battle-settings *,
+.pp-team-battle-settings *::before,
+.pp-team-battle-settings *::after {
+  box-sizing: border-box;
+}
+
+/* Fieldsets and native controls otherwise impose their intrinsic minimum width
+   on the grid, even when the document itself clips horizontal overflow. */
+.pp-team-battle-settings,
+.pp-team-battle-settings fieldset,
+.pp-team-battle-settings label {
+  min-width: 0;
+  max-width: 100%;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.pp-team-battle-settings legend {
+  max-width: 100%;
+  white-space: normal;
+}
+
+.pp-team-battle-settings :is(select, input:not([type=checkbox])) {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 44px;
+  font-size: 16px;
+}
+
+.pp-team-battle-settings button {
+  min-width: 0;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.pp-team-battle-settings input[type=checkbox] {
+  flex: 0 0 auto;
+}
+
+.pp-team-battle-opponents {
+  min-width: 0;
+}
+
+.pp-team-battle-opponents label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* Adapt to the space inside the nested team card, not just the viewport. */
+.pp-team-battle-period {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  min-width: 0;
+  gap: .6rem;
+}

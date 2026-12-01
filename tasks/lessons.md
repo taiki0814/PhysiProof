@@ -125,3 +125,8 @@
 - Do not display generated history, fixed activity counts or untested provider health as measured facts. Unknown data needs an unknown state; an empty denominator must not inflate the displayed audited count.
 - Partial-SQL probing through node:sqlite reproduced native crashes without the app/runtime on Windows and also broke Linux CI. Use Wrangler's D1 SQL splitter for migrations and verify triggers on actual D1; do not solve a harness crash by skipping persistence checks.
 - Android OS support does not imply its bundled WebView supports the hosted UI. API26's Chrome69 failed both modern JavaScript and the origin-scoped bridge. Detect an unsupported runtime and show an actionable update screen; test that screen separately and report skipped bridge cases explicitly instead of claiming full Android8 coverage.
+
+## 2026-12-01 — Nested form overflow needs control-level mobile checks
+- Failure mode: the team battle form combined native fieldset/select intrinsic minima, content-box controls and a fixed two-column date grid inside several padded cards. At320px the old date fields were about95px wide, even though the document did not report horizontal overflow.
+- Detection: inspect the actual leader settings form, each control and the scrolling main container; body scrollWidth alone is masked by shell overflow rules. Check long50-character team names and both map/spot states.
+- Prevention: scope border-box and min-width:0 to the form, use minmax(0,1fr) for fieldsets/labels, let the date grid adapt to its actual available width, and keep datetime text16px. Verify320/360/390px as well as desktop and an actual disposable form submission, not only an empty tab or default-width screenshot.
