@@ -1,6 +1,7 @@
 package com.physiproof.runner;
 
 import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
 import android.os.SystemClock;
 import android.view.accessibility.AccessibilityNodeInfo;
 import androidx.lifecycle.Lifecycle;
@@ -24,11 +25,21 @@ final class RunnerTestUi {
     }
     static void tapRunNotification()throws Exception{
         var automation=InstrumentationRegistry.getInstrumentation().getUiAutomation();
+        shell("input keyevent KEYCODE_WAKEUP");
+        shell("wm dismiss-keyguard");
+        var serviceInfo=automation.getServiceInfo();
+        serviceInfo.flags|=AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        automation.setServiceInfo(serviceInfo);
         assertTrue("Cannot open the system notification shade",automation.performGlobalAction(AccessibilityService.GLOBAL_ACTION_NOTIFICATIONS));
         long deadline=SystemClock.elapsedRealtime()+10000;
+        String lastRoots="";
         do{
-            AccessibilityNodeInfo root=automation.getRootInActiveWindow();
-            if(root!=null){
+            java.util.ArrayList<AccessibilityNodeInfo> roots=new java.util.ArrayList<>();
+            for(var window:automation.getWindows())if(window.getRoot()!=null)roots.add(window.getRoot());
+            if(roots.isEmpty()&&automation.getRootInActiveWindow()!=null)roots.add(automation.getRootInActiveWindow());
+            StringBuilder description=new StringBuilder();
+            for(AccessibilityNodeInfo root:roots){
+                describe(root,description,0);
                 for(AccessibilityNodeInfo title:root.findAccessibilityNodeInfosByText("foope：バックグラウンドで記録中")){
                     AccessibilityNodeInfo target=title;
                     for(int depth=0;target!=null&&depth<10;depth++){
@@ -37,8 +48,16 @@ final class RunnerTestUi {
                     }
                 }
             }
+            lastRoots=description.toString();
             SystemClock.sleep(100);
         }while(SystemClock.elapsedRealtime()<deadline);
-        fail("Foreground run notification was not available to tap in System UI");
+        shell("screencap -p /sdcard/Download/foope-notification-shade.png");
+        fail("Foreground run notification was not available to tap in System UI. Synthetic emulator windows: "+lastRoots);
+    }
+    private static void describe(AccessibilityNodeInfo node,StringBuilder output,int depth){
+        if(node==null||depth>12||output.length()>10000)return;
+        output.append('[').append(node.getPackageName()).append(':').append(node.getViewIdResourceName())
+            .append(':').append(node.getText()).append(':').append(node.getContentDescription()).append(']');
+        for(int i=0;i<node.getChildCount();i++)describe(node.getChild(i),output,depth+1);
     }
 }

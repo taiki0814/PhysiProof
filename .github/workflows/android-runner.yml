@@ -53,7 +53,7 @@ jobs:
           disable-animations: true
           script: |
             adb shell dumpsys webviewupdate > webview.txt || true
-            gradle -p packages/mobile-native/android :runner:connectedDebugAndroidTest --no-daemon || { adb pull /sdcard/Download/foope-app-launch.png app-launch.png || true; exit 1; }
+            gradle -p packages/mobile-native/android :runner:connectedDebugAndroidTest --no-daemon || { adb pull /sdcard/Download/foope-app-launch.png app-launch.png || true; adb pull /sdcard/Download/foope-notification-shade.png notification-shade.png || true; exit 1; }
             adb pull /sdcard/Download/foope-app-launch.png app-launch.png
       - uses: actions/upload-artifact@v4
         if: always()
@@ -63,6 +63,7 @@ jobs:
             packages/mobile-native/android/runner/build/test-results/testDebugUnitTest/*.xml
             packages/mobile-native/android/runner/build/outputs/androidTest-results/connected/
             app-launch.png
+            notification-shade.png
             webview.txt
           retention-days: 30
           if-no-files-found: ignore
