@@ -12,7 +12,6 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.test.core.app.ActivityScenario;
-import androidx.lifecycle.Lifecycle;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.ByteArrayInputStream;
@@ -320,16 +319,10 @@ public class BridgeLifecycleTest {
             assertTrue(outbound.hasCategory(Intent.CATEGORY_BROWSABLE));
             assertNull(outbound.getExtras());
 
-            scenario.onActivity(activity -> {
-                Intent returnLink = new Intent(Intent.ACTION_VIEW, Uri.parse("foope://auth/return"))
-                    .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(activity.getPackageName())
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
-                activity.startActivity(returnLink);
-            });
-            instrumentation.waitForIdleSync();
-            // A browser handoff returns from a different task. Wait for the singleTask host
-            // to resume before asserting/closing, rather than racing its PAUSED transition.
-            scenario.moveToState(Lifecycle.State.RESUMED);
+            // Return from an external caller rather than asking the instrumented activity
+            // to launch itself over ActivityScenario's internal lifecycle facilitator.
+            RunnerTestUi.shell("am start -W -a android.intent.action.VIEW -c android.intent.category.BROWSABLE -d foope://auth/return -p com.physiproof.runner");
+            RunnerTestUi.awaitResumed(scenario);
             assertEquals("true", eval(scenario, "window.attempt === 'fixture' && replies.good.data.opened"));
         } finally {
             instrumentation.removeMonitor(monitor);

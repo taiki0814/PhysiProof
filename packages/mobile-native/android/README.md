@@ -127,6 +127,7 @@ OSの強制停止、Google Play services未対応、通知/チャネルの拒否
 
 - `RunLocationTest` / `RunNotificationTest` / `PushPayloadTest` はGPS鮮度/不正数値・経過/距離/実測の分離・UUID/binding/type/固定文面/安全な遷移をJVMで確認する。
 - `RunServiceLifecycleTest` は実Activityと実foreground serviceで、Activity停止・再生成・通知からの復帰・消灯・heartbeat継続・中止・通信失敗後の再接続を確認する。センサーのないWebView bridge開始も `steps:null` のGPS走行として検証する。センサー/HTTPはdebug限定のパッケージ内fixtureを注入し、起動時からWeb文書の通信をすべてメモリーで応答する。本番API・アカウント・GPSの模擬providerは使用しない。
+- 復帰試験は、System UIの通知欄を開いて実際の計測通知をタップし、認証の戻りURLはtest-only shellから外部起動する。バックグラウンドのアプリ自身からPendingIntentをsendする操作や、別Activityが上にある状態でのActivityScenario.moveToStateを実際の通知タップと取り違えない。アプリのbackground activity launch権限やmanifestは緩和しない。
 - `PushNotificationsTest` は初回説明の辞退/再表示抑止・許可前のtoken取得禁止・binding分離・通知の固定文面・削除後の再送抑止・clearと遅いtoken応答・固定遷移を、実NotificationManagerと合成tokenで確認する。FCM/本番通信・実アカウントは使わない。
 - `BridgeLifecycleTest` のPushケースは実際のFoopeAppを使い、capability/status/request/bind/clear、許可変更イベント、不正bindingの拒否と前文書の遅いtoken応答の破棄を合成providerで確認する。
 - 追加instrumentationの実行は既存CIの `:runner:connectedDebugAndroidTest` に含まれる。ローカルSDKなしではAPKコンパイルと端末試験は未実行。JVM全34件はJDK17/JUnit4で確認済みだが、CI/エミュレーター/実機の成功を意味しない。

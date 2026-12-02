@@ -73,8 +73,11 @@ public class RunServiceLifecycleTest {
             Notification notification=notification();
             assertTrue(notification.extras.getString(Notification.EXTRA_TITLE).contains("バックグラウンド"));
             assertTrue(notification.extras.getString(Notification.EXTRA_TEXT).contains("17歩"));
-            main(()->{try{notification.contentIntent.send();}catch(Exception e){throw new AssertionError(e);}});
-            scenario.moveToState(Lifecycle.State.RESUMED);
+            assertNotNull(notification.contentIntent);
+            // System UI is the privileged sender for a real user tap. Calling send() from
+            // this stopped app is a background launch and does not model that interaction.
+            RunnerTestUi.tapRunNotification();
+            RunnerTestUi.awaitResumed(scenario);
             scenario.recreate();
             assertTrue(snapshot().optBoolean("active"));
             assertEquals(SESSION,snapshot().optString("session_id"));
