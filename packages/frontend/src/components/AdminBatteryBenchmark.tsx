@@ -26,7 +26,7 @@ export default function AdminBatteryBenchmark({storageKey}:{storageKey?:string}=
   },[key]);
   useEffect(()=>{if(!active)return;const tick=()=>{if(document.visibilityState!=='hidden')setNow(Date.now());};const timer=setInterval(tick,10000);document.addEventListener('visibilitychange',tick);return()=>{clearInterval(timer);document.removeEventListener('visibilitychange',tick);};},[active?.id]);
   const reading=():BatteryReading|null=>{
-    if(percent.trim()!==''){const value=Number(percent);if(!Number.isFinite(value)||value<0||value>100){setError('残量は0〜100%で入力してください。');return null;}return{at:Date.now(),percent:value,charging,source:'manual'};}
+    if(percent.trim()!==''){const value=Number(percent);if(!Number.isFinite(value)||value<0||value>100){setError('残量は0〜100%で入力してください。');return null;}return{at:Date.now(),percent:value,charging:charging||battery?.charging===true,source:'manual'};}
     if(battery)return{at:Date.now(),percent:Math.round(battery.level*100),charging:battery.charging||charging,source:'battery_api'};
     setError('端末の設定に表示された電池残量を入力してください。');return null;
   };
