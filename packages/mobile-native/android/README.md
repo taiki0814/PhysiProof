@@ -79,6 +79,8 @@ npm run android:package -- C:/path/to/foope-android-debug.apk
 
 開始は可視Activityから `startForegroundService` を呼び、location型のforeground化・GPS/センサーの開始が成功してからbridgeへ応答する。Activityが完全に隠れた場合は未開始の権限待ち・予約を無効化し、遅い結果で新しく開始しない。既に開始済みのサービスはActivity停止・破棄・再生成やタスクの削除でも継続する。通知の通常タップは既存WebViewを再読み込みしない。プロセス終了・OSの強制停止後の自動再開、BOOT/WorkManagerによる復活、オフライン後送は行わない。
 
+キャンセル後に到着した起動Intentは、foreground起動期限を満たす一時的な中止通知を出して直ちに終了する。計測予約・GPS・センサー・送信は開始しない。単なる `stopSelf()` だけではAndroid8/15が後から期限違反でプロセスを終了させるため、その実エミュレーター回帰ケースを保持する。
+
 `PhysiProofMotion` の `capabilities` / `snapshot` / `start` は既存フィールドに次を追加する。
 
 | field | 意味 |

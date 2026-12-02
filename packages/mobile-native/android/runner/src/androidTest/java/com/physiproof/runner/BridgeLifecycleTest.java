@@ -12,6 +12,7 @@ import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import androidx.test.core.app.ActivityScenario;
+import androidx.lifecycle.Lifecycle;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.platform.app.InstrumentationRegistry;
 import java.io.ByteArrayInputStream;
@@ -321,10 +322,14 @@ public class BridgeLifecycleTest {
 
             scenario.onActivity(activity -> {
                 Intent returnLink = new Intent(Intent.ACTION_VIEW, Uri.parse("foope://auth/return"))
-                    .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(activity.getPackageName());
+                    .addCategory(Intent.CATEGORY_BROWSABLE).setPackage(activity.getPackageName())
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_CLEAR_TOP|Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 activity.startActivity(returnLink);
             });
             instrumentation.waitForIdleSync();
+            // A browser handoff returns from a different task. Wait for the singleTask host
+            // to resume before asserting/closing, rather than racing its PAUSED transition.
+            scenario.moveToState(Lifecycle.State.RESUMED);
             assertEquals("true", eval(scenario, "window.attempt === 'fixture' && replies.good.data.opened"));
         } finally {
             instrumentation.removeMonitor(monitor);

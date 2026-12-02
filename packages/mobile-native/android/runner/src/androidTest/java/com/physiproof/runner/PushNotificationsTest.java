@@ -60,11 +60,16 @@ public class PushNotificationsTest {
     });}
     @Test public void declinedFirstPromptPersistsAndDoesNotReadTokenOrNag(){
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            AtomicInteger requests=new AtomicInteger();
             scenario.onActivity(activity->{
-                AtomicInteger requests=new AtomicInteger();
                 AlertDialog dialog=push.firstPrompt(activity,requests::incrementAndGet);
                 assertNotNull(dialog);
                 dialog.getButton(AlertDialog.BUTTON_NEGATIVE).performClick();
+            });
+            // AlertDialog posts its button listener through a Handler, even for performClick().
+            long until=android.os.SystemClock.elapsedRealtime()+3000;
+            while(!push.permission().equals("denied")&&android.os.SystemClock.elapsedRealtime()<until)android.os.SystemClock.sleep(25);
+            scenario.onActivity(activity->{
                 assertFalse(new PushNotifications(context).needsFirstPrompt());
                 assertNull(push.firstPrompt(activity,requests::incrementAndGet));
                 push.status(state->{assertEquals("denied",state.optString("permission"));assertTrue(state.isNull("token"));});

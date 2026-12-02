@@ -172,9 +172,9 @@ public final class RunService extends Service implements SensorEventListener,Loc
             if(instance==null&&reservedStart==0)stopSelf(startId);
             return START_NOT_STICKY;
         }
-        if(instance!=null)return START_NOT_STICKY;
+        if(instance!=null){if(shuttingDown)rejectStart(startId);return START_NOT_STICKY;}
         claimedReservation=intent.getIntExtra("reservation",0);
-        if(!claimStart(claimedReservation)){stopSelf(startId);return START_NOT_STICKY;}
+        if(!claimStart(claimedReservation)){rejectStart(startId);return START_NOT_STICKY;}
         session=intent.getStringExtra("session");token=intent.getStringExtra("token");lastError=null;
         sendInterval=intent.getBooleanExtra("fast",false)?4000:20000;
         startedAt=SystemClock.elapsedRealtime();
@@ -201,6 +201,18 @@ public final class RunService extends Service implements SensorEventListener,Loc
             replyStarted();
         }catch(RuntimeException error){fail("位置情報・身体活動の許可が必要です。");}
         return START_NOT_STICKY;
+    }
+    private void rejectStart(int startId){
+        // Android can retain the foreground deadline even after stopSelf(). Complete that
+        // OS handshake for a cancelled queued intent, without claiming it or starting inputs.
+        Notification cancelled=new Notification.Builder(this,"run").setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentTitle("foope：計測の開始を中止しました").setContentText("アプリを開いて計測を開始してください。")
+            .setOnlyAlertOnce(true).setOngoing(true).build();
+        try{
+            if(Build.VERSION.SDK_INT>=29)startForeground(71,cancelled,ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            else startForeground(71,cancelled);
+        }catch(RuntimeException ignored){/* Permissions may have been revoked after launch. */}
+        stopForeground(STOP_FOREGROUND_REMOVE);stopSelf(startId);
     }
     private long elapsedMillis(){return Math.max(0,SystemClock.elapsedRealtime()-startedAt);}
     private Notification notification(){
