@@ -564,7 +564,15 @@ sqlSuite('session-bound Android push with real SQLite transactions and fake HTTP
     await queued();
     await register('second-device');
     await enqueueBattleNotificationPush(db, battleId);
-    const http = fakeHttp(() => new Promise<Response>(() => {}));
+    // Real timers can fire just before the wall-clock deadline on CI. Advance
+    // the observed clock explicitly once the first request stalls, so this
+    // tests the batch cutoff rather than scheduler rounding at a 30ms boundary.
+    const started = Date.now();
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(started);
+    const http = fakeHttp(() => {
+      clock.mockReturnValue(started + 31);
+      return new Promise<Response>(() => {});
+    });
     const result = await drainPushNotifications(env, { fetch: http, budgetMs: 30, timeoutMs: 1000 });
     expect(result).toMatchObject({ claimed: 1, delivered: 0, retried: 1 });
     expect(rows('SELECT attempts FROM notification_push_outbox ORDER BY id')).toEqual([{ attempts: 1 }, { attempts: 0 }]);
