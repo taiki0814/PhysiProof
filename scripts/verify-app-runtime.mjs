@@ -34,6 +34,9 @@ async function request(path, account, method = 'GET', body, extraHeaders = {}) {
     method, headers: headers(account, extraHeaders), body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await response.json().catch(() => null);
+  // In this isolated harness, wait for committed post-response notifications too.
+  // External providers remain disabled; production credentials are never loaded.
+  await response.waitUntil?.();
   return { status: response.status, data, response };
 }
 async function verify(name, path, account, expected = 200, method = 'GET', body, predicate) {
@@ -130,6 +133,44 @@ try {
       const rows = otherHistory?.battles ?? [];
       cases.push({ name: 'history hiding is participant-specific', passed: rows.some(row => row.id === battleId) });
     }
+  }
+  {
+    const token = 'synthetic-device-' + randomUUID();
+    const binding = await verify('Android device registration', '/notifications/devices', friend, 200, 'POST', { token }, data => !!data.binding_id);
+    await verify('Android registration replay keeps binding', '/notifications/devices', friend, 200, 'POST', { token }, data => data.binding_id === binding.binding_id);
+    await verify('foreign device removal denied', '/notifications/devices/' + binding.binding_id, outsider, 404, 'DELETE');
+    const battle = await verify('operations battle invitation', '/teams/battles', runner, 200, 'POST', {
+      opponent_team_ids: [teamId(blueTeam)], starts_at: new Date(Date.now() + 3600000).toISOString(),
+      ends_at: new Date(Date.now() + 7200000).toISOString(), map_mode: 'isolated', spots_enabled: false,
+    });
+    const id = battle.id ?? battle.battle_id;
+    assert.ok(id, 'Operations battle creation must return an ID');
+    const path = '/teams/battles/' + id;
+    await verify('invited leader sees saved invitation notice', '/notifications', friend, 200, 'GET', undefined,
+      data => data.notifications.some(n => n.battle_id === id && n.type === 'battle_invitation'));
+    await verify('unrelated user cannot see invitation notice', '/notifications', outsider, 200, 'GET', undefined,
+      data => data.notifications.every(n => n.battle_id !== id));
+    await verify('opponent approves operations battle', path + '/accept', friend, 200, 'POST', {});
+    await verify('scheduled early finish denied', path + '/finish', runner, 409, 'POST');
+    await verify('new member joins after roster freeze', '/teams/join', admin, 200, 'POST', { team_id: teamId(blueTeam) });
+    await verify('own leader sees pending late member', path + '/members', friend, 200, 'GET', undefined,
+      data => data.members.some(m => m.user_id === admin.userId && m.participation_status === 'pending'));
+    await verify('other leader cannot approve late member', path + '/members', runner, [403,409], 'POST', { user_id: admin.userId, decision: 'accept' });
+    await verify('own leader rejects late member', path + '/members', friend, 200, 'POST', { user_id: admin.userId, decision: 'reject' });
+    await verify('own leader later admits late member', path + '/members', friend, 200, 'POST', { user_id: admin.userId, decision: 'accept' });
+    await verify('approved membership and server timestamp persist', path + '/members', friend, 200, 'GET', undefined,
+      data => data.members.some(m => m.user_id === admin.userId && m.participation_status === 'active' && Date.parse(m.admitted_at) > 0));
+    // Advance only this disposable battle's window. No GPS, runs or rewards are fabricated.
+    await db.prepare("UPDATE team_battles SET starts_at=strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 minute') WHERE id=?").bind(id).run();
+    await verify('opponent cannot finish host battle', path + '/finish', friend, 409, 'POST');
+    await verify('host early finish commits', path + '/finish', runner, 200, 'POST');
+    await verify('early finish replay denied', path + '/finish', runner, 409, 'POST');
+    await verify('early finish freezes summary immediately', '/teams/battles', runner, 200, 'GET', undefined,
+      data => data.battles.some(b => b.id === id && b.display_status === 'completed' && b.ended_early_at === b.ends_at && b.planned_ends_at > b.ends_at && !b.can_finish));
+    await verify('closed battle cannot admit members', path + '/members', friend, 403, 'POST', { user_id: admin.userId, decision: 'accept' });
+    await verify('participants receive saved end notice', '/notifications', friend, 200, 'GET', undefined,
+      data => data.notifications.some(n => n.battle_id === id && n.type === 'battle_ended'));
+    await verify('owner removes Android binding', '/notifications/devices/' + binding.binding_id, friend, 200, 'DELETE');
   }
   for (const path of ['/admin/summary', '/admin/users', '/admin/territories', '/admin/exercises', '/admin/achievements', '/admin/notifications', '/admin/settings',
     '/admin/api-usage', '/admin/running-places', '/admin/uniform-templates', '/admin/uniform-assets?kind=model', '/admin/chest-rewards']) {

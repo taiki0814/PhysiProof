@@ -9,7 +9,11 @@ import { territoryGeometrySchema } from '@my-app/shared';
 export type Region = Feature<Polygon | MultiPolygon>;
 export type MapRow = { territory_id: string; team_id: string; geometry_json: string; area_sqm: number };
 export type MapEvent = { id: number; kind: 'territory' | 'capture'; territory_id: string | null; team_id: string | null; user_id: string | null; geometry_json: string | null; area_sqm: number; recorded_at: string; expiry?:boolean };
-export type MapRules = { starts_at: string; ends_at: string; map_mode: 'shared' | 'isolated'; spot_holding_multiplier: number; spot_capture_points: number; holding_points_per_1000_sqm_full_period: number; territory_lifetime_hours?:number|null };
+export type MapRules = { starts_at: string; ends_at: string; planned_ends_at?: string|null; map_mode: 'shared' | 'isolated'; spot_holding_multiplier: number; spot_capture_points: number; holding_points_per_1000_sqm_full_period: number; territory_lifetime_hours?:number|null };
+export type MapRosterMember = {user_id:string;team_id:string;admitted_at?:string};
+function eligibleAt(roster:MapRosterMember[], teamId:string, userId:string|null, at:number) {
+  return roster.some(member=>member.team_id===teamId&&member.user_id===userId&&(!member.admitted_at||timestamp(member.admitted_at)<=at));
+}
 export function timestamp(value: string) { return Date.parse(value.includes('T') ? value : value.replace(' ', 'T') + 'Z'); }
 
 export function parseRegion(raw: string): Region {
@@ -57,10 +61,9 @@ export function contains(region: Region, lat: number, lng: number): boolean {
 }
 
 /** A capture refreshes only its footprint. Older stolen pieces never reappear. */
-function expiringEvents(rules:MapRules,events:MapEvent[],participants:string[],roster:{user_id:string;team_id:string}[],until:number):MapEvent[]{
+function expiringEvents(rules:MapRules,events:MapEvent[],participants:string[],roster:MapRosterMember[],until:number):MapEvent[]{
   type Fragment={team:string;shape:Region;expires:number};
   const fragments=new Map<string,Fragment>(),output:MapEvent[]=[];
-  const members=new Set(roster.map(r=>`${r.team_id}:${r.user_id}`));
   const start=timestamp(rules.starts_at),end=timestamp(rules.ends_at),lifetime=rules.territory_lifetime_hours!*3600000;
   let sequence=0;
   const emit=(id:string,team:string,shape:Region|null,time:number,expiry=false)=>output.push({id:++sequence,kind:'territory',territory_id:id,team_id:team,user_id:null,geometry_json:shape?JSON.stringify(shape.geometry):null,area_sqm:shape?area(shape):0,recorded_at:new Date(time).toISOString(),expiry});
@@ -71,7 +74,7 @@ function expiringEvents(rules:MapRules,events:MapEvent[],participants:string[],r
   for(const event of [...events].sort((a,b)=>timestamp(a.recorded_at)-timestamp(b.recorded_at)||a.id-b.id)){
     const time=timestamp(event.recorded_at);
     if(!Number.isFinite(time))throw new Error('Invalid map event timestamp');
-    if(event.kind!=='capture'||!event.geometry_json||!event.team_id||!participants.includes(event.team_id)||!members.has(`${event.team_id}:${event.user_id}`)||time<start||time>=end||time>until)continue;
+    if(event.kind!=='capture'||!event.geometry_json||!event.team_id||!participants.includes(event.team_id)||!eligibleAt(roster,event.team_id,event.user_id,time)||time<start||time>=end||time>until)continue;
     expireThrough(time);
     const incoming=parseRegion(event.geometry_json);
     for(const [id,fragment] of fragments){
@@ -90,7 +93,7 @@ function expiringEvents(rules:MapRules,events:MapEvent[],participants:string[],r
 /** Read-only, immutable event replay. Captures and holding stop exactly at ends_at. */
 export function replayBattleMap(
   rules: MapRules, baseline: MapRow[], events: MapEvent[], spots: Pick<BattleSpot, 'id' | 'latitude' | 'longitude'>[],
-  participants: string[], roster: { user_id: string; team_id: string }[], nowMs: number,
+  participants: string[], roster: MapRosterMember[], nowMs: number,
 ) {
   const start = timestamp(rules.starts_at), end = timestamp(rules.ends_at);
   const until = Math.max(start, Math.min(end, nowMs));
@@ -109,7 +112,6 @@ export function replayBattleMap(
   for (const [team, regions] of originals) baselineGeometry.set(team, mergeRegions(regions));
   const liveSpots: BattleSpot[] = spots.map(s => ({ ...s, owner_team_id: null, first_capture_team_ids: [] }));
   const integrals = new Map(participants.map(team => [team, { base: 0, bonus: 0 }]));
-  const eligibleUsers = new Set(roster.map(r => `${r.team_id}:${r.user_id}`));
   let cursor = start;
   let teamRegions = new Map<string, Region | null>();
   let teamAreas = new Map<string, number>();
@@ -155,7 +157,7 @@ export function replayBattleMap(
       refresh();
     } else if (event.kind === 'capture' && event.geometry_json) {
       const footprint = parseRegion(event.geometry_json);
-      const eligible = event.team_id && participants.includes(event.team_id) && eligibleUsers.has(`${event.team_id}:${event.user_id}`);
+      const eligible = event.team_id && participants.includes(event.team_id) && eligibleAt(roster,event.team_id,event.user_id,time);
       for (const spot of liveSpots) {
         if (contains(footprint, spot.latitude, spot.longitude)) {
           const actual = event.team_id ? teamRegions.get(event.team_id) : null;
@@ -173,7 +175,8 @@ export function replayBattleMap(
     const actual = teamRegions.get(spot.owner_team_id);
     if (!actual || !contains(actual, spot.latitude, spot.longitude)) spot.owner_team_id = null;
   }
-  const coefficient = rules.holding_points_per_1000_sqm_full_period / ((end - start) / 1000) / 1000;
+  const scheduledEnd=rules.planned_ends_at?timestamp(rules.planned_ends_at):end;
+  const coefficient = rules.holding_points_per_1000_sqm_full_period / ((scheduledEnd - start) / 1000) / 1000;
   const scores = new Map(participants.map(team => {
     const integral = integrals.get(team)!;
     const captures = liveSpots.filter(s => s.first_capture_team_ids.includes(team)).length;

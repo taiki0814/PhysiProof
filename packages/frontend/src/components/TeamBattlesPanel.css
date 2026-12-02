@@ -71,3 +71,27 @@
 .pp-team-battle-feedback [role=status] { color: #b9e8f0; background: rgba(0,212,255,.07); }
 .pp-team-battle-feedback .pp-team-battle-success { color: #adf3ce; }
 .pp-team-battle-settings button:disabled { opacity: .55; cursor: wait; }
+
+.pp-battle-management { min-width: 0; margin-top: .8rem; }
+.pp-battle-management-body { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; min-width: 0; margin-top: .6rem; padding: .75rem; border: 1px solid #43505d; border-radius: 10px; color: #c8d5df; font-size: .8rem; line-height: 1.7; }
+.pp-battle-management-body p { margin: 0; }
+.pp-battle-control { box-sizing: border-box; width: 100%; min-width: 0; min-height: 44px; padding: .65rem .75rem; border: 1px solid #526070; border-radius: 8px; background: #171e28; color: #dce7ef; font: inherit; font-size: .82rem; font-weight: 700; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.pp-battle-control:focus-visible { outline: 2px solid #42dfe5; outline-offset: 3px; }
+.pp-battle-control:disabled { opacity: .55; cursor: wait; }
+.pp-battle-control-danger { color: #ffb1b1; border-color: #9d545b; background: #321e27; }
+.pp-battle-control-accept { color: #b0f5d0; border-color: #4d8972; background: #18312a; }
+.pp-battle-control-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: .55rem; min-width: 0; }
+.pp-battle-member-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: .65rem; margin: 0; padding: 0; list-style: none; }
+.pp-battle-member { min-width: 0; padding: .7rem; border: 1px solid #394452; border-radius: 8px; background: rgba(0, 0, 0, .15); }
+.pp-battle-member .pp-battle-control-row { margin-top: .6rem; }
+.pp-battle-member-heading { display: flex; flex-wrap: wrap; align-items: baseline; gap: .35rem .8rem; }
+.pp-battle-member-heading strong { flex: 1 1 8rem; min-width: 0; overflow-wrap: anywhere; }
+.pp-battle-member-heading span { color: #b3c8d9; }
+.pp-battle-management-body .pp-battle-action-error { color: #ffb1b1; }
+.pp-battle-management-body .pp-battle-action-success { color: #b0f5d0; }
+.pp-battle-ended-note { margin: .5rem 0; color: #c6dbec; font-size: .75rem; line-height: 1.7; }
+.pp-battle-ended-note span { display: block; }
+.pp-team-battle-card.pp-battle-from-notification {
+  outline: 2px solid #62dfbe;
+  outline-offset: 2px;
+}

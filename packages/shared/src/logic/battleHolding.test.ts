@@ -118,6 +118,52 @@ describe('calculateBattleHolding', () => {
     });
   });
 
+  it('preserves already earned holding points when an early end shortens only the cutoff', () => {
+    const events = [event(0, 1000), event(20, 500), event(60, 9000), event(80, -1000)];
+    const cutoff = new Date(startMs + 60_000).toISOString();
+    const earned = holding(events, 60);
+    // A capture exactly at the new cutoff is excluded from the final area.
+    const final = calculateBattleHolding(events, startsAt, cutoff, startMs + 60_000, 2, endsAt);
+    expect(final).toEqual({ territory_delta_sqm: 1500, holding_area_sqm_seconds: 80_000, holding_points: 1.6 });
+    expect(final.holding_points).toBe(earned.holding_points);
+    expect(calculateBattleHolding(events, startsAt, cutoff, startMs + 86400_000, 2, endsAt)).toEqual(final);
+    // Accidentally normalizing by the shortened period would inflate this to 8/3.
+    expect(final.holding_points).toBeLessThan(calculateBattleHolding(events, startsAt, cutoff, startMs + 60_000, 2).holding_points);
+  });
+
+  it('filters millisecond early-cutoff events before grouping legacy timestamps into server seconds', () => {
+    const cutoff = new Date(startMs + 37_250).toISOString();
+    const events = [event(10.999, 1000), event(37.249, 500), event(37.25, -1500), event(37.251, 9000)];
+    const final = calculateBattleHolding(events, startsAt, cutoff, startMs + 100_000, 2, endsAt);
+    // 1000 sqm for 27.25 seconds, plus 500 sqm for the final quarter-second.
+    expect(final).toEqual({ territory_delta_sqm: 1500, holding_area_sqm_seconds: 27_375, holding_points: .5475 });
+    expect(calculateBattleHolding([...events].reverse(), startsAt, cutoff, startMs + 37_250, 2, endsAt)).toEqual(final);
+  });
+
+  it('does not recalculate earned time upward after an early end during a signed net loss', () => {
+    const events = [event(0, 1000), event(20, -1500), event(45, 250), event(51, 5000)];
+    const cutoff = new Date(startMs + 50_000).toISOString();
+    expect(calculateBattleHolding(events, startsAt, cutoff, startMs + 100_000, 2, endsAt)).toEqual({
+      territory_delta_sqm: -250, holding_area_sqm_seconds: 20_000, holding_points: .4,
+    });
+    expect(calculateBattleHolding(events, startsAt, cutoff, startMs + 50_000, 2, endsAt)).toEqual(holding(events, 50));
+  });
+
+  it('normalizes an early end using an original schedule with SQL UTC or a timezone offset', () => {
+    const events = [{ recorded_at: '2026-10-10 00:00:00', area_delta_sqm: 1000 }];
+    for (const plannedEnd of ['2026-10-10 00:01:40', '2026-10-10T09:01:40+09:00']) {
+      expect(calculateBattleHolding(events, startsAt, '2026-10-10T00:00:25.000Z', startMs + 500_000, 2, plannedEnd)).toEqual({
+        territory_delta_sqm: 1000, holding_area_sqm_seconds: 25_000, holding_points: .5,
+      });
+    }
+  });
+
+  it.each(['invalid', '', '2026-10-10T00:00:00Z', '2026-10-10T00:00:24.999Z'])(
+    'rejects an invalid original schedule instead of increasing early-finish points (%s)', plannedEnd => {
+      expect(() => calculateBattleHolding([event(0, 1000)], startsAt, '2026-10-10T00:00:25.000Z', startMs + 100_000, 2, plannedEnd)).toThrow('Invalid battle holding window');
+    },
+  );
+
   const simultaneousEvents = [
     event(0, -500), event(10, 1000), event(10, -400), event(10, -100), event(40, 250),
   ];

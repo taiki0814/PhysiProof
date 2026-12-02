@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {placeSharingSchema,runStepSummarySchema,type NativeRunState,type RunFix} from '@my-app/shared';
 import client from './hc';
 import {hasNativeRunBridge,nativeRunCommand} from './nativeRun';
+import {foregroundRequests} from './foregroundRequests';
 
 const cancelled = '計測の開始または終了を中止しました。';
 
@@ -28,7 +29,7 @@ export function createNativeRunStartup() {
       const capability = await nativeRunCommand('capabilities');
       checkPending();
       onCapability(capability.available);
-      if (!capability.available) return;
+      if (!capability.available && !capability.background_supported) return;
       if (capability.active) throw new Error('別の走行を計測中です。');
       attempt.posted = true;
       await nativeRunCommand('start', id, highFrequency);
@@ -105,19 +106,28 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
     active.current=false;setNativeActive(false);fix.current=null;
     completed.current=true;finishing.current=false;
   }
+  function restore(current:NativeRunState){
+    active.current=current.active;setNativeActive(current.active);setAvailable(current.available);setState(current);
+    completed.current=false;finishing.current=false;
+    if(current.active)callbacks.current.onNativeState(current);
+  }
   useEffect(()=>{
     if(!sessionId||!isTracking)return;
-    let disposed=false,pending=false,sharing=courseSelected||chestSelected;
+    let disposed=false,pending:object|null=null,sharing=courseSelected||chestSelected;
+    const snapshots=foregroundRequests(()=>document.visibilityState!=='hidden');
     const id=sessionId;
     if(!active.current&&!sharing)void client.api.running.places.preferences.$get().then(async res=>{if(res.ok){sharing=placeSharingSchema.parse(await res.json()).sharing;if(sharing&&!disposed)void sample();}}).catch(()=>{});
     async function sample(final=false){
-      if(disposed||pending||completed.current||(!final&&finishing.current))return;
-      pending=true;
+      if(disposed||completed.current||(!final&&finishing.current))return;
+      const native=active.current;
+      const ticket=native?snapshots.begin():0;
+      if(ticket===null||(!native&&pending))return;
+      const operation={};pending=operation;
       try{
         if(active.current){
           const current=await nativeRunCommand('snapshot');
           // A snapshot already in flight must not interpret normal finishing as a failure.
-          if(disposed||finishing.current||!active.current)return;
+          if(disposed||finishing.current||!active.current||!snapshots.current(ticket))return;
           if(current.error||!current.active||current.session_id!==id)throw new Error(current.error||'実測歩数の計測が終了しました。この走行を再開してください。');
           setState(current);callbacks.current.onNativeState(current);
         }else if(sharing){
@@ -128,13 +138,14 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
           if(response.ok&&!disposed){const summary=runStepSummarySchema.parse(await response.json());setState({available:false,active:true,session_id:id,summary,error:null,route:[],distance_m:0});}
         }
       }catch(error){
+        if(native&&!snapshots.current(ticket))return;
         if(final && (!chestSelected || courseSelected))throw error;
         if(!disposed&&!finishing.current&&(active.current||courseSelected)){
           cancel();void client.api.running.sessions[':id'].$delete({param:{id}}).catch(()=>{});
           callbacks.current.onFailure(error instanceof Error?error.message:'計測が途切れました。');
         }
       }
-      finally{pending=false;}
+      finally{if(native)snapshots.end(ticket);if(pending===operation)pending=null;}
     }
     const finalize=async()=>{
       const deadline=Date.now()+10000;
@@ -143,10 +154,16 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
       if(sharing){const delay=1600-(Date.now()-lastPost.current);if(delay>0)await new Promise(resolve=>setTimeout(resolve,delay));await sample(true);}
     };
     webFinish.current=finalize;
+    const visibilityChanged=()=>{
+      if(!active.current)return;
+      snapshots.invalidate();pending=null;
+      if(document.visibilityState!=='hidden')void sample();
+    };
+    document.addEventListener('visibilitychange',visibilityChanged);
     // Native service uploads independently while the WebView is asleep.
     const timer=setInterval(()=>void sample(),active.current?3000:chestSelected?4000:courseSelected?10000:20000);void sample();
-    return()=>{disposed=true;clearInterval(timer);if(webFinish.current===finalize)webFinish.current=null;};
+    return()=>{disposed=true;snapshots.invalidate();clearInterval(timer);document.removeEventListener('visibilitychange',visibilityChanged);if(webFinish.current===finalize)webFinish.current=null;};
   },[sessionId,isTracking,nativeActive,courseSelected,chestSelected]);
-  return{available,nativeActive,state,start,finish,cancel,updateFix:(value:RunFix)=>{fix.current=value;},
+  return{available,nativeActive,state,start,finish,cancel,restore,updateFix:(value:RunFix)=>{fix.current=value;},
     resumeSequence:(value:number)=>{sequence.current=value;}};
 }

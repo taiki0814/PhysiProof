@@ -7,6 +7,7 @@ import client from '../lib/hc';
 import AppIcon from './AppIcon';
 import InfoHint from './InfoHint';
 import BattleRulesHelp from './BattleRulesHelp';
+import BattleMemberManagement, { finishTeamBattle } from './BattleMemberManagement';
 import { readBattleLocation } from '../lib/battleLocation';
 import { battleInvitationIssue } from '../lib/battleInvitation';
 import './TeamBattlesPanel.css';
@@ -17,6 +18,7 @@ interface TeamBattlesPanelProps {
   currentUserId: string;
   currentTeam: TeamSummary | null;
   teams: TeamSummary[];
+  requestedBattleId?: string | null;
 }
 
 const toDateTimeLocal = (date: Date) => {
@@ -49,7 +51,7 @@ const statusLabels: Record<TeamBattleSummary['display_status'], string> = {
   cancelled: '申込取消'
 };
 
-export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserId, currentTeam, teams }) => {
+export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserId, currentTeam, teams, requestedBattleId }) => {
   const initialPeriod = useMemo(getDefaultPeriod, []);
   const [opponentTeamIds, setOpponentTeamIds] = useState<string[]>([]);
   const [startsAt, setStartsAt] = useState(initialPeriod.starts);
@@ -65,6 +67,23 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
   const [success, setSuccess] = useState<string | null>(null);
   const requestInFlight = useRef(false);
   const feedbackId = useId();
+  const [finishConfirmation, setFinishConfirmation] = useState<string | null>(null);
+  const [finishingBattle, setFinishingBattle] = useState<string | null>(null);
+  const [managingMembers, setManagingMembers] = useState(false);
+  const [finishFeedback, setFinishFeedback] = useState<{ battleId: string; error: boolean; message: string } | null>(null);
+  const finishInFlight = useRef(false);
+  const focusedBattle = useRef<string | null>(null);
+  useEffect(() => {
+    if (!requestedBattleId || focusedBattle.current === requestedBattleId
+      || !battles.some(battle => battle.id === requestedBattleId)) return;
+    const card = document.getElementById(`team-battle-${requestedBattleId}`);
+    if (card) {
+      card.focus({ preventScroll: true });
+      card.scrollIntoView({ block: 'start' });
+      focusedBattle.current = requestedBattleId;
+    }
+  }, [requestedBattleId, battles]);
+  const controlsBusy = isLoading || managingMembers;
   const lifetimeForm=useForm<BattleLifetimeText>({resolver:zodResolver(battleLifetimeTextSchema),defaultValues:{hours:'5'}});
 
   const isLeader = currentTeam?.owner_id === currentUserId;
@@ -79,20 +98,52 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
       const response = await client.api.teams.battles.$get();
       if (!response.ok) {
         setError('対戦情報を読み込めませんでした。DBマイグレーションが適用されているか確認してください。');
-        return;
+        return false;
       }
       const data = await response.json() as any;
-      if (data.success) setBattles(data.battles as TeamBattleSummary[]);
+      if (!data.success) throw new Error('対戦情報を読み込めませんでした。');
+      setBattles(data.battles as TeamBattleSummary[]);
+      return true;
     } catch (e) {
       console.error('Failed to fetch team battles:', e);
       setError('対戦情報を読み込めませんでした。');
+      return false;
     }
   }, []);
 
   useEffect(() => {
     void refreshBattles();
     setRegion(null);
+    setFinishConfirmation(null);
+    setFinishFeedback(null);
   }, [refreshBattles, currentTeam?.id]);
+
+  const handleFinishBattle = async (battleId: string) => {
+    const battle = battles.find(item => item.id === battleId);
+    const isHost = battle?.participants.some(participant => participant.team_id === currentTeam?.id && participant.role === 'host');
+    if (controlsBusy || finishInFlight.current || finishConfirmation !== battleId || !isLeader || !isHost
+      || battle?.display_status !== 'active' || battle.can_finish !== true) return;
+    finishInFlight.current = true;
+    setIsLoading(true);
+    setFinishingBattle(battleId);
+    setFinishFeedback(null);
+    try {
+      await finishTeamBattle(battleId);
+      setFinishConfirmation(null);
+      // Wait for server-settled scores; do not relabel a provisional score as final.
+      setBattles(items => items.map(item => item.id === battleId ? { ...item, can_finish: false, can_manage_late_members: false } : item));
+      const refreshed = await refreshBattles();
+      setFinishFeedback({ battleId, error: false, message: refreshed
+        ? '対戦を途中終了し、サーバーの終了時刻までの得点を確定しました。'
+        : '対戦は終了しました。確定得点を読み込めませんでした。対戦情報を再読み込みしてください。' });
+    } catch (e) {
+      setFinishFeedback({ battleId, error: true, message: e instanceof Error ? e.message : '対戦を終了できませんでした。通信状態を確認して再試行してください。' });
+    } finally {
+      finishInFlight.current = false;
+      setFinishingBattle(null);
+      setIsLoading(false);
+    }
+  };
 
   useEffect(() => {
     let refreshing = false;
@@ -263,6 +314,9 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
         <InfoHint label="対戦ルール" text="全チームの承認で成立し、辞退で中止します。対戦中のオンライン走行・領域・保持時間で競います。詳細は下の「対戦の遊び方・得点ルール」と、各対戦カードの説明で確認してください。旧対戦のルール・得点は変更しません。" />
       </div>
       <BattleRulesHelp />
+      {requestedBattleId && <p role="status" style={{color:'#9fe4d9',fontSize:'.8rem',lineHeight:1.7,margin:0}}>
+        通知の対戦を強調表示しています。一覧に見つからない場合は、所属の変更や履歴の非表示などで閲覧できなくなっている可能性があります。
+      </p>}
 
       {currentTeam && isLeader && opponents.length > 0 && (
         <form className="pp-team-battle-settings" noValidate onSubmit={handleCreateBattle} aria-busy={isLoading} style={{ display: 'grid', gap: '0.65rem' }}>
@@ -364,7 +418,10 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
               && currentInvitation?.role === 'opponent'
               && currentInvitation.invitation_status === 'pending'
               && isLeader;
-            const status = statusLabels[battle.display_status] || battle.display_status;
+            const status = battle.ended_early_at ? '途中終了' : statusLabels[battle.display_status] || battle.display_status;
+            const canFinish = isLeader && currentInvitation?.role === 'host' && battle.display_status === 'active' && battle.can_finish === true;
+            const canManageMembers = isLeader && currentInvitation?.invitation_status === 'accepted'
+              && (battle.display_status === 'scheduled' || battle.display_status === 'active') && battle.can_manage_late_members === true;
             const invitedTeams = battle.participants.filter((participant) => participant.role === 'opponent');
             const acceptedCount = invitedTeams.filter((participant) => participant.invitation_status === 'accepted').length;
             const topScore = Math.max(...battle.participants.map((participant) => participant.score));
@@ -374,7 +431,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
               ? '領域純増減（確定）'
               : battle.display_status === 'active' ? '領域純増減（暫定）' : '領域純増減';
             return (
-              <article key={battle.id} style={{ minWidth: 0, overflowWrap: 'anywhere', padding: '0.85rem', borderRadius: '12px', background: 'rgba(0,0,0,0.24)', border: '1px solid rgba(255,255,255,0.07)' }}>
+              <article key={battle.id} id={`team-battle-${battle.id}`} tabIndex={-1} className={`pp-team-battle-card${requestedBattleId === battle.id ? ' pp-battle-from-notification' : ''}`} style={{ minWidth: 0, overflowWrap: 'anywhere', padding: '0.85rem', borderRadius: '12px', background: 'rgba(0,0,0,0.24)', border: '1px solid rgba(255,255,255,0.07)', scrollMarginTop: '6rem' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: '0.5rem', alignItems: 'center' }}>
                   <strong style={{ minWidth: 0, overflowWrap: 'anywhere', color: '#fff', fontSize: '0.88rem' }}>
                     {battle.participants.find((participant) => participant.role === 'host')?.team_name}
@@ -383,6 +440,11 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
                   </strong>
                   <span style={{ flexShrink: 0, color: battle.display_status === 'active' ? '#00ff88' : '#b8b8c2', fontSize: '0.72rem', fontWeight: 700 }}>{status}</span>
                 </div>
+                {battle.ended_early_at && <p className="pp-battle-ended-note">
+                  途中終了：{formatDateTime(battle.ended_early_at)}
+                  {battle.planned_ends_at && <span>当初の終了予定：{formatDateTime(battle.planned_ends_at)}</span>}
+                  <span>終了時刻までの距離・領域・保持などの得点は確定済みです。</span>
+                </p>}
                 <div style={{ marginTop: '0.45rem', color: '#aaaab4', fontSize: '0.75rem' }}>
                   {formatDateTime(battle.starts_at)} ～ {formatDateTime(battle.ends_at)}
                 </div>
@@ -462,6 +524,28 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
                     </button>
                   </div>
                 )}
+                {canManageMembers && <BattleMemberManagement key={`${battle.id}:${currentTeam?.id}:${currentUserId}`}
+                  battleId={battle.id} disabled={controlsBusy} onBusyChange={setManagingMembers} />}
+                {canFinish && <section className="pp-battle-management" aria-label="対戦の途中終了">
+                  {finishConfirmation !== battle.id ? <button type="button" className="pp-battle-control pp-battle-control-danger"
+                    disabled={controlsBusy} onClick={() => { setFinishConfirmation(battle.id); setFinishFeedback(null); }}>対戦を途中終了する</button>
+                    : <div className="pp-battle-management-body" role="group" aria-label="対戦の途中終了を確認" aria-busy={finishingBattle === battle.id}>
+                      <strong>この対戦を今すぐ終了し、得点を確定しますか？</strong>
+                      <p>主催チームの現リーダーが、参加する全チームの対戦を終了します。この操作は取り消せません。</p>
+                      <p>締め切りはサーバーが確定した終了時刻です。終了時点で確定済みの走行・領域・保持得点を集計。計測中の未確定走行は後から加算しないため、走行を完了・保存してから終了してください。スポット得点も最終精算し、保持得点の換算率は当初の予定期間のままです。</p>
+                      <p>終了時に未完了の走行やオフライン記録の後送は、あとから対戦得点に追加できません。領域も終了時刻前にサーバーへの保存完了が必要です。</p>
+                      <p>通常の個人・チーム活動には影響しません。</p>
+                      <div className="pp-battle-control-row">
+                        <button type="button" className="pp-battle-control" autoFocus disabled={controlsBusy} onClick={() => setFinishConfirmation(null)}>終了せず戻る</button>
+                        <button type="button" className="pp-battle-control pp-battle-control-danger" disabled={controlsBusy}
+                          onClick={() => void handleFinishBattle(battle.id)}>{finishingBattle === battle.id ? '得点を確定しています…' : '終了して得点を確定'}</button>
+                      </div>
+                    </div>}
+                </section>}
+                {finishFeedback?.battleId === battle.id && <div className="pp-battle-management-body">
+                  <p role={finishFeedback.error ? 'alert' : 'status'} className={finishFeedback.error ? 'pp-battle-action-error' : 'pp-battle-action-success'}>{finishFeedback.message}</p>
+                  <button type="button" className="pp-battle-control" disabled={controlsBusy} onClick={() => void refreshBattles()}>対戦情報を再読み込み</button>
+                </div>}
                 {battle.can_cancel && (
                   <button type="button" onClick={() => void handleCancelBattle(battle.id)} disabled={isLoading}
                     style={{ width: '100%', marginTop: '0.7rem', padding: '0.55rem', border: '1px solid rgba(255,100,100,0.4)', borderRadius: '8px', color: '#ff8888', background: 'rgba(255,68,68,0.08)', fontWeight: 700, cursor: isLoading ? 'wait' : 'pointer' }}>

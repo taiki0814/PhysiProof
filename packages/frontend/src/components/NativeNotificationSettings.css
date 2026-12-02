@@ -1,0 +1,34 @@
+.pp-native-notifications {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 12px;
+  background: rgba(12, 18, 27, 0.7);
+  color: #e9eef5;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.pp-native-notifications h3 { margin: 0 0 10px; font-size: 1rem; }
+.pp-native-notifications p { margin: 8px 0; font-size: 0.8rem; line-height: 1.65; }
+.pp-native-notifications__status { color: #c4f2e0; }
+.pp-native-notifications .pp-native-notifications__note { color: #acb7c6; }
+.pp-native-notifications .pp-native-notifications__error { color: #ffc1ad; }
+.pp-native-notifications__actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
+.pp-native-notifications__actions button {
+  min-height: 44px;
+  max-width: 100%;
+  padding: 10px 14px;
+  border: 1px solid rgba(66, 223, 229, 0.4);
+  border-radius: 8px;
+  background: rgba(66, 223, 229, 0.08);
+  color: #8ce5e8;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+}
+.pp-native-notifications__actions button:disabled { opacity: 0.6; cursor: wait; }
+.pp-native-notifications__actions button:focus-visible { outline: 2px solid #8ce5e8; outline-offset: 3px; }
+@media (max-width: 480px) {
+  .pp-native-notifications__actions { flex-direction: column; }
+  .pp-native-notifications__actions button { width: 100%; }
+}

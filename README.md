@@ -154,3 +154,5 @@ AI による目標達成予測機能を利用するには、Gemini API キーの
 プロジェクトのアーキテクチャ、独自アルゴリズム、AI 連携の詳細については [README_TECH.md](./README_TECH.md) を参照してください。
 
 ユニフォーム編集・管理者の服本体／柄／エンブレム追加・R2接続については [ユニフォーム工房ガイド](./docs/uniform-studio.md) を参照してください。
+
+Androidのバックグラウンド計測・対戦通知・途中終了・途中参加承認は [機能と運用の説明](./docs/android-background-and-battle-operations.md) を参照してください。

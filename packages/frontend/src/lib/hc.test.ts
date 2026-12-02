@@ -38,4 +38,15 @@ describe('authentication request header isolation', () => {
     expect(headers.get('Authorization')).toBe('Bearer new-session');
     expect(headers.get('X-Uniform-Admin-Token')).toBe('admin-token');
   });
+  it('ignores an expired response owned by a different session', async () => {
+    setup();
+    const dispatchEvent = vi.fn();
+    vi.stubGlobal('window', { dispatchEvent });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 401 })));
+    await client.api.auth.google.link.$get({}, { headers: { Authorization: 'Bearer old-session' } });
+    expect(dispatchEvent).not.toHaveBeenCalled();
+    await client.api.auth.google.link.$get();
+    expect(dispatchEvent).toHaveBeenCalledOnce();
+    expect(dispatchEvent.mock.calls[0][0].type).toBe('physiproof-session-expired');
+  });
 });

@@ -1,5 +1,10 @@
 # UI verification lessons
 
+## Background ownership and battle cutoffs
+- Failure mode: paused WebView requests could time out after resume and cancel a healthy native run; a route-owned notification binding could also be revoked merely by opening the administrator screen. Legacy SQL second precision could accept writes after a millisecond early-finish cutoff.
+- Detection signal: generation/visibility races, route-transition registration counters, and real SQLite checks in the same server second. Actual UI additionally exposed an internal epoch sentinel as a1970 approval date.
+- Prevention rule: let the foreground service own native tracking, invalidate stale browser replies by visibility generation, own notification bindings above routes/connectivity gates, and clear them on authentication changes. Use authoritative precise SQL time for cutoff writes/reads, preserve the planned scoring denominator, and test both historical timestamps and post-approval runs that began before approval. Keep migration sentinel values out of user-facing labels.
+
 ## Invitation buttons must explain prerequisites
 - Failure mode: battle invitation was silently disabled for missing location/region while keeping the same bright active appearance; errors above a long mobile form were also out of view.
 - Detection signal: an opponent-selected button had disabled=true, opacity1 and the normal gradient. The default spots-enabled workflow requires a separate current-location step. Existing markup tests did not exercise it and the old QA fixture could not prepare a region.

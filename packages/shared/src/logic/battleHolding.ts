@@ -9,10 +9,12 @@ function serverTimestamp(value: string): number {
 /** Integrate positive net area above the battle-start baseline; reads never mutate scores. */
 export function calculateBattleHolding(
   events: readonly TeamBattleAreaEvent[], startsAt: string, endsAt: string,
-  nowMs: number, pointsPer1000SqmFullPeriod: number,
+  nowMs: number, pointsPer1000SqmFullPeriod: number, scheduledEndsAt = endsAt,
 ): { territory_delta_sqm: number; holding_area_sqm_seconds: number; holding_points: number } {
   const start = serverTimestamp(startsAt), end = serverTimestamp(endsAt);
+  const scheduledEnd = serverTimestamp(scheduledEndsAt);
   if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start || !Number.isFinite(nowMs)
+    || !Number.isFinite(scheduledEnd) || scheduledEnd < end
     || !Number.isFinite(pointsPer1000SqmFullPeriod) || pointsPer1000SqmFullPeriod <= 0) {
     throw new Error('Invalid battle holding window or coefficient');
   }
@@ -36,6 +38,6 @@ export function calculateBattleHolding(
   return {
     territory_delta_sqm: net,
     holding_area_sqm_seconds: areaTime,
-    holding_points: areaTime / ((end - start) / 1000) / 1000 * pointsPer1000SqmFullPeriod,
+    holding_points: areaTime / ((scheduledEnd - start) / 1000) / 1000 * pointsPer1000SqmFullPeriod,
   };
 }

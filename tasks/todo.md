@@ -1,3 +1,20 @@
+# Android background runs and battle operations (2026-12-02)
+
+- [x] Audit existing Android tracking, invitation notifications, frozen rosters and score settlement.
+- [x] Keep online native tracking alive with screen off / another app open, restore UI state safely; verify native lifecycle.
+- [x] Notify invited team leaders with a direct action to review invitations; clarify Android system delivery.
+- [x] Let the current host leader end an active battle and freeze scoring at the authoritative server cutoff.
+- [x] Let each participating team leader approve/reject current members who joined after roster freeze; count only eligible activity after approval.
+- [ ] Verify permissions, races, scoring, Android/Web UI; build, same-key APK, commit/push/deploy and document real-device limits.
+
+Acceptance: no offline backfill or retroactive team reassignment; existing scores remain unchanged before cutoff. Early finish is host-only and terminal, rejected late members can still use ordinary individual/team activity, and one team's leader cannot approve the other's members. No billing/card/Google Play or iPhone work. Existing distribution signing identity is preserved.
+
+Working notes: implemented native0.3.4/code8 background GPS even without a step sensor, authoritative service acknowledgement, route restoration and visible-only Web snapshots/health checks. FCM uses a consented, binding-only native client and owner/session-checked outbox; three Worker secrets are installed after explicit permission. A dedicated FCM-only identity is configured; the unused downloaded key was removed after user approval. Actual OAuth succeeds; validate_only rejects a synthetic device token without delivery. No billing change.
+
+Battle operations use guarded server-time updates and atomic decisions/admissions. Early finish preserves the original holding coefficient and excludes later/unfinished scores. Found and fixed legacy second-versus-millisecond cutoff writes/status and ISO timestamp parsing. Late admissions exclude older started runs from distance, selected battle territory and shared spot bonuses. Real initial UI revealed epoch1970 approval labels; original rosters now display an ordinary participation label.
+
+Verified so far: full1301 tests passed before adding three further admission regressions; those39 operation tests pass. Actual latest workerd/D1/KV112 checks passed; final rerun follows the last admission guard. Browser: real disposable invitation→recipient bell→highlighted card→approval;320/390px fit. Global notification ownership stays bound through dashboard/admin transitions and clears on logout, using a synthetic native bridge plus actual local API. Android compilation/JVM tests pass, but the System UI notification-tap automation failed on API26/35; improved interactive-window discovery and diagnostics are running in CI0d58ab8. Physical outdoor runs, OEM battery behavior and actual FCM receipt remain unverified. See docs/android-background-and-battle-operations.md.
+
 # Team battle invitation button response (2026-12-01)
 
 - [x] Reproduce the inactive/silent submission and distinguish form validation, prerequisites and API failure.

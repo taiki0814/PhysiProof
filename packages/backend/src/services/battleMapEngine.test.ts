@@ -96,6 +96,88 @@ describe('battle map immutable scoring and geometry', () => {
   });
 });
 
+describe('early finish and admission-time map eligibility', () => {
+  const admittedAt = start + 20_000;
+  const roster = [{ user_id: 'u', team_id: 'a', admitted_at: new Date(admittedAt).toISOString() }];
+
+  it('keeps the original holding and buff rates when finishing early, and freezes all scores at the cutoff', () => {
+    const cutoff = start + 1800_000;
+    const events = [event('territory', a, start), event('capture', a, start + 900_000),
+      event('territory', null, cutoff), event('capture', b, cutoff), event('territory', b, cutoff + 1)];
+    const admitted = [{ user_id: 'u', team_id: 'a' }];
+    const live = replayBattleMap(rules, [], events, [spot], ['a', 'b'], admitted, cutoff);
+    const earlyRules = { ...rules, ends_at: new Date(cutoff).toISOString(), planned_ends_at: rules.ends_at };
+    const finished = replayBattleMap(earlyRules, [], events, [spot], ['a', 'b'], admitted, end + 86_400_000);
+    const score = finished.scores.get('a')!;
+    expect(score.territory_delta_sqm).toBeCloseTo(area(a), 6);
+    expect(score.holding_points).toBeCloseTo(area(a) / 1000 * .5, 8);
+    expect(score.holding_bonus_points).toBeCloseTo(area(a) / 1000 * .05, 8);
+    expect(score).toMatchObject({ captured_spots: 1, spot_capture_points: .1 });
+    expect(score.holding_points).toBeCloseTo(live.scores.get('a')!.holding_points, 8);
+    expect(score.holding_bonus_points).toBeCloseTo(live.scores.get('a')!.holding_bonus_points, 8);
+    expect(replayBattleMap(earlyRules, [], events, [spot], ['a', 'b'], admitted, cutoff)).toEqual(finished);
+    expect(finished.spots[0].owner_team_id).toBe('a');
+  });
+
+  it('does not grant past first-capture points or buff time after adding a capturer to the roster', () => {
+    const events = [event('territory', a, start), event('capture', a, admittedAt - 1)];
+    const before = replayBattleMap({ ...rules, map_mode: 'shared' }, [], events, [spot], ['a', 'b'], [], start + 60_000);
+    const after = replayBattleMap({ ...rules, map_mode: 'shared' }, [], events, [spot], ['a', 'b'], roster, start + 60_000);
+    expect(after.scores.get('a')).toEqual(before.scores.get('a'));
+    expect(after.scores.get('a')).toMatchObject({ captured_spots: 0, spot_capture_points: 0, holding_bonus_points: 0 });
+    // Shared-world ownership still affects area/holding even without spot eligibility.
+    expect(after.scores.get('a')!.territory_delta_sqm).toBeCloseTo(area(a), 6);
+    expect(after.scores.get('a')!.holding_points).toBeGreaterThan(0);
+    expect(after.spots[0]).toMatchObject({ owner_team_id: null, first_capture_team_ids: [] });
+  });
+
+  it('includes a capture exactly at admission and accrues its buff only from then onward', () => {
+    const events = [event('territory', a, start), event('capture', a, admittedAt - 1), event('capture', a, admittedAt)];
+    const snapshot = JSON.stringify({ events, roster });
+    const result = replayBattleMap(rules, [], events, [spot], ['a', 'b'], roster, start + 60_000);
+    expect(result.scores.get('a')).toMatchObject({ captured_spots: 1, spot_capture_points: .1 });
+    expect(result.scores.get('a')!.holding_bonus_points).toBeCloseTo(area(a) / 1000 * .2 * 40 / 3600, 8);
+    expect(JSON.stringify({ events, roster })).toBe(snapshot);
+    expect(replayBattleMap(rules, [], events, [spot], ['a', 'b'], roster, start + 60_000)).toEqual(result);
+  });
+
+  it('requires the user and team to match the admission, and never counts a future approval', () => {
+    const events = [event('territory', a, start), event('capture', a, admittedAt)];
+    for (const ineligible of [[], [{ user_id: 'u', team_id: 'b', admitted_at: rules.starts_at }],
+      [{ user_id: 'other', team_id: 'a', admitted_at: rules.starts_at }],
+      [{ user_id: 'u', team_id: 'a', admitted_at: new Date(admittedAt + 1).toISOString() }]]) {
+      expect(replayBattleMap(rules, [], events, [spot], ['a', 'b'], ineligible, end).scores.get('a'))
+        .toMatchObject({ captured_spots: 0, spot_capture_points: 0, holding_bonus_points: 0 });
+    }
+  });
+
+  it('filters pre-admission expiring captures entirely and credits a new capture from approval onward', () => {
+    const expiryRules = { ...rules, territory_lifetime_hours: 1 / 60 };
+    const events = [event('capture', b, admittedAt - 1), event('capture', a, admittedAt)];
+    const result = replayBattleMap(expiryRules, [], events, [spot], ['a', 'b'], roster, admittedAt + 30_000);
+    expect(result.territories).toHaveLength(1);
+    expect(result.territories[0].area_sqm).toBeCloseTo(area(a), 6);
+    expect(result.scores.get('a')!.holding_area_sqm_seconds).toBeCloseTo(area(a) * 30, 6);
+    expect(result.scores.get('a')).toMatchObject({ captured_spots: 1, spot_capture_points: .1 });
+    const expired = replayBattleMap(expiryRules, [], events, [spot], ['a', 'b'], roster, admittedAt + 60_000);
+    expect(expired.territories).toEqual([]);
+    expect(expired.scores.get('a')!.holding_area_sqm_seconds).toBeCloseTo(area(a) * 60, 6);
+    expect(expired.scores.get('a')!.spot_capture_points).toBe(.1);
+  });
+
+  it('freezes an expiring map at an early end instead of expiring its final footprint afterward', () => {
+    const cutoff = admittedAt + 30_000;
+    const earlyRules = { ...rules, territory_lifetime_hours: 1 / 60, ends_at: new Date(cutoff).toISOString(), planned_ends_at: rules.ends_at };
+    const events = [event('capture', b, admittedAt - 1), event('capture', a, admittedAt), event('capture', b, cutoff)];
+    const final = replayBattleMap(earlyRules, [], events, [spot], ['a', 'b'], roster, cutoff);
+    expect(replayBattleMap(earlyRules, [], events, [spot], ['a', 'b'], roster, end + 86_400_000)).toEqual(final);
+    expect(final.territories).toHaveLength(1);
+    expect(final.scores.get('a')!.holding_points).toBeCloseTo(area(a) / 1000 * 30 / 3600, 8);
+    expect(final.scores.get('a')!.holding_bonus_points).toBeCloseTo(area(a) / 1000 * .2 * 30 / 3600, 8);
+    expect(final.spots[0]).toMatchObject({ owner_team_id: 'a', first_capture_team_ids: ['a'] });
+  });
+});
+
 describe('spot distribution and input validation', () => {
   afterEach(() => { vi.unstubAllGlobals(); });
   it('keeps candidate spots spaced and within the chosen circle', () => {

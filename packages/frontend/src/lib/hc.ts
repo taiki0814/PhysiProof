@@ -30,7 +30,11 @@ const client = hc<AppType>(API_BASE_URL, {
 
     try {
       const res = await fetch(url, modifiedOptions);
-      if (res.status === 401 && !path.endsWith('/auth/login') && !isPublicAuth) {
+      // A response issued by a previous session must not expire a newly signed-in
+      // account. Explicit Authorization is used for owner-pinned device cleanup.
+      const currentToken = localStorage.getItem('physiproof_access_token');
+      if (res.status === 401 && !path.endsWith('/auth/login') && !isPublicAuth
+        && headers.get('Authorization') === (currentToken ? `Bearer ${currentToken}` : null)) {
         window.dispatchEvent(new Event('physiproof-session-expired'));
       }
       return res;

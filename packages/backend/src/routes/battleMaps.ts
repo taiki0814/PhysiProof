@@ -14,8 +14,12 @@ export const battleMapRoutes = new Hono<{ Bindings: { DB: D1Database }; Variable
     if (!battle) return c.json({ error: '対戦マップが見つかりません。' }, 404);
     try {
       const data = await loadBattleMap(db, battle);
-      const user = await db.prepare('SELECT team_id FROM users WHERE id = ?').bind(userId).first<{ team_id: string | null }>();
+      const user = await db.prepare(`SELECT u.team_id,t.owner_id,p.role FROM users u LEFT JOIN teams t ON t.id=u.team_id
+        LEFT JOIN team_battle_participants p ON p.team_id=u.team_id AND p.battle_id=? WHERE u.id=?`)
+        .bind(battle.id,userId).first<{team_id:string|null;owner_id:string|null;role:string|null}>();
       data.battle.can_cancel = battle.created_by === userId && data.battle.display_status === 'pending';
+      data.battle.can_finish=user?.owner_id===userId&&user.role==='host'&&data.battle.display_status==='active';
+      data.battle.can_manage_late_members=user?.owner_id===userId&&(data.battle.display_status==='active'||data.battle.display_status==='scheduled');
       return c.json({ success: true as const, ...data, can_run: !!user?.team_id && await canRunBattle(db, battle.id, userId, user.team_id) });
     } catch (error) {
       console.error('Battle map read failed', error);

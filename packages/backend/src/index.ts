@@ -17,6 +17,9 @@ import { hashPassword, verifyPassword, tokenHash } from './services/authSession'
 import { readLoginProfile, createLoginResponse } from './services/loginProfile';
 import { googleAuthRoutes } from './routes/googleAuth';
 import { androidAuthRoutes } from './routes/androidAuth';
+import { notificationDeviceRoutes } from './routes/notificationDevices';
+import { battleInvitationNotificationStatements } from './services/battleNotifications';
+import { enqueueBattleNotificationPush, drainPushNotifications } from './services/pushNotifications';
 import { profileMapRoutes } from './routes/profileMaps';
 import { runningTrendRoutes } from './routes/runningTrends';
 import { profileVitalsRoutes } from './routes/profileVitals';
@@ -31,6 +34,7 @@ import { chestResult, claimChest, readChestTier } from './services/mapChests';
 import { ageBand, territoryMapQuerySchema } from '@my-app/shared';
 import type { R2Bucket, KVNamespace } from '@cloudflare/workers-types';
 import { battleMapRoutes } from './routes/battleMaps';
+import { battleOperationRoutes } from './routes/battleOperations';
 import { canRunBattle, captureIsolated, loadBattleMaps, sharedCaptureStatement } from './services/battleMaps';
 import type { BattleRecord } from './services/battleMaps';
 import { generateBattleSpots, SpotPlacementError } from './services/battleSpots';
@@ -78,6 +82,9 @@ type Bindings = {
   GEMINI_API_KEY_MAP?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_ANDROID_CLIENT_ID?: string;
+  FCM_PROJECT_ID?: string;
+  FCM_CLIENT_EMAIL?: string;
+  FCM_PRIVATE_KEY?: string;
 };
 
 type Variables = {
@@ -119,6 +126,7 @@ app.use('*', cors({
 
 const routes = androidApp
   .route('/auth/google', googleAuthRoutes)
+  .route('/notifications/devices', notificationDeviceRoutes)
   .route('/map-chests', mapChestRoutes)
   .route('/admin/chest-rewards', adminChestRewardRoutes)
   .route('/running/external',externalRunningRoutes)
@@ -137,6 +145,7 @@ const routes = androidApp
   .route('/uniform-assets', uniformAssetRoutes)
   .route('/admin/uniform-assets', adminUniformAssetRoutes)
   .route('/battle-maps', battleMapRoutes)
+  .route('/teams/battles', battleOperationRoutes)
   .get('/health', (c) => c.json({ online: true }))
   .post(
     '/auth/signup',
@@ -514,7 +523,7 @@ const routes = androidApp
             INSERT OR IGNORE INTO team_battle_run_scores (battle_id, running_session_id, team_id, distance_m)
             SELECT b.id, s.id, participant.team_id, s.distance_m
             FROM running_sessions s
-            JOIN team_battles b ON b.status = 'accepted'
+            JOIN team_battles b ON b.status = 'accepted' AND b.ended_early_at IS NULL
               AND julianday(s.started_at) >= julianday(b.starts_at)
               AND julianday(s.completed_at) <= julianday(b.ends_at)
             JOIN team_battle_participants participant
@@ -522,8 +531,10 @@ const routes = androidApp
                 AND participant.invitation_status = 'accepted'
             JOIN team_battle_members roster
               ON roster.battle_id = b.id AND roster.team_id = s.team_id AND roster.user_id = s.user_id
+                AND julianday(s.started_at) >= julianday(roster.admitted_at)
             WHERE s.id = ? AND s.status = 'completed' AND s.activity_mode = 'team'
               AND s.team_id IS NOT NULL
+              AND julianday('now') <= julianday(b.ends_at)
               AND ((b.map_rules_version = 0 AND s.battle_id IS NULL) OR b.id = s.battle_id)
           `).bind(sessionId),
           ...(session.course_id?courseRewardStatements(db,user.sub):[]),
@@ -579,12 +590,12 @@ const routes = androidApp
       const newUnlocked: string[] = [];
 
       const session = await db.prepare(`
-        SELECT activity_mode, team_id, distance_m, duration_sec, completed_at, battle_id
+        SELECT activity_mode, team_id, distance_m, duration_sec, started_at, completed_at, battle_id
         FROM running_sessions
         WHERE id = ? AND user_id = ? AND status = 'completed'
           AND julianday(completed_at) >= julianday(CURRENT_TIMESTAMP, '-5 minutes')
       `).bind(data.activity_session_id, user.sub).first<{
-        activity_mode: 'personal' | 'team'; team_id: string | null; distance_m: number; duration_sec: number; completed_at: string; battle_id: string | null;
+        activity_mode: 'personal' | 'team'; team_id: string | null; distance_m: number; duration_sec: number; started_at: string; completed_at: string; battle_id: string | null;
       }>();
       if (!session) return c.json({ error: '有効なオンライン走行記録がありません。オフライン保存分は領域や対戦に加算できません。' }, 409);
       if (await db.prepare('SELECT running_session_id FROM running_territory_claims WHERE running_session_id = ?')
@@ -613,7 +624,7 @@ const routes = androidApp
       } catch { return c.json({ error: '領域の座標が不正です。' }, 400); }
 
       if (session.battle_id) {
-        if (!myTeamId || !await canRunBattle(db, session.battle_id, user.sub, myTeamId)) {
+        if (!myTeamId || !await canRunBattle(db, session.battle_id, user.sub, myTeamId, session.started_at)) {
           return c.json({ error: '対戦期間が終了したか参加資格がありません。走行距離の記録は残りますが、この領域は対戦に保存できません。' }, 409);
         }
         const selected = await db.prepare('SELECT map_mode FROM team_battles WHERE id = ?').bind(session.battle_id).first<{ map_mode: string }>();
@@ -890,7 +901,7 @@ const routes = androidApp
         if (!myTeamId) batchStatements.push(db.prepare(`INSERT INTO personal_territory_history
           (user_id,claim_key,area_polygon,geometry_json,source) VALUES(?,?,?,?,'capture')`)
           .bind(user.sub, 'run:' + data.activity_session_id, data.area_polygon, null));
-        if (myTeamId) batchStatements.push(sharedCaptureStatement(db, myTeamId, user.sub, data.area_polygon));
+        if (myTeamId) batchStatements.push(sharedCaptureStatement(db, myTeamId, user.sub, data.area_polygon, data.activity_session_id));
 
         if (batchStatements.length > 0) {
           await db.batch(batchStatements);
@@ -920,8 +931,9 @@ const routes = androidApp
               JOIN team_battle_participants p
                 ON p.battle_id = b.id AND p.team_id = ? AND p.invitation_status = 'accepted'
               WHERE b.status = 'accepted' AND b.scoring_version = 1
-                AND julianday(CURRENT_TIMESTAMP) >= julianday(b.starts_at)
-                AND julianday(CURRENT_TIMESTAMP) < julianday(b.ends_at)
+                AND b.ended_early_at IS NULL
+                AND julianday('now') >= julianday(b.starts_at)
+                AND julianday('now') < julianday(b.ends_at)
               ON CONFLICT(battle_id, running_session_id, team_id) DO UPDATE SET
                 territory_delta_sqm = territory_delta_sqm + excluded.territory_delta_sqm
             `).bind(data.activity_session_id, delta, changedTeamId).run();
@@ -2837,7 +2849,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
       const user = c.get('firebaseUser');
       const db = c.env.DB;
       try {
-        const list = await db.prepare('SELECT id, user_id, title, message, type, is_read, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50')
+        const list = await db.prepare('SELECT id, user_id, title, message, type, battle_id, is_read, created_at FROM notifications WHERE user_id = ? ORDER BY created_at DESC LIMIT 50')
           .bind(user.sub)
           .all();
         return c.json({ notifications: list.results });
@@ -3065,10 +3077,10 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
 
       try {
         const myTeam = await db.prepare(`
-          SELECT t.id FROM teams t
+          SELECT t.id, t.name FROM teams t
           JOIN users u ON u.team_id = t.id
           WHERE u.id = ? AND t.owner_id = ?
-        `).bind(user.sub, user.sub).first<{ id: string }>();
+        `).bind(user.sub, user.sub).first<{ id: string; name: string }>();
         if (!myTeam) {
           return c.json({ error: 'チーム対戦の申請はチームリーダーのみ行えます。' }, 403);
         }
@@ -3145,7 +3157,15 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
           statements.push(db.prepare(`INSERT INTO battle_spots (id,battle_id,latitude,longitude) VALUES ${chunk.map(() => '(?,?,?,?)').join(',')}`)
             .bind(...chunk.flatMap(spot => [crypto.randomUUID(), battleId, spot.latitude, spot.longitude])));
         }
+        statements.push(...battleInvitationNotificationStatements(db, battleId, myTeam.name, data.opponent_team_ids));
         await db.batch(statements);
+
+        // This work starts only after the invitation/notification batch commits.
+        // Neither delivery failures nor a missing execution context fail the save.
+        const push = enqueueBattleNotificationPush(db, battleId)
+          .then(() => drainPushNotifications(c.env)).catch(() => {});
+        try { c.executionCtx.waitUntil(push); }
+        catch { await push; } // app.request() / local callers without waitUntil.
 
         return c.json({ success: true, battle_id: battleId });
       } catch (e) {
@@ -3372,9 +3392,10 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
       const db = c.env.DB;
 
       try {
-        const dbUser = await db.prepare('SELECT team_id FROM users WHERE id = ?')
-          .bind(user.sub).first<{ team_id: string | null }>();
+        const dbUser = await db.prepare(`SELECT u.team_id,t.owner_id FROM users u LEFT JOIN teams t ON t.id=u.team_id WHERE u.id=?`)
+          .bind(user.sub).first<{ team_id: string | null;owner_id:string|null }>();
         const teamId = dbUser?.team_id || '';
+        const isLeader = dbUser?.owner_id === user.sub;
         type BattleListRow = BattleRecord & {
           id: string;
           starts_at: string;
@@ -3399,7 +3420,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
         };
         const battleRows = await db.prepare(`
           SELECT
-            b.id, b.starts_at, b.ends_at, b.created_at, b.created_by, b.cancelled_at,
+            b.id, b.starts_at, b.ends_at,b.planned_ends_at,b.ended_early_at, b.created_at, b.created_by, b.cancelled_at,
             b.distance_points_per_km, b.territory_points_per_1000_sqm,
             b.scoring_version, b.holding_points_per_1000_sqm_full_period,
             b.status, b.map_mode, b.map_rules_version, b.map_revision, b.spots_enabled, b.spot_holding_multiplier,
@@ -3407,6 +3428,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
             b.spot_scope, b.prefecture_code, b.prefecture_name, b.spot_bounds_json,b.territory_lifetime_hours,
             CASE
               WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
+              WHEN b.ended_early_at IS NOT NULL THEN 'completed'
               WHEN b.status = 'pending' AND julianday(CURRENT_TIMESTAMP) >= julianday(b.starts_at) THEN 'expired'
               WHEN b.status = 'accepted' AND julianday(CURRENT_TIMESTAMP) >= julianday(b.ends_at) THEN 'completed'
               WHEN b.status = 'accepted' AND julianday(CURRENT_TIMESTAMP) >= julianday(b.starts_at) THEN 'active'
@@ -3453,7 +3475,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
         // Scope the ledger to the same visibility/hidden-history policy as the list.
         // Read server time and events together; no polling write or cron is needed.
         const areaEvents = await db.prepare(`
-          SELECT e.battle_id, e.team_id, e.area_delta_sqm, e.recorded_at, CURRENT_TIMESTAMP AS evaluated_at
+          SELECT e.battle_id, e.team_id, e.area_delta_sqm, e.recorded_at, strftime('%Y-%m-%dT%H:%M:%fZ','now') AS evaluated_at
           FROM team_battle_area_events e JOIN team_battles b ON b.id = e.battle_id
           WHERE b.scoring_version = 2 AND (
             EXISTS (SELECT 1 FROM team_battle_participants p WHERE p.battle_id = b.id AND p.team_id = ?)
@@ -3480,6 +3502,11 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
               mapped.battle.can_cancel = row.created_by === user.sub && mapped.battle.display_status === 'pending';
               battleById.set(row.id, mapped.battle);
             }
+            const mapped=battleById.get(row.id)!;
+            if(isLeader&&row.participant_team_id===teamId&&row.invitation_status==='accepted'){
+              mapped.can_finish=row.role==='host'&&mapped.display_status==='active';
+              mapped.can_manage_late_members=mapped.display_status==='active'||mapped.display_status==='scheduled';
+            }
             continue;
           }
           let battle = battleById.get(row.id);
@@ -3491,6 +3518,8 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
               ends_at: row.ends_at,
               display_status: teamBattleStatusSchema.parse(row.display_status),
               can_cancel: row.created_by === user.sub && row.display_status === 'pending',
+              can_finish:false,can_manage_late_members:false,
+              planned_ends_at:row.planned_ends_at??null,ended_early_at:row.ended_early_at??null,
               can_delete_history: true,
               distance_points_per_km: row.distance_points_per_km,
               territory_points_per_1000_sqm: row.territory_points_per_1000_sqm,
@@ -3503,11 +3532,16 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
             battleById.set(row.id, battle);
           }
           if (row.participant_team_id && row.participant_team_name && row.role && row.invitation_status) {
+            if(isLeader&&row.participant_team_id===teamId&&row.invitation_status==='accepted'){
+              battle.can_finish=row.role==='host'&&row.display_status==='active';
+              battle.can_manage_late_members=row.display_status==='active'||row.display_status==='scheduled';
+            }
             const events = eventsByParticipant.get(JSON.stringify([row.id, row.participant_team_id])) ?? [];
             const holding = row.scoring_version === 2
               ? calculateBattleHolding(events, row.starts_at, row.ends_at,
-                events.length ? Date.parse(events[0].evaluated_at.replace(' ', 'T') + 'Z') : Date.now(),
-                row.holding_points_per_1000_sqm_full_period)
+                events.length ? Date.parse(events[0].evaluated_at.includes('T')
+                  ? events[0].evaluated_at : events[0].evaluated_at.replace(' ', 'T') + 'Z') : Date.now(),
+                row.holding_points_per_1000_sqm_full_period,row.planned_ends_at??row.ends_at)
               : { territory_delta_sqm: row.territory_delta_sqm, holding_area_sqm_seconds: 0, holding_points: 0 };
             const territoryPoints = holding.territory_delta_sqm / 1000 * row.territory_points_per_1000_sqm;
             battle.participants.push({

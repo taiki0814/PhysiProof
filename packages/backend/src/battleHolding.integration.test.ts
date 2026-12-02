@@ -85,7 +85,7 @@ const users = {
   former: randomUUID(), outsider: randomUUID(), admin: randomUUID(), disposable: randomUUID(),
 };
 const iso = (ms: number) => new Date(ms).toISOString();
-const utcMs = (timestamp: string) => Date.parse(timestamp.replace(' ', 'T') + 'Z');
+const utcMs = (timestamp: string) => Date.parse(timestamp.includes('T') ? timestamp : timestamp.replace(' ', 'T') + 'Z');
 type Coordinates = [number, number][];
 const captureCoordinates: Coordinates = [[35, 139], [35, 139.002], [35.002, 139.002], [35.002, 139]];
 const polygonArea = (coordinates: Coordinates) => turfArea(turfPolygon([
@@ -132,7 +132,7 @@ class Fixture {
   run(sql: string, ...values: SqlValue[]) { return this.native.prepare(sql).run(...values); }
   rows(sql: string, ...values: SqlValue[]) { return this.native.prepare(sql).all(...values).map((row) => ({ ...row })); }
   row(sql: string, ...values: SqlValue[]) { return this.rows(sql, ...values)[0]; }
-  now() { return utcMs(String(this.row('SELECT CURRENT_TIMESTAMP AS now').now)); }
+  now() { return utcMs(String(this.row("SELECT strftime('%Y-%m-%dT%H:%M:%fZ','now') AS now").now)); }
   changes() { return Number(this.row('SELECT total_changes() AS n').n); }
   count(table: string) { return Number(this.row(`SELECT COUNT(*) AS n FROM ${table}`).n); }
   battle(options: BattleOptions = {}, preHoldingMigration = false) {
@@ -198,7 +198,10 @@ class Fixture {
     return id;
   }
   closedWindow(battle: string, times: number[]) {
-    const end = this.now() - 3600_000;
+    // Legacy holding intentionally coalesces deltas by UTC second. Anchor these
+    // synthetic arithmetic examples to that grid, while all live boundary tests
+    // and the actual trigger writes retain the precise SQLite clock.
+    const end = Math.floor(this.now() / 1000) * 1000 - 3600_000;
     const start = end - 3600_000;
     this.run('UPDATE team_battles SET starts_at = ?, ends_at = ? WHERE id = ?', iso(start), iso(end), battle);
     const events = this.events(battle);
@@ -453,14 +456,15 @@ describeSQLite('battle holding: real migrations, SQLite triggers and Hono API', 
       expect(fixture.events(battle)).toEqual([]);
     });
 
-  it('uses start-inclusive/end-exclusive server-second boundaries for trigger writes', () => {
+  it('uses exact start-inclusive/end-exclusive millisecond boundaries for trigger writes', () => {
     const startBattle = fixture.battle();
     const endBattle = fixture.battle();
-    // Test-only BEFORE trigger positions both windows at CURRENT_TIMESTAMP in
-    // the SAME sqlite3_step as the ownership write, avoiding second-rollover races.
+    // SQLite's 'now' is stable within one sqlite3_step. Position the boundaries
+    // and execute the actual migration triggers in that same step, retaining
+    // exact equality rather than tolerating a millisecond or a second of drift.
     fixture.native.exec(`CREATE TEMP TRIGGER fixture_exact_boundaries BEFORE INSERT ON territories BEGIN
-      UPDATE team_battles SET starts_at = CURRENT_TIMESTAMP, ends_at = datetime('now', '+1 hour') WHERE id = '${startBattle}';
-      UPDATE team_battles SET starts_at = datetime('now', '-1 hour'), ends_at = CURRENT_TIMESTAMP WHERE id = '${endBattle}';
+      UPDATE team_battles SET starts_at = strftime('%Y-%m-%dT%H:%M:%fZ','now'), ends_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','+1 hour') WHERE id = '${startBattle}';
+      UPDATE team_battles SET starts_at = strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 hour'), ends_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = '${endBattle}';
     END;`);
     fixture.territory(1000);
     expect(fixture.events(startBattle)).toHaveLength(1);

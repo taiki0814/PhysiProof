@@ -209,6 +209,7 @@ describe('teamBattleSummarySchema holding scoring compatibility', () => {
     expect(result).toEqual({
       ...legacySummary,
       territory_lifetime_hours:null,
+      can_finish:false,can_manage_late_members:false,planned_ends_at:null,ended_early_at:null,
       scoring_version: 1,
       holding_points_per_1000_sqm_full_period: 1,
       map_mode: 'shared', map_rules_version: 0, spots_enabled: false, spot_holding_multiplier: 1.2,

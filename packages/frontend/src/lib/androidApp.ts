@@ -23,13 +23,15 @@ export async function createAndroidProof() {
 
 let installed: AppBridge | undefined;
 const pending = new Map<string, { bridge: AppBridge; finish: (data?: Record<string, unknown>, error?: Error) => void }>();
-type AppCommand = 'signin' | 'website' | 'capabilities' | 'google_signin' | 'cancel_google_signin' | 'google_signout';
+type AppCommand = 'signin' | 'website' | 'capabilities' | 'google_signin' | 'cancel_google_signin' | 'google_signout'
+  | 'notifications_status' | 'notifications_request' | 'notifications_bind' | 'notifications_clear';
 
 // All FoopeApp consumers share one reply handler. Never overwrite it for an individual feature.
 export async function androidAppCommand(command: AppCommand, data: Record<string, string> = {}, options: { signal?: AbortSignal; timeoutMs?: number } = {}): Promise<Record<string, unknown>> {
   const bridge = window.FoopeApp;
   if (!bridge) throw new Error('この操作には新しいfoopeアプリと最新のAndroid System WebViewが必要です。');
-  if (options.signal?.aborted) throw new Error('Googleログインをキャンセルしました。');
+  const cancellationMessage = command === 'google_signin' ? 'Googleログインをキャンセルしました。' : 'アプリの操作をキャンセルしました。';
+  if (options.signal?.aborted) throw new Error(cancellationMessage);
   if (installed !== bridge) {
     for (const entry of pending.values()) entry.finish(undefined, new Error('アプリとの接続が変わりました。もう一度お試しください。'));
     installed = bridge;
@@ -56,7 +58,7 @@ export async function androidAppCommand(command: AppCommand, data: Record<string
       if (command !== 'google_signin') return;
       try { bridge.postMessage(JSON.stringify({ id: crypto.randomUUID(), command: 'cancel_google_signin', request_id: id })); } catch { /* Already disconnected. */ }
     };
-    const abort = () => { finish(undefined, new Error('Googleログインをキャンセルしました。')); cancelNative(); };
+    const abort = () => { finish(undefined, new Error(cancellationMessage)); cancelNative(); };
     const timer = setTimeout(() => { finish(undefined, new Error('アプリの応答がありません。もう一度お試しください。')); cancelNative(); }, options.timeoutMs ?? 15000);
     pending.set(id, { bridge, finish });
     options.signal?.addEventListener('abort', abort, { once: true });

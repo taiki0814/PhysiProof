@@ -11,9 +11,10 @@ import AppIcon from './AppIcon';
 interface TeamSectionProps {
   currentUser: { uid: string; team_id?: string | null; team_name?: string | null };
   onRefreshUser: () => void;
+  requestedBattleId?: string | null;
 }
 
-export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefreshUser }) => {
+export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefreshUser, requestedBattleId }) => {
   const [teamNameInput, setTeamNameInput] = useState('');
   const [allTeams, setAllTeams] = useState<any[]>([]);
   const [myTeam, setMyTeam] = useState<any | null>(null);
@@ -328,6 +329,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefresh
       )}
 
       <TeamBattlesPanel
+        requestedBattleId={requestedBattleId}
         currentUserId={currentUser.uid}
         currentTeam={myTeam ? { id: myTeam.id, name: myTeam.name, owner_id: myTeam.owner_id } : null}
         teams={allTeams}

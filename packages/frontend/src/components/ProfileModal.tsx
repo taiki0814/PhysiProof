@@ -41,6 +41,7 @@ interface ProfileModalProps {
     gender?: string | null;
   };
   onClose: () => void;
+  notificationSettings?: React.ReactNode;
   onViewTerritories?: () => void;
   onVitalsSaved?: (vitals: ProfileVitals) => void;
   onSave: (name: string, avatar: string, avatarImage: string | null, loginId?: string, password?: string, age?: number, visibility?: TerritoryMapVisibility) => void;
@@ -52,6 +53,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   onSave,
   onViewTerritories,
   onVitalsSaved,
+  notificationSettings,
 }) => {
   const [section, setSection] = useState<'account'|'body'>('account');
   const [name, setName] = useState(currentUser.name);
@@ -206,6 +208,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
         )}
 
         <GoogleAccountLink />
+        {notificationSettings}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', marginTop: 20 }}>
           <div>
             <label htmlFor="profile-age" style={labelStyle}>年齢</label>

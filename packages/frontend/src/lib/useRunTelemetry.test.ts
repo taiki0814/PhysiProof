@@ -125,6 +125,18 @@ describe('native run startup', () => {
     expect(sent.map(message => message.command)).toEqual(['capabilities']);
   });
 
+  it('keeps GPS-only runs in the native background service when supported', async () => {
+    const { sent } = fixture(command => ({ data: {
+      ...state, available: false, background_supported: true,
+      ...(command.command === 'snapshot' ? { active: true, session_id: id, started_at_ms: 1_800_000_000_000 } : {}),
+    } }));
+    const capability = vi.fn(), active = vi.fn();
+    await createNativeRunStartup().start(id, false, capability, active);
+    expect(capability).toHaveBeenCalledWith(false);
+    expect(active).toHaveBeenCalledWith(expect.objectContaining({ active: true, available: false, background_supported: true, session_id: id }));
+    expect(sent.map(message => message.command)).toEqual(['capabilities', 'start', 'snapshot']);
+  });
+
   it('keeps an active run available across teardown and permits an explicit logout cancel before restore', async () => {
     const { sent } = fixture(command => ({ data: command.command === 'snapshot' ? { ...state, active: true, session_id: id } : state }));
     const startup = createNativeRunStartup();

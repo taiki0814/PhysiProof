@@ -102,6 +102,10 @@ export const teamBattleSummarySchema = z.object({
   ends_at: z.string().datetime(),
   display_status: teamBattleStatusSchema,
   can_cancel: z.boolean(),
+  can_finish: z.boolean().default(false),
+  can_manage_late_members: z.boolean().default(false),
+  planned_ends_at: z.string().nullable().default(null),
+  ended_early_at: z.string().nullable().default(null),
   can_delete_history: z.boolean(),
   distance_points_per_km: z.number().positive(),
   territory_points_per_1000_sqm: z.number().positive(),
@@ -127,6 +131,20 @@ export const teamBattleSummarySchema = z.object({
 });
 
 export type TeamBattleSummary = z.infer<typeof teamBattleSummarySchema>;
+
+export const battleMemberDecisionSchema = z.object({
+  user_id: z.string().min(1).max(255),
+  decision: z.enum(['accept', 'reject']),
+});
+export const battleMemberListSchema = z.object({
+  success: z.literal(true), can_manage: z.boolean(),
+  members: z.array(z.object({
+    user_id: z.string(), name: z.string(),
+    participation_status: z.enum(['active','pending','rejected']),
+    admitted_at: z.string().nullable(),
+  })),
+});
+export type BattleMemberList = z.infer<typeof battleMemberListSchema>;
 
 export const teamBattleAreaEventSchema = z.object({
   recorded_at: z.string(),

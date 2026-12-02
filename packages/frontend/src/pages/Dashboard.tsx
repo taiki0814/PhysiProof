@@ -4,11 +4,15 @@ import client from '../lib/hc';
 import { useRunTelemetry } from '../lib/useRunTelemetry';
 import { hasNativeRunBridge, nativeRunCommand } from '../lib/nativeRun';
 import { clearNativeGoogleIdentity } from '../lib/nativeGoogleIdentity';
+import { clearNativeNotifications } from '../lib/nativeNotifications';
+import { useNotificationSettingsModel } from '../components/NativeNotificationsProvider';
+import NativeNotificationSettings from '../components/NativeNotificationSettings';
+import { battleNotificationFromSearch, battleNotificationId, battleNotificationPath } from '../lib/battleNotificationNavigation';
 import RunningCoursesPanel,{type CompletedCourseDraft} from '../components/RunningCoursesPanel';
 import ChestTitlesSection from '../components/ChestTitlesSection';
 import {runningCourseListSchema,type RunningCourse,type CourseRewardInventory} from '@my-app/shared';
 import { mapChestSchema, personalizeUniform } from '@my-app/shared';
-import type { ActivityMode, MapChest, UniformState, ProfileVitals } from '@my-app/shared';
+import type { ActivityMode, MapChest, UniformState, ProfileVitals, NativeRunState } from '@my-app/shared';
 
 // Modular Sub-Components
 import HomeHubSection from '../components/HomeHubSection';
@@ -76,7 +80,20 @@ const getDistanceMeters = (p1: [number, number], p2: [number, number]): number =
 };
 
 const Dashboard: React.FC = () => {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabType>(() => initialDashboardTab(window.location.search));
+  const [requestedBattleId, setRequestedBattleId] = useState(() => battleNotificationFromSearch(window.location.search));
+  useEffect(() => {
+    const openBattle = (event: Event) => {
+      const id = battleNotificationId((event as CustomEvent).detail?.battleId);
+      if (!id) return;
+      setRequestedBattleId(id);
+      setActiveTab('team');
+      navigate(battleNotificationPath(id)!, { replace: true });
+    };
+    window.addEventListener('foope-open-team-battle', openBattle);
+    return () => window.removeEventListener('foope-open-team-battle', openBattle);
+  }, [navigate]);
   const [rankingPeriod, setRankingPeriod] = useState<'morning' | 'afternoon' | 'night' | 'all'>('all');
   const [rankingDuration, setRankingDuration] = useState<'daily' | 'weekly' | 'yearly' | 'all'>('all');
   const [ranking, setRanking] = useState<any[]>([]);
@@ -115,6 +132,7 @@ const Dashboard: React.FC = () => {
     team_contribution_distance_m?: number;
     legacy_distance_is_estimated?: number;
   } | null>(null);
+  const nativeNotifications = useNotificationSettingsModel();
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showTerritoryProfile, setShowTerritoryProfile] = useState(false);
   const [uniformState, setUniformState] = useState<UniformState | null>(null);
@@ -144,8 +162,6 @@ const Dashboard: React.FC = () => {
   const [isMissionExpanded, setIsMissionExpanded] = useState(false);
   const [caloriesBurnedToday, setCaloriesBurnedToday] = useState(0);
   const [caloriesConsumedToday, setCaloriesConsumedToday] = useState(0);
-
-  const navigate = useNavigate();
 
   // --- Real-time Achievements unlocking notification toasts ---
   interface UnlockedAchievementToast {
@@ -397,7 +413,7 @@ const Dashboard: React.FC = () => {
 
   // isTrackingの状態変化に応じて起動・解除
   useEffect(() => {
-    if (isTracking) {
+    if (isTracking && !motion.nativeActive) {
       requestWakeLock();
       startSilenceLoop();
     } else {
@@ -408,7 +424,7 @@ const Dashboard: React.FC = () => {
       releaseWakeLock();
       stopSilenceLoop();
     };
-  }, [isTracking]);
+  }, [isTracking, motion.nativeActive]);
 
 
   const fetchTodayMission = async () => {
@@ -601,9 +617,10 @@ const Dashboard: React.FC = () => {
       setRunningBattleId(localStorage.getItem(`physiproof_run_battle_id_${uid}`));
       if (!sessionId || localStorage.getItem(`physiproof_run_is_tracking_${uid}`) !== 'true') return;
       try {
+        let native:NativeRunState|null=null;
         if (hasNativeRunBridge()) {
-          const native = await nativeRunCommand('snapshot');
-          if (native.available && (!native.active || native.error || native.session_id !== sessionId)) throw new Error('Native run stopped');
+          native = await nativeRunCommand('snapshot');
+          if ((native.available||native.background_supported) && (!native.active || native.error || native.session_id !== sessionId)) throw new Error('Native run stopped');
         }
         const response = await client.api.running.sessions[':id'].heartbeat.$post({ param: { id: sessionId } });
         if (!response.ok) throw new Error('Running session expired');
@@ -614,11 +631,12 @@ const Dashboard: React.FC = () => {
         setRunningSessionId(sessionId);
         const savedCourse=localStorage.getItem(`physiproof_run_course_id_${uid}`)||'';setRunningCourseId(savedCourse||null);setSelectedCourse(savedCourse);
         const savedRoute = localStorage.getItem(`physiproof_run_route_${uid}`);
-        setRoute(savedRoute ? JSON.parse(savedRoute) : []);
+        setRoute(native?.active?native.route:savedRoute ? JSON.parse(savedRoute) : []);
         const savedStartTime = localStorage.getItem(`physiproof_run_start_time_${uid}`);
-        setTrackingStartTime(savedStartTime ? Number(savedStartTime) : Date.now());
+        setTrackingStartTime(native?.started_at_ms??(savedStartTime ? Number(savedStartTime) : Date.now()));
         const savedDistance = localStorage.getItem(`physiproof_run_distance_${uid}`);
-        setCurrentDistance(savedDistance ? Number(savedDistance) : 0);
+        setCurrentDistance(native?.active?native.distance_m:savedDistance ? Number(savedDistance) : 0);
+        if(native?.active)motion.restore(native);
         setIsTracking(true);
       } catch {
         await client.api.running.sessions[':id'].$delete({ param: { id: sessionId } }).catch(() => undefined);
@@ -803,6 +821,7 @@ const Dashboard: React.FC = () => {
 
   const handleLogout = async () => {
     motion.cancel();
+    await clearNativeNotifications();
     await client.api.auth.logout.$post({}, { init: { signal: AbortSignal.timeout(5000) } }).catch(() => undefined);
     await clearNativeGoogleIdentity().catch(() => undefined);
     localStorage.removeItem('physiproof_access_token');
@@ -1388,7 +1407,7 @@ const Dashboard: React.FC = () => {
             )}
 
             {activeTab === 'team' && currentUser && (
-              <TeamSection currentUser={currentUser} onRefreshUser={fetchUserProfile} />
+              <TeamSection currentUser={currentUser} onRefreshUser={fetchUserProfile} requestedBattleId={requestedBattleId} />
             )}
 
             {activeTab === 'ranking' && (
@@ -1430,6 +1449,7 @@ const Dashboard: React.FC = () => {
 
       {showProfileModal && (
         <ProfileModal
+          notificationSettings={<NativeNotificationSettings notifications={nativeNotifications} />}
           currentUser={currentUser}
           onClose={() => setShowProfileModal(false)}
           onSave={handleSaveProfile}

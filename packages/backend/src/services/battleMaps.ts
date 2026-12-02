@@ -6,22 +6,24 @@ import { parseRegion, replayBattleMap, mergeRegions, subtractRegion, timestamp }
 import type { MapRow, MapEvent, MapRules } from './battleMapEngine';
 
 export type BattleRecord = MapRules & { id: string; status: string; cancelled_at: string | null; created_by: string;
+  ended_early_at?:string|null;
   map_rules_version: number; map_revision: number; spots_enabled: number; map_latitude: number | null; map_longitude: number | null;
   map_radius_m: number; distance_points_per_km: number; territory_points_per_1000_sqm: number; scoring_version: 1 | 2;
   spot_scope?: 'radius' | 'prefecture'; prefecture_code?: string | null; prefecture_name?: string | null; spot_bounds_json?: string | null };
 
-export async function canRunBattle(db: D1Database, battleId: string, userId: string, teamId: string) {
+export async function canRunBattle(db: D1Database, battleId: string, userId: string, teamId: string, startedAt?: string) {
   return !!await db.prepare(`SELECT b.id FROM team_battles b
     JOIN team_battle_participants p ON p.battle_id = b.id AND p.team_id = ? AND p.invitation_status = 'accepted'
     JOIN team_battle_members m ON m.battle_id = b.id AND m.team_id = p.team_id AND m.user_id = ?
     WHERE b.id = ? AND b.map_rules_version = 1 AND b.status = 'accepted' AND b.cancelled_at IS NULL
-      AND julianday('now') >= julianday(b.starts_at) AND julianday('now') < julianday(b.ends_at)`)
-    .bind(teamId, userId, battleId).first();
+      AND julianday('now') >= julianday(b.starts_at) AND julianday('now') < julianday(b.ends_at)
+      AND (? IS NULL OR julianday(?) >= julianday(m.admitted_at))`)
+    .bind(teamId, userId, battleId, startedAt ?? null, startedAt ?? null).first();
 }
 
 type MapParticipant = { team_id: string; team_name: string; role: string; invitation_status: string; distance_m: number };
 type StoredSpot = { id: string; latitude: number; longitude: number };
-type RosterRow = { user_id: string; team_id: string };
+type RosterRow = { user_id: string; team_id: string; admitted_at:string };
 type Scoped<T> = T & { battle_id: string };
 
 // Batch reads avoid 6 extra D1 queries per history card. Each chunk stays safely
@@ -37,7 +39,7 @@ export async function loadBattleMaps(db: D1Database, battles: BattleRecord[]) {
     db.prepare(`SELECT battle_id, territory_id, team_id, geometry_json, area_sqm FROM battle_shared_baselines WHERE battle_id IN (${placeholders})`).bind(...ids).all<Scoped<MapRow>>(),
     db.prepare(`SELECT battle_id, id, kind, territory_id, team_id, user_id, geometry_json, area_sqm, recorded_at FROM battle_map_events WHERE battle_id IN (${placeholders}) ORDER BY recorded_at, id`).bind(...ids).all<Scoped<MapEvent>>(),
     db.prepare(`SELECT battle_id, id, latitude, longitude FROM battle_spots WHERE battle_id IN (${placeholders}) ORDER BY id`).bind(...ids).all<Scoped<StoredSpot>>(),
-    db.prepare(`SELECT battle_id, user_id, team_id FROM team_battle_members WHERE battle_id IN (${placeholders})`).bind(...ids).all<Scoped<RosterRow>>(),
+    db.prepare(`SELECT battle_id, user_id, team_id,admitted_at FROM team_battle_members WHERE battle_id IN (${placeholders})`).bind(...ids).all<Scoped<RosterRow>>(),
     db.prepare(`SELECT p.battle_id, p.team_id, t.name AS team_name, p.role, p.invitation_status,
       COALESCE(SUM(s.distance_m), 0) AS distance_m FROM team_battle_participants p JOIN teams t ON t.id = p.team_id
       LEFT JOIN team_battle_run_scores s ON s.battle_id = p.battle_id AND s.team_id = p.team_id
@@ -73,11 +75,16 @@ function buildBattleMap(battle: BattleRecord, baseline: MapRow[], events: MapEve
   return { battle: summary, territories: result.territories.map(t => ({ ...t, team_name: names.get(t.team_id) ?? '対戦外チーム' })), spots: result.spots };
 }
 
-export function sharedCaptureStatement(db: D1Database, teamId: string, userId: string, geometry: string) {
+export function sharedCaptureStatement(db: D1Database, teamId: string, userId: string, geometry: string, sessionId?: string) {
   return db.prepare(`INSERT INTO battle_map_events (battle_id, kind, team_id, user_id, geometry_json)
-    SELECT id, 'capture', ?, ?, ? FROM team_battles
+    SELECT id, 'capture', ?, CASE WHEN ? IS NULL OR EXISTS(
+      SELECT 1 FROM running_sessions run JOIN team_battle_members member
+        ON member.user_id=run.user_id AND member.team_id=run.team_id AND member.battle_id=team_battles.id
+      WHERE run.id=? AND run.user_id=? AND julianday(run.started_at)>=julianday(member.admitted_at)
+    ) THEN ? ELSE NULL END, ? FROM team_battles
     WHERE map_rules_version = 1 AND map_mode = 'shared' AND status = 'accepted' AND cancelled_at IS NULL
-      AND julianday('now') >= julianday(starts_at) AND julianday('now') < julianday(ends_at)`).bind(teamId, userId, geometry);
+      AND julianday('now') >= julianday(starts_at) AND julianday('now') < julianday(ends_at)`)
+    .bind(teamId,sessionId??null,sessionId??null,userId,userId,geometry);
 }
 
 export async function captureIsolated(db: D1Database, battleId: string, teamId: string, userId: string, sessionId: string, raw: string) {

@@ -8,6 +8,7 @@ import AppIcon from '../components/AppIcon';
 import GoogleSignIn from '../components/GoogleSignIn';
 import { restoreAuthSession } from '../lib/authSession';
 import { androidLoginReturn } from '../lib/androidApp';
+import { battleNotificationFromSearch, battleNotificationPath } from '../lib/battleNotificationNavigation';
 
 const LoginPage: React.FC = () => {
   const [isSignup, setIsSignup] = useState(false);
@@ -30,7 +31,8 @@ const LoginPage: React.FC = () => {
   const location = useLocation();
   const finishLogin = (result: Parameters<typeof restoreAuthSession>[0]) => {
     const destination = restoreAuthSession(result);
-    navigate(androidLoginReturn(location.search) || destination);
+    const battleId = battleNotificationFromSearch(location.search);
+    navigate(androidLoginReturn(location.search) || (battleId && battleNotificationPath(battleId)) || destination);
   };
 
   const loginForm = useForm<LoginRequest>({

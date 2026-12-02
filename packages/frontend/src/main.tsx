@@ -1,16 +1,20 @@
 import './index.css';
 import React, { useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
-import { BrowserRouter, Routes, Route, useNavigate, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import DevMenu from './pages/DevMenu';
 import Dashboard from './pages/Dashboard';
 import LoginPage from './pages/LoginPage';
 import AndroidLoginPage from './pages/AndroidLoginPage';
 import { isAndroidApp } from './lib/androidApp';
+import { hasNativeRunBridge } from './lib/nativeRun';
+import { foregroundRequests } from './lib/foregroundRequests';
+import { battleNotificationFromSearch } from './lib/battleNotificationNavigation';
 import HealthCheck from './pages/HealthCheck';
 import AdminDashboard from './pages/AdminDashboard';
 import client from './lib/hc';
 import AppIcon from './components/AppIcon';
+import NativeNotificationsProvider from './components/NativeNotificationsProvider';
 
 const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
   const [isConnected, setIsConnected] = useState(false);
@@ -18,18 +22,21 @@ const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
 
   useEffect(() => {
     let disposed = false;
-    let requestPending = false;
+    const requests=foregroundRequests(()=>document.visibilityState!=='hidden');
 
     const checkConnection = async () => {
-      if (requestPending || disposed) return;
+      if (disposed) return;
+      const ticket=requests.begin();
+      if(ticket===null)return;
       if (!navigator.onLine) {
         setIsConnected(false);
         setIsChecking(false);
+        requests.end(ticket);
         return;
       }
-      requestPending = true;
       try {
-        const response = await client.api.health.$get();
+        const response = await client.api.health.$get({}, {init:{signal:AbortSignal.timeout(10000)}});
+        if(!requests.current(ticket))return;
         if (!response.ok) throw new Error('API unavailable');
         const uid = localStorage.getItem('physiproof_test_uid');
         const abandonedSessionId = uid ? localStorage.getItem(`physiproof_run_session_id_${uid}`) : null;
@@ -37,23 +44,27 @@ const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
           await client.api.running.sessions[':id'].$delete({ param: { id: abandonedSessionId } }).catch(() => undefined);
           localStorage.removeItem(`physiproof_run_session_id_${uid}`);
         }
-        if (!disposed) {
+        if (!disposed && requests.current(ticket)) {
           setIsConnected(true);
           setIsChecking(false);
         }
       } catch {
-        if (!disposed) {
+        if (!disposed && requests.current(ticket)) {
           setIsConnected(false);
           setIsChecking(false);
         }
       } finally {
-        requestPending = false;
+        requests.end(ticket);
       }
     };
 
     const handleOffline = () => {
+      requests.invalidate();
+      if(document.visibilityState==='hidden'&&hasNativeRunBridge())return;
       setIsConnected(false);
       setIsChecking(false);
+      // The foreground service owns connectivity and invalidation for native runs.
+      if(hasNativeRunBridge())return;
       const uid = localStorage.getItem('physiproof_test_uid');
       if (uid) {
         localStorage.removeItem(`physiproof_run_is_tracking_${uid}`);
@@ -63,16 +74,20 @@ const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
       }
     };
     const handleOnline = () => { void checkConnection(); };
+    const visibilityChanged=()=>{requests.invalidate();if(document.visibilityState!=='hidden')void checkConnection();};
 
     void checkConnection();
     const interval = window.setInterval(() => { void checkConnection(); }, 30_000);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
+    document.addEventListener('visibilitychange',visibilityChanged);
     return () => {
       disposed = true;
+      requests.invalidate();
       window.clearInterval(interval);
       window.removeEventListener('offline', handleOffline);
       window.removeEventListener('online', handleOnline);
+      document.removeEventListener('visibilitychange',visibilityChanged);
     };
   }, []);
 
@@ -115,9 +130,11 @@ class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { has
 }
 
 const AuthGuard = ({ children }: { children: React.ReactNode }) => {
+  const location = useLocation();
   const user = localStorage.getItem('physiproof_user');
   if (!user || !localStorage.getItem('physiproof_access_token')) {
-    return <Navigate to="/login" replace />;
+    const battleId = battleNotificationFromSearch(location.search);
+    return <Navigate to={battleId ? `/login?battle_invitation=${battleId}` : '/login'} replace />;
   }
   return <>{children}</>;
 };
@@ -172,6 +189,7 @@ function SessionNotice() {
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <ErrorBoundary>
+      <NativeNotificationsProvider>
       <BrowserRouter>
         <SessionNotice />
         <OnlineRequiredGate>
@@ -187,6 +205,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           </Routes>
         </OnlineRequiredGate>
       </BrowserRouter>
+      </NativeNotificationsProvider>
     </ErrorBoundary>
   </React.StrictMode>
 );
