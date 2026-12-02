@@ -1,20 +1,23 @@
 import './index.css';
-import React, { useEffect, useState } from 'react';
+import React, { lazy, Suspense, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
-import DevMenu from './pages/DevMenu';
-import Dashboard from './pages/Dashboard';
-import LoginPage from './pages/LoginPage';
-import AndroidLoginPage from './pages/AndroidLoginPage';
 import { isAndroidApp } from './lib/androidApp';
 import { hasNativeRunBridge } from './lib/nativeRun';
 import { foregroundRequests } from './lib/foregroundRequests';
 import { battleNotificationFromSearch } from './lib/battleNotificationNavigation';
-import HealthCheck from './pages/HealthCheck';
-import AdminDashboard from './pages/AdminDashboard';
 import client from './lib/hc';
 import AppIcon from './components/AppIcon';
 import NativeNotificationsProvider from './components/NativeNotificationsProvider';
+
+// Keep route code out of login/startup. Providers and the native run service
+// remain outside Suspense so loading a page does not own their lifecycle.
+const DevMenu = lazy(() => import('./pages/DevMenu'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const AndroidLoginPage = lazy(() => import('./pages/AndroidLoginPage'));
+const HealthCheck = lazy(() => import('./pages/HealthCheck'));
+const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 
 const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
   const [isConnected, setIsConnected] = useState(false);
@@ -193,6 +196,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
       <BrowserRouter>
         <SessionNotice />
         <OnlineRequiredGate>
+          <Suspense fallback={<div role="status" style={{ minHeight:'100vh', display:'grid', placeItems:'center', background:'#070b12', color:'#fff' }}>画面を読み込み中…</div>}>
           <Routes>
             <Route path="/" element={<Root />} />
             <Route path="/login" element={<LoginPage />} />
@@ -203,6 +207,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
             <Route path="/health-check" element={<HealthCheck />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>
+          </Suspense>
         </OnlineRequiredGate>
       </BrowserRouter>
       </NativeNotificationsProvider>

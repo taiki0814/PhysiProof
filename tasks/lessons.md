@@ -149,3 +149,7 @@
 ## 2026-12-01 — Map layer visibility is separate from game selection
 - Failure mode: after locating treasure chests the map exposed only search/selection controls, so the overlay could not be hidden.
 - Prevention: keep a presentation-only visibility flag and clean up the entire Leaflet layer group when hidden. Preserve selected/running chests and rewards, keep the toggle enabled during tracking, and gate both automatic framing and selection flyTo. A late search result must not undo a user's hide; cached re-show must not trigger GPS/API calls. Verify marker/circle counts and selected state, including a restored run without a catalog.
+## Performance claims require a measured quantity
+- Failure mode: treating a small WebView APK or compressed startup payload as proof of low runtime battery use, or presenting scheduled upload counts as observed traffic.
+- Detection signal: no connected physical device and no same-device competitor experiment; GPS, radio and continuous partial wake lock remain active despite route splitting.
+- Prevention rule: label measured bytes, modeled request budgets and unmeasured CPU/RAM/battery separately. For coarse battery comparison retain endpoints/conditions/methods, exclude charging and clock reversal, suppress very short-window hourly rates, and preserve experiments across route navigation without background sampling overhead.

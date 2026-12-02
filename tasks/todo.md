@@ -1,3 +1,16 @@
+# Performance baseline and lighter startup (2026-12-02)
+
+- [x] Measure reproducible production-build entry/route payload and APK size; audit native GPS/network/wake behavior.
+- [x] Split route loading without changing run lifecycle, authorization or game rules; compare before/after.
+- [x] Add administrator whole-device battery experiments with automatic/manual endpoints, durable local records, charging exclusion and JSON export.
+- [ ] Verify build/types and route loading, research official comparison guidance, record physical-device measurement limits and protocol; commit/push/deploy.
+
+Acceptance: distinguish measured bytes from code-derived request budgets and unmeasured battery/CPU/RAM. No fabricated rankings against famous apps, no production load testing or synthetic GPS, no change to GPS accuracy/anti-cheat/offline policy.
+
+Measured: gzip9 static JS/CSS closure login425499→128911B (-69.7%), dashboard425499→365871B (-14.0%), administrator425499→260641B (-38.7%). Excludes fonts/tiles/API/dynamic map engine; not actual wire bytes or battery savings. APK5829722B. Split route imports only, providers remain outside Suspense. Native GPS3s/network5s,20s or4s upload+heartbeat, renewable60s partial wake lock audited but unchanged pending physical-device evidence. No local adb/phone profiling available.
+
+Verification: full1315 tests/66 files, final root types and frontend production build passed. Browser synthetic battery80%→manual76%, start→reload→finish persisted; fixture owner isolated from real account storage.320/390px no horizontal overflow. Added correction for restored metadata and hide hourly rate under5minutes. Ten battery logic cases cover elapsed suspended time, charging, clock reversal, corrupt data and short/zero readings. Physical battery/CPU/RAM comparison with Strava/NRC/Maps remains unmeasured. Report: docs/performance-20261202.md. Production deployment follows.
+
 # Android background runs and battle operations (2026-12-02)
 
 - [x] Audit existing Android tracking, invitation notifications, frozen rosters and score settlement.

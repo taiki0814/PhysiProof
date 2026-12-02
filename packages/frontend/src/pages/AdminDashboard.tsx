@@ -11,6 +11,7 @@ import AdminNavigation, { ADMIN_SECTIONS, type AdminSection } from '../component
 import AdminChestRewards from '../components/AdminChestRewards';
 import AdminTableScroll from '../components/AdminTableScroll';
 import RunningPlaceAdmin from '../components/RunningPlaceAdmin';
+import AdminBatteryBenchmark from '../components/AdminBatteryBenchmark';
 import AppIcon, { LegacyIcon, type AppIconName } from '../components/AppIcon';
 import './AdminDashboard.css';
 import { ADMIN_MAP_ATTRIBUTION, mountAdminBasemap, type AdminBasemapStatus } from '../lib/adminBasemap';
@@ -929,6 +930,7 @@ const AdminDashboard: React.FC = () => {
         <div hidden={activeTab !== 'uniform-templates'}><AdminUniformWorkspace /></div>
         {activeTab === 'chest-rewards' && <AdminChestRewards />}
         {activeTab === 'running-places' && <RunningPlaceAdmin/>}
+        {activeTab === 'battery-test' && <AdminBatteryBenchmark/>}
         {/* SUMMARY TAB */}
         {activeTab === 'summary' && summary && (
           <div style={{ display: 'flex', flexDirection: 'column', gap: '2rem' }}>

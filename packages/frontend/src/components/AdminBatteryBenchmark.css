@@ -1,0 +1,7 @@
+.pp-battery-test{max-width:900px;overflow-wrap:anywhere;line-height:1.7}
+.pp-battery-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:16px;margin:16px 0}
+.pp-battery-fields label{display:flex;flex-direction:column;gap:6px;min-width:0}
+.pp-battery-fields input:not([type=checkbox]),.pp-battery-fields textarea{box-sizing:border-box;width:100%;min-width:0;padding:10px;font-size:16px;color:#fff;background:#101c2c;border:1px solid #526477;border-radius:8px}
+.pp-battery-fields .pp-battery-check{flex-direction:row;align-items:center}
+.pp-battery-wide{grid-column:1/-1}.pp-battery-test button{min-height:44px;max-width:100%;padding:10px 14px;margin:4px;border:1px solid #687b92;border-radius:8px;background:#193c4b;color:#fff;font-size:16px;white-space:normal}
+.pp-battery-test button:disabled{opacity:.5}.pp-battery-results{display:grid;gap:16px;margin-top:20px}.pp-battery-results article{min-width:0;padding:16px;border:1px solid #526477;border-radius:12px}.pp-battery-test summary{cursor:pointer;min-height:44px}.pp-battery-test [role=alert]{color:#ffb7b7}
