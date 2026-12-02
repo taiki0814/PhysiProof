@@ -2,6 +2,7 @@ package com.physiproof.runner;
 
 import android.app.*;
 import android.content.Intent;
+import android.content.pm.ServiceInfo;
 import android.hardware.*;
 import android.location.*;
 import android.net.ConnectivityManager;
@@ -15,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.concurrent.*;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 /** Online-only foreground run. Credentials/GPS stay in memory; no upload queue. */
 public final class RunService extends Service implements SensorEventListener,LocationListener {
@@ -22,6 +24,20 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private static RunService instance;
     private static String lastError=null;
     private static int startGeneration,reservedStart;
+    private static Consumer<JSONObject> startReply;
+    private static Supplier<TestEnvironment> testFactory;
+    /** Instrumentation injects an in-memory transport and sensor source; never enabled by an Intent. */
+    interface TestEnvironment {
+        boolean online();
+        default boolean hasStepCounter(){return true;}
+        void start(RunService service);
+        void stop();
+        JSONObject request(String method,String suffix,String body)throws Exception;
+    }
+    static void setEnvironmentForTests(Supplier<TestEnvironment> factory){
+        if(!BuildConfig.DEBUG)throw new IllegalStateException();
+        testFactory=factory;
+    }
     private static final String CANCELLED="計測を終了しました。";
     private static final String OFFLINE="オンライン計測に失敗しました。この走行は後送されません。";
     private final Handler handler=new Handler(Looper.getMainLooper());
@@ -32,9 +48,14 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private String session,token;
     private long sequence=0;
     private boolean finishing=false,posting=false;
+    private boolean measuringSteps;
     private volatile boolean shuttingDown=false;
     private long sendInterval=20000;
     private long lastSuccessAt=0;
+    private long startedAt=0;
+    private long startedAtWallMillis=0;
+    private int claimedReservation;
+    private TestEnvironment testEnvironment;
     private Location fix,routeFix;
     private JSONObject summary;
     private SensorManager sensors;
@@ -44,6 +65,11 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private final RunNetwork<Network> runNetwork=new RunNetwork<>();
     private boolean watchingNetwork;
     private double distance=0;
+    private final Runnable notificationTick=new Runnable(){public void run(){
+        if(finishing||shuttingDown)return;
+        updateNotification();
+        handler.postDelayed(this,5000);
+    }};
     private final Runnable tick=new Runnable(){public void run(){
         if(finishing||shuttingDown)return;
         holdCpu();
@@ -70,10 +96,13 @@ public final class RunService extends Service implements SensorEventListener,Loc
             RunService current=instance;
             JSONArray points=new JSONArray();
             if(current!=null)for(double[] point:current.route)points.put(new JSONArray().put(point[0]).put(point[1]));
-            out.put("available",available).put("active",current!=null&&!current.finishing)
+            out.put("available",current==null?available:current.measuringSteps).put("background_supported",true).put("active",current!=null&&!current.finishing)
                 .put("session_id",current==null||current.session==null?JSONObject.NULL:current.session)
                 .put("summary",current==null||current.summary==null?JSONObject.NULL:current.summary).put("error",lastError==null?JSONObject.NULL:lastError)
-                .put("route",points).put("distance_m",current==null?0:current.distance);
+                .put("route",points).put("distance_m",current==null?0:current.distance)
+                .put("elapsed_seconds",current==null?0:current.elapsedMillis()/1000)
+                .put("started_at_ms",current==null?JSONObject.NULL:current.startedAtWallMillis)
+                .put("measured_steps",current==null||!current.measuringSteps?JSONObject.NULL:current.counter.total());
         }catch(JSONException ignored){}
         return out;
     }
@@ -83,6 +112,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
         current.finishReplies.subscribe(done);
         if(current.finishing)return;
         current.finishing=true;current.removeSensors();current.handler.removeCallbacks(current.tick);
+        current.handler.removeCallbacks(current.notificationTick);
         current.finishWhenReady();
     }
     private void finishWhenReady(){
@@ -93,7 +123,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
     }
     static synchronized void cancel(String session){
         if(session==null)return;
-        if(session.isEmpty()&&reservedStart!=0){reservedStart=0;lastError=CANCELLED;}
+        if(session.isEmpty()&&reservedStart!=0)abandonStart(reservedStart);
         if(instance!=null&&(session.isEmpty()||session.equals(instance.session)))instance.fail(CANCELLED);
     }
     static synchronized int prepareStart(){
@@ -103,7 +133,23 @@ public final class RunService extends Service implements SensorEventListener,Loc
         return reservedStart=startGeneration;
     }
     static synchronized void abandonStart(int reservation){
-        if(reservation!=0&&reservedStart==reservation){reservedStart=0;lastError=CANCELLED;}
+        abandonStart(reservation,CANCELLED);
+    }
+    static synchronized void abandonStart(int reservation,String message){
+        if(reservation!=0&&reservedStart==reservation){
+            reservedStart=0;lastError=message;
+            Consumer<JSONObject> reply=startReply;startReply=null;
+            if(reply!=null)reply.accept(snapshot(true));
+        }
+    }
+    static synchronized void awaitStart(int reservation,Consumer<JSONObject> reply){
+        if(reservation==0||reservedStart!=reservation)throw new IllegalStateException();
+        startReply=reply;
+    }
+    private void replyStarted(){
+        Consumer<JSONObject> reply;
+        synchronized(RunService.class){reply=startReply;startReply=null;claimedReservation=0;}
+        if(reply!=null)reply.accept(snapshot(true));
     }
     static synchronized boolean claimStart(int reservation){
         if(reservation==0||reservedStart!=reservation)return false;
@@ -112,6 +158,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
     }
     @Override public void onCreate(){
         super.onCreate();sensors=(SensorManager)getSystemService(SENSOR_SERVICE);locations=(LocationManager)getSystemService(LOCATION_SERVICE);
+        if(BuildConfig.DEBUG&&testFactory!=null)testEnvironment=testFactory.get();
         connectivity=getSystemService(ConnectivityManager.class);
         cpuLock=((PowerManager)getSystemService(POWER_SERVICE)).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK,"PhysiProof:RunService");
         cpuLock.setReferenceCounted(false);
@@ -126,36 +173,60 @@ public final class RunService extends Service implements SensorEventListener,Loc
             return START_NOT_STICKY;
         }
         if(instance!=null)return START_NOT_STICKY;
-        if(!claimStart(intent.getIntExtra("reservation",0))){stopSelf(startId);return START_NOT_STICKY;}
+        claimedReservation=intent.getIntExtra("reservation",0);
+        if(!claimStart(claimedReservation)){stopSelf(startId);return START_NOT_STICKY;}
         session=intent.getStringExtra("session");token=intent.getStringExtra("token");lastError=null;
         sendInterval=intent.getBooleanExtra("fast",false)?4000:20000;
-        PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,RunService.class).setAction("stop").putExtra("session",session),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
-        instance=this;
-        try {startForeground(71,new Notification.Builder(this,"run").setSmallIcon(android.R.drawable.ic_menu_mylocation).setContentTitle("foope：計測中")
-          .setContentText("実測歩数と位置情報を確認中。通信が途切れると記録を停止します。").setContentIntent(open).setOngoing(true)
-          .addAction(new Notification.Action.Builder(null,"中止",stop).build()).build());}
-        catch(RuntimeException error){fail("計測通知を開始できません。アプリを開き、位置情報と通知の設定を確認して再試行してください。");return START_NOT_STICKY;}
+        startedAt=SystemClock.elapsedRealtime();
+        startedAtWallMillis=System.currentTimeMillis();
         Sensor sensor=sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
-        if(sensor==null){fail("歩数センサーが利用できません。");return START_NOT_STICKY;}
+        measuringSteps=testEnvironment==null?sensor!=null:testEnvironment.hasStepCounter();
+        instance=this;
+        try {
+            if(Build.VERSION.SDK_INT>=29)startForeground(71,notification(),ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION);
+            else startForeground(71,notification());
+        }
+        catch(RuntimeException error){fail("計測通知を開始できません。アプリを開き、位置情報と通知の設定を確認して再試行してください。");return START_NOT_STICKY;}
         if(!watchDefaultNetwork()){fail(OFFLINE);return START_NOT_STICKY;}
         try{
-            if(!sensors.registerListener(this,sensor,SensorManager.SENSOR_DELAY_NORMAL)){fail("歩数センサーを開始できません。");return START_NOT_STICKY;}
-            if(locations.isProviderEnabled(LocationManager.GPS_PROVIDER))locations.requestLocationUpdates(LocationManager.GPS_PROVIDER,3000,0,this,Looper.getMainLooper());
-            if(locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER))locations.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,5000,0,this,Looper.getMainLooper());
+            if(testEnvironment!=null)testEnvironment.start(this);
+            else {
+                if(measuringSteps&&!sensors.registerListener(this,sensor,SensorManager.SENSOR_DELAY_NORMAL)){fail("歩数センサーを開始できません。");return START_NOT_STICKY;}
+                if(locations.isProviderEnabled(LocationManager.GPS_PROVIDER))locations.requestLocationUpdates(LocationManager.GPS_PROVIDER,3000,0,this,Looper.getMainLooper());
+                if(locations.isProviderEnabled(LocationManager.NETWORK_PROVIDER))locations.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,5000,0,this,Looper.getMainLooper());
+            }
             holdCpu();
             handler.postDelayed(tick,2000);
-        }catch(SecurityException error){fail("位置情報・身体活動の許可が必要です。");}
+            handler.post(notificationTick);
+            replyStarted();
+        }catch(RuntimeException error){fail("位置情報・身体活動の許可が必要です。");}
         return START_NOT_STICKY;
     }
-    @Override public void onSensorChanged(SensorEvent event){if(finishing||shuttingDown)return;try{counter.accept((long)event.values[0]);}catch(IllegalStateException error){fail(error.getMessage());}}
+    private long elapsedMillis(){return Math.max(0,SystemClock.elapsedRealtime()-startedAt);}
+    private Notification notification(){
+        PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,RunService.class).setAction("stop").putExtra("session",session),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder builder=new Notification.Builder(this,"run").setSmallIcon(android.R.drawable.ic_menu_mylocation)
+            .setContentTitle("foope：バックグラウンドで記録中")
+            .setContentText(RunNotification.progress(elapsedMillis(),distance,measuringSteps?counter.total():null))
+            .setStyle(new Notification.BigTextStyle().bigText(RunNotification.progress(elapsedMillis(),distance,measuringSteps?counter.total():null)+"\n通信が途切れると停止します。タップして計測画面へ戻る。"))
+            .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PRIVATE).setLocalOnly(true)
+            .setWhen(System.currentTimeMillis()-elapsedMillis()).setUsesChronometer(true)
+            .addAction(new Notification.Action.Builder(null,"中止",stop).build());
+        if(Build.VERSION.SDK_INT>=31)builder.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        return builder.build();
+    }
+    private void updateNotification(){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(71,notification());}
+    void recordSteps(long value){if(!measuringSteps||finishing||shuttingDown)return;try{counter.accept(value);}catch(IllegalStateException error){fail(error.getMessage());}}
+    @Override public void onSensorChanged(SensorEvent event){recordSteps((long)event.values[0]);}
     @Override public void onAccuracyChanged(Sensor sensor,int accuracy){}
     @Override public void onLocationChanged(Location location){
         if(finishing||shuttingDown)return;
+        if(!usable(location)){fix=null;routeFix=null;return;}
         fix=new Location(location);
-        boolean mocked=Build.VERSION.SDK_INT>=31?location.isMock():location.isFromMockProvider();
-        long age=SystemClock.elapsedRealtimeNanos()-location.getElapsedRealtimeNanos();
-        if(mocked||!location.hasAccuracy()||location.getAccuracy()>30||age<0||age>15000000000L)return;
+        // A fresh fix after an outage cannot claim displacement across the unobserved gap.
+        if(routeFix!=null&&!usable(routeFix))routeFix=null;
         if(routeFix!=null){
             float metres=routeFix.distanceTo(location);
             double seconds=(location.getElapsedRealtimeNanos()-routeFix.getElapsedRealtimeNanos())/1e9;
@@ -165,11 +236,17 @@ public final class RunService extends Service implements SensorEventListener,Loc
         if(route.size()>=20000){fail("計測できる時間を超えました。一度終了して新しい走行を開始してください。");return;}
         route.add(new double[]{location.getLatitude(),location.getLongitude()});routeFix=new Location(location);
     }
+    private boolean usable(Location location){
+        return RunLocation.usable(Build.VERSION.SDK_INT>=31?location.isMock():location.isFromMockProvider(),
+            location.hasAccuracy(),location.getAccuracy(),location.getLatitude(),location.getLongitude(),
+            location.getElapsedRealtimeNanos(),SystemClock.elapsedRealtimeNanos());
+    }
     private static boolean validated(NetworkCapabilities capabilities){
         return capabilities!=null&&capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
             &&capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
     }
     private boolean watchDefaultNetwork(){
+        if(testEnvironment!=null)return testEnvironment.online();
         try{
             if(currentTransport()==null)return false;
             connectivity.registerDefaultNetworkCallback(networkCallback,handler);
@@ -189,6 +266,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private Network currentTransport(){
         return runNetwork.observe(validatedDefault());
     }
+    private boolean online(){return testEnvironment==null?currentTransport()!=null:testEnvironment.online();}
     private void stopWatchingNetwork(){
         if(!watchingNetwork)return;
         watchingNetwork=false;
@@ -197,11 +275,12 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private void send(boolean finalPacket){
         if(shuttingDown)return;
         if(posting&&!finalPacket)return;
-        if(currentTransport()==null){fail(OFFLINE);return;}
+        if(!online()){fail(OFFLINE);return;}
         JSONObject packet=new JSONObject();
         try{
-            packet.put("sequence",sequence++).put("recorded_at_ms",System.currentTimeMillis()).put("source","android_step_counter").put("steps",counter.total());
-            if(fix==null)packet.put("fix",JSONObject.NULL);
+            packet.put("sequence",sequence++).put("recorded_at_ms",System.currentTimeMillis())
+                .put("source",measuringSteps?"android_step_counter":"unavailable").put("steps",measuringSteps?counter.total():JSONObject.NULL);
+            if(fix==null||!usable(fix))packet.put("fix",JSONObject.NULL);
             else packet.put("fix",new JSONObject().put("latitude",fix.getLatitude()).put("longitude",fix.getLongitude()).put("accuracy_m",fix.getAccuracy())
                 .put("captured_at_ms",System.currentTimeMillis()-(SystemClock.elapsedRealtimeNanos()-fix.getElapsedRealtimeNanos())/1000000)
                 .put("mocked",Build.VERSION.SDK_INT>=31?fix.isMock():fix.isFromMockProvider()));
@@ -214,8 +293,9 @@ public final class RunService extends Service implements SensorEventListener,Loc
                 if(!finalPacket&&!shuttingDown)request("POST","heartbeat","{}");
                 handler.post(()->{
                     if(shuttingDown)return;
-                    if(currentTransport()==null){fail(OFFLINE);return;}
+                    if(!online()){fail(OFFLINE);return;}
                     posting=false;summary=value;lastSuccessAt=SystemClock.elapsedRealtime();
+                    if(!finalPacket&&!finishing)updateNotification();
                     if(finalPacket){
                         shuttingDown=true;
                         finishReplies.resolve(snapshot(true));
@@ -228,6 +308,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private JSONObject request(String method,String suffix,String body)throws Exception{
         boolean deleting=method.equals("DELETE");
         if(!deleting&&shuttingDown)throw new IOException("Run stopped");
+        if(testEnvironment!=null)return testEnvironment.request(method,suffix,body);
         // Select the validated default separately for telemetry, heartbeat, and final telemetry.
         Network transport=deleting?null:currentTransport();
         if(!deleting&&transport==null)throw new IOException("Run stopped");
@@ -252,7 +333,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
             }
         }finally{connection.disconnect();}
     }
-    private void removeSensors(){sensors.unregisterListener(this);try{locations.removeUpdates(this);}catch(SecurityException ignored){}}
+    private void removeSensors(){if(testEnvironment!=null){testEnvironment.stop();return;}sensors.unregisterListener(this);try{locations.removeUpdates(this);}catch(SecurityException ignored){}}
     // Bounded, foreground-run-only lease; never exempt the app from battery controls.
     private void holdCpu(){cpuLock.acquire(60000);}
     private void releaseCpu(){if(cpuLock!=null&&cpuLock.isHeld())cpuLock.release();}
@@ -260,6 +341,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
         if(instance!=this||shuttingDown)return;
         shuttingDown=true;
         lastError=message;finishing=true;removeSensors();releaseCpu();stopWatchingNetwork();handler.removeCallbacksAndMessages(null);
+        if(claimedReservation!=0)replyStarted();
         finishReplies.resolve(snapshot(true));
         stopForeground(STOP_FOREGROUND_REMOVE);
         network.execute(()->{try{request("DELETE","","");}catch(Exception ignored){}handler.post(this::shutdown);});
@@ -273,6 +355,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
             if(!shuttingDown)lastError="計測サービスが終了しました。走行を再開してください。";
             shuttingDown=true;
             finishing=true;
+            if(claimedReservation!=0)replyStarted();
             finishReplies.resolve(snapshot(true));
             instance=null;
         }

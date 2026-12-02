@@ -19,6 +19,9 @@ import static org.junit.Assert.*;
 @RunWith(AndroidJUnit4.class)
 public class AppLaunchTest {
     @Test public void launchesPinnedFoopeAndExposesOnlyTheTrustedAppBridge() throws Exception {
+        // The first-launch permission rationale has its own isolated test; keep the hosted smoke view visible.
+        InstrumentationRegistry.getInstrumentation().getTargetContext().getSharedPreferences(PushNotifications.PREFERENCES,0)
+            .edit().putBoolean("prompt_seen",true).putString("choice","denied").commit();
         try (ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class)) {
             android.content.pm.PackageInfo provider=WebView.getCurrentWebViewPackage();
             if(!WebRuntime.supports(provider==null?null:provider.versionName,

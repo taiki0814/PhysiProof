@@ -1,10 +1,10 @@
 # foope Android試作アプリ
 
-実測歩数を取得するAndroid用ホスト。既存の`app/`内のKotlin試作とは分離した`runner`モジュールをビルドする。既存試作は削除していない。iOS版は含まない。
+GPS走行と、対応端末の実測歩数を取得するAndroid用ホスト。既存の`app/`内のKotlin試作とは分離した`runner`モジュールをビルドする。既存試作は削除していない。iOS版は含まない。
 
 ## ビルド・試す
 
-- JDK17、Android SDK35、Gradle8.11.1、AGP8.9.2。Android8(API26)以上、WebView107以降、歩数カウンター搭載の実機が必要。古いWebViewでは更新案内を表示する。OSの対応だけではWeb画面の動作を保証しない。
+- JDK17、Android SDK35、Gradle8.11.1、AGP8.9.2。Android8(API26)以上、WebView107以降が必要。歩数カウンターのない端末もGPS走行をサービスで継続できるが、歩数は未計測。古いWebViewでは更新案内を表示する。OSの対応だけではWeb画面の動作を保証しない。
 - GitHub Actionsの **Build Android Runner** が単体テスト、APKビルド、署名検証、Android 8/15エミュレーターでの起動テストを実行する。古いエンジンでは更新案内を検証し、未対応ブリッジ試験は明示的にスキップする。成功したAPI35のArtifactsから **Foope-Android-debug** をダウンロード。保持30日。Google Play登録・課金・決済情報の登録は行わない。
 - Android Studioではこの`android`フォルダーを開き、`runner`を選択。SDKの導入・ライセンス同意は開発者自身で行う。Gradle導入済みなら次のコマンド。
 
@@ -14,11 +14,11 @@ gradle -p packages/mobile-native/android :runner:testDebugUnitTest :runner:assem
 
 出力は`runner/build/outputs/apk/debug/runner-debug.apk`。debug署名は試験用でありストア公開用ではない。CIごとにdebug署名鍵が異なる場合、別ビルドを上書きできないことがある。既存アプリを削除すると端末内データが失われるので、安易に削除せずデータを確認する。
 
-起動すると本番foopeのログイン画面を表示する。認証情報は画面へ入力し、チャットに送らない。ランニング開始時に正確な位置情報・身体活動の許可を端末で選択。通知許可も推奨。位置統計への同意はアプリ権限とは別で、初期OFFのまま歩数計測できる。
+起動すると本番foopeのログイン画面を表示する。認証情報は画面へ入力し、チャットに送らない。ランニング開始時に正確な位置情報、歩数センサー搭載端末では身体活動の許可を端末で選択。初回の通知説明で端末通知の許可を選択できる。位置統計への同意はアプリ権限とは別で、初期OFFのまま計測できる。
 
 ### インストールと更新
 
-1. 配布された `foope-0.3.3.apk`（versionCode 7）をAndroid端末へ転送し、ファイルアプリ等から開く。必要な場合は、そのファイルアプリだけ「不明なアプリのインストール」を端末で許可する。インストール後はこの許可を戻せる。端末の警告確認は本人が行う。
+1. 配布された `foope-0.3.4.apk`（versionCode 8）をAndroid端末へ転送し、ファイルアプリ等から開く。必要な場合は、そのファイルアプリだけ「不明なアプリのインストール」を端末で許可する。インストール後はこの許可を戻せる。端末の警告確認は本人が行う。
 2. foopeを開き、従来のID・パスワード、または下のGoogleログインを選択する。既存アカウント・DBはWebと共通。Chromeとはログイン状態が別。
 3. 対応したWeb画面のGoogleボタンから、Android Credential Managerの標準アカウント選択を開く。Googleの認証画面をWebView内で開かず、8桁コードの手入力も不要。新規ユーザーの表示名・年齢入力はWeb版と同じ。古いAPK・Web画面用には、Chrome等で8桁コードを承認してアプリへ戻る従来の経路も残す。
 4. 更新時は同じ署名鍵・同じパッケージIDで `versionCode` を増やしたAPKを上書きする。表示名はfoope、互換性維持のためパッケージIDは `com.physiproof.runner` を継続する。
@@ -75,8 +75,62 @@ npm run android:package -- C:/path/to/foope-android-debug.apk
 
 ## 自動テスト
 
+### 0.3.4のバックグラウンド走行
+
+開始は可視Activityから `startForegroundService` を呼び、location型のforeground化・GPS/センサーの開始が成功してからbridgeへ応答する。Activityが完全に隠れた場合は未開始の権限待ち・予約を無効化し、遅い結果で新しく開始しない。既に開始済みのサービスはActivity停止・破棄・再生成やタスクの削除でも継続する。通知の通常タップは既存WebViewを再読み込みしない。プロセス終了・OSの強制停止後の自動再開、BOOT/WorkManagerによる復活、オフライン後送は行わない。
+
+`PhysiProofMotion` の `capabilities` / `snapshot` / `start` は既存フィールドに次を追加する。
+
+| field | 意味 |
+| --- | --- |
+| `available` | 歩数センサーの有無。GPSサービスの対応可否とは独立 |
+| `background_supported:true` | 歩数センサーがなくてもネイティブGPSサービスを開始可能 |
+| `started_at_ms:number|null` | サービス開始時の端末時刻。サービスがなければnull。通知の経過時間は端末時計変更に影響されないmonotonic clockで計算 |
+| `elapsed_seconds:number` | サービス開始からのmonotonic経過秒 |
+| `measured_steps:number|null` | センサー差分の実測値。センサーなし/非稼働はnull |
+
+Web側は復帰時にnative snapshotを問い合わせ、そのサービスが持つsession/route/summaryへ戻る。保存済みWeb経路だけではサービスを再開しない。WebView停止中のsnapshotの返答遅延を、サービスの通信失敗と解釈してcancelしない。親タスクのWeb側visibility世代管理と併せて検証する。
+
+センサーなしでは身体活動権限を要求せず、telemetryは `source:'unavailable',steps:null`。通知にも「歩数未計測」を表示し、距離から歩数を生成しない。正確な位置情報は必要。通知は「バックグラウンドで記録中」と経過時間・GPS距離・実測歩数を表示し、オンライン送信/heartbeatと独立に約5秒ごとに更新する。GPSはmock・精度不良・未来・15秒超の古い位置を除外し、古い前回位置からの復帰区間を距離に加えない。
+
+可視Activityから開始したlocation foreground serviceで継続できるため、`ACCESS_BACKGROUND_LOCATION` は追加しない。[foreground serviceの開始制限](https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start)・[位置情報権限](https://developer.android.com/develop/sensors-and-location/location/permissions)を参照。通知許可を拒否してもサービスの開始は禁止しないが、Android13以降は通知欄に計測通知が出ず、OSの実行中アプリ画面に表示される。ユーザーの省電力制御やメーカー固有制限は解除しない。
+
+### 0.3.4の端末Push
+
+初回起動で用途を説明し、承諾時だけAndroid13以降の `POST_NOTIFICATIONS` を要求する。「今はしない」やダイアログを閉じた選択は保存し、起動ごとに再要求しない。後の明示操作で要求できる。端末通知の許可とアプリ内お知らせは独立しており、拒否・未対応時もアプリ内の招待/結果確認を利用できる。走行開始で端末通知の権限を再要求しない。
+
+既存のmain-frame/origin制限付き `FoopeApp` に次を追加する。非同期の返答はページ世代と破棄を確認し、別文書にtokenを返さない。
+
+| command | 入力 | data |
+| --- | --- | --- |
+| `capabilities` | なし | `{google_sign_in:true,push_notifications:true}` |
+| `notifications_status` | なし | `{supported:boolean,permission:'granted'|'denied'|'not_requested',token:string|null}` |
+| `notifications_request` | 可視画面の本人操作 | OS権限結果後に同じstatus |
+| `notifications_bind` | `{binding_id:UUID}` | `{bound:true}`。許可済みのみ |
+| `notifications_clear` | なし | `{cleared:true}`。binding・push通知・dedupeを削除し、遅いtoken応答を無効化 |
+
+ネイティブで通知許可操作が完了すると、信頼済みの現在のWeb文書へ `foope-notifications-changed` のDOM Eventを送る。Webはこれを受けてstatusを再取得し、初回説明から許可した場合もそのまま登録できる。イベント自体にtoken・binding・認証情報は含まない。
+
+Webはログイン済みAPIへtokenを登録し、サーバーが返した非秘密のinstallation binding UUIDだけをbindする。ログアウト前・アカウント変更時にclearし、サーバーのdevice登録削除もWebが実行する。clearは通知権限や継続中の計測通知を変更しない。Foopeのaccess token・ユーザーID・GPSはPushの端末保存へ渡さない。Firebase SDK自身がFCM tokenを管理し、ネイティブはFoope認証を使ってバックグラウンド再登録しない。token更新は次回Web復帰で再登録する。
+
+FCMは **data-only / high priority** の4項目 `{notification_id:UUID,battle_id:UUID,binding_id:UUID,type:'battle_invitation'|'battle_ended'}` に限定。binding一致・許可・UUID・typeを検証し、未登録・前アカウント・不正・直近128件の再送を無視する。名前・チーム名・URL・認証情報等の追加payloadは受け付けない。固定の日本語通知を端末で生成する。タップは現在のbindingを再確認して固定の `/dashboard?tab=team&battle_invitation=UUID` を開く。招待承認・走行開始は行わない。`notification` payloadによるFirebaseの自動表示は使用しない。
+
+Messaging SDKは `25.0.1` に固定し、Analytics SDKは追加しない。自動token生成、Analytics収集、既定データ収集、通知代理表示はmanifestで無効。token取得は本人が通知に承諾しOS許可が有効な場合のみ。公開設定 `google_app_id` / `google_api_key` / `gcm_defaultSenderId` / `project_id` は親タスクがFirebaseプロジェクトから提供するAndroid文字列リソースを使い、google-servicesプラグイン・署名設定・秘密鍵は追加しない。公開設定未導入ではstatusのsupported=false/token=nullとなる。[FCM公式導入](https://firebase.google.com/docs/cloud-messaging/android/get-started)・[SDKリリース](https://firebase.google.com/support/release-notes/android)を参照。
+
+実際の公開設定は `runner/src/main/res/values/firebase.xml`。プロジェクトは `foope-auth-20261119`、Android packageは `com.physiproof.runner`。App IDだけからAPI keyは導出できず、対象AndroidアプリのSDK設定を取得する必要がある。必須値が不足した設定もnot-readyとして扱う。clearではOSで表示待ちの通知IDも中止し、通知欄の現在一覧だけに依存しない。
+
+OSの強制停止、Google Play services未対応、通知/チャネルの拒否、通信不通、省電力/メーカー制限では端末Pushが届かない/遅れる場合がある。通常の「アプリを閉じた状態」とOSの強制停止を区別する。FCM実配信と閉じた端末での表示は、合成テストでは確認できない。
+
+### 追加した回帰検証
+
+- `RunLocationTest` / `RunNotificationTest` / `PushPayloadTest` はGPS鮮度/不正数値・経過/距離/実測の分離・UUID/binding/type/固定文面/安全な遷移をJVMで確認する。
+- `RunServiceLifecycleTest` は実Activityと実foreground serviceで、Activity停止・再生成・通知からの復帰・消灯・heartbeat継続・中止・通信失敗後の再接続を確認する。センサーのないWebView bridge開始も `steps:null` のGPS走行として検証する。センサー/HTTPはdebug限定のパッケージ内fixtureを注入し、起動時からWeb文書の通信をすべてメモリーで応答する。本番API・アカウント・GPSの模擬providerは使用しない。
+- `PushNotificationsTest` は初回説明の辞退/再表示抑止・許可前のtoken取得禁止・binding分離・通知の固定文面・削除後の再送抑止・clearと遅いtoken応答・固定遷移を、実NotificationManagerと合成tokenで確認する。FCM/本番通信・実アカウントは使わない。
+- `BridgeLifecycleTest` のPushケースは実際のFoopeAppを使い、capability/status/request/bind/clear、許可変更イベント、不正bindingの拒否と前文書の遅いtoken応答の破棄を合成providerで確認する。
+- 追加instrumentationの実行は既存CIの `:runner:connectedDebugAndroidTest` に含まれる。ローカルSDKなしではAPKコンパイルと端末試験は未実行。JVM全34件はJDK17/JUnit4で確認済みだが、CI/エミュレーター/実機の成功を意味しない。
+
 - `:runner:testDebugUnitTest` は、検証済みの回線間での切り替えと、切断・検証解除後の再接続を区別する。切断後の送信再開を防ぎ、終了応答が最初の結果で一度だけ確定することをシミュレーションで確認する。
-- `:runner:connectedDebugAndroidTest` の `AppLaunchTest` は本番の未ログイン画面を表示する。`BridgeLifecycleTest` は起動後のWebViewリクエストをインメモリのHTMLで応答し、実際のブリッジのフレーム制限、歩数センサーのない端末での応答、ブラウザーへのIntentと復帰、権限結果を待つ開始処理の中止を確認する。
+- `:runner:connectedDebugAndroidTest` の `AppLaunchTest` は本番の未ログイン画面を表示する。`BridgeLifecycleTest` は初回読込からWebViewリクエストをインメモリのHTMLで応答し、実際のブリッジのフレーム制限、歩数センサーのない端末での対応可否表示、ブラウザーへのIntentと復帰、権限結果を待つ開始処理の中止を確認する。
 - 権限テストはJavaのパッケージ内メソッド `armRunPermission` に結果記録用コールバックを渡して保留状態をシミュレーションする。権限の許可・走行サービス起動・計測データ送信は伴わない。ブラウザーへのHTTPS Intentはテスト内で捕捉する。
 - `GoogleAuthFlowTest` は完全一致client ID、nonceの型・文字・長さ、相関IDの上限、8000文字のtoken上限、キャンセルID照合、キャンセル中の同期コールバック、古い世代の応答、破棄、sign-outと選択の競合をJVM上の偽providerで確認する。
 - `BridgeLifecycleTest` のGoogleケースは、パッケージ内の `setGoogleCredentialProvider` で偽providerを注入し、実際のFoopeAppでcapability、入力エラー、応答形式、一致する要求だけの中止、sign-out、同一originの新規文書・SPA遷移・破棄、iframe拒否を確認する。`GoogleCredentialProviderTest` は合成JWTだけでGoogle型抽出と異なる型・欠損Bundleの拒否を確認する。どちらも実Googleアカウント・Google UI・外部認証通信を使わない。実行は既存の `:runner:connectedDebugAndroidTest` に含まれる。

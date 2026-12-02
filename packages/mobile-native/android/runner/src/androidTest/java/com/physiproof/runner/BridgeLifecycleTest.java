@@ -18,11 +18,13 @@ import java.io.ByteArrayInputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Map;
+import java.util.HashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicReference;
 import org.json.JSONObject;
 import org.junit.Test;
+import org.junit.After;
 import org.junit.runner.RunWith;
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
@@ -30,6 +32,10 @@ import static org.junit.Assume.assumeTrue;
 /** In-memory documents use the production origin checks. No user account or measured data is used. */
 @RunWith(AndroidJUnit4.class)
 public class BridgeLifecycleTest {
+    @After public void resetInitialPage(){InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+        MainActivity.setInitialPageForTests(null);PushNotifications.setTokenProviderForTests(null);
+        new PushNotifications(InstrumentationRegistry.getInstrumentation().getTargetContext()).clear();
+    });}
     private static final String ROOT = AppNavigation.ORIGIN + "/__runner_fixture";
     private static final String SAME_FRAME = ROOT + "/frame";
     private static final String FOREIGN = "https://foope-fixture.invalid/";
@@ -180,7 +186,38 @@ public class BridgeLifecycleTest {
         });
     }
 
-    @Test public void reportsMissingSensorWithoutStartingOrInventingMeasurements() throws Exception {
+    @Test public void pushBridgeValidatesBindingAndDiscardsPreviousDocumentToken()throws Exception{
+        android.content.Context context=InstrumentationRegistry.getInstrumentation().getTargetContext();
+        if(android.os.Build.VERSION.SDK_INT>=33)InstrumentationRegistry.getInstrumentation().getUiAutomation()
+            .grantRuntimePermission(context.getPackageName(),android.Manifest.permission.POST_NOTIFICATIONS);
+        ArrayList<java.util.function.Consumer<String>> tokens=new ArrayList<>();
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->{
+            new PushNotifications(context).accept();PushNotifications.setTokenProviderForTests(tokens::add);
+        });
+        try(ActivityScenario<MainActivity> scenario=fixture(TOP)){
+            eval(scenario,"send('FoopeApp','old','notifications_status');send('FoopeApp','caps','capabilities');"
+                +"send('FoopeApp','invalid','notifications_bind',{binding_id:7});");
+            awaitJs(scenario,"replies.caps?.data?.push_notifications === true && !!replies.invalid?.error");
+            scenario.onActivity(activity->{assertEquals(1,tokens.size());web(activity).loadUrl(ROOT+"/replacement");});
+            awaitJs(scenario,"location.pathname.endsWith('/replacement') && window.navFixture");
+            scenario.onActivity(activity->tokens.get(0).accept("old-document-token"));
+            assertEquals("true",eval(scenario,"!replies.old"));
+            eval(scenario,"send('FoopeApp','current','notifications_status');send('FoopeApp','barrier','capabilities');");
+            awaitJs(scenario,"!!replies.barrier?.data");
+            scenario.onActivity(activity->{assertEquals(2,tokens.size());tokens.get(1).accept("synthetic-current-token");});
+            awaitJs(scenario,"replies.current?.data?.permission === 'granted' && replies.current.data.token === 'synthetic-current-token'");
+            eval(scenario,"window.pushEvents=0;addEventListener('foope-notifications-changed',()=>pushEvents++);"
+                +"send('FoopeApp','request','notifications_request');send('FoopeApp','requested','capabilities');");
+            awaitJs(scenario,"!!replies.requested?.data");
+            scenario.onActivity(activity->{assertEquals(3,tokens.size());tokens.get(2).accept("synthetic-request-token");});
+            awaitJs(scenario,"replies.request?.data?.token === 'synthetic-request-token' && pushEvents === 1");
+            eval(scenario,"send('FoopeApp','bind','notifications_bind',{binding_id:'"+SESSION+"'});send('FoopeApp','clear','notifications_clear');");
+            awaitJs(scenario,"replies.bind?.data?.bound === true && replies.clear?.data?.cleared === true");
+            assertFalse(context.getSharedPreferences(PushNotifications.PREFERENCES,0).contains("binding_id"));
+        }
+    }
+
+    @Test public void reportsGpsBackgroundCapabilityWithoutInventingSensorMeasurements() throws Exception {
         try (ActivityScenario<MainActivity> scenario = fixture(TOP)) {
             AtomicReference<Sensor> sensor = new AtomicReference<>();
             scenario.onActivity(activity -> sensor.set(activity.getSystemService(SensorManager.class)
@@ -190,8 +227,9 @@ public class BridgeLifecycleTest {
                 + "send('PhysiProofMotion','start','start');"
                 + "send('PhysiProofMotion','invalid','invalid');");
             awaitJs(scenario, "replies.caps?.data?.available === false && !replies.caps.data.active"
+                + " && replies.caps.data.background_supported === true"
                 + " && replies.caps.data.summary === null && replies.caps.data.route.length === 0"
-                + " && replies.start?.error?.includes('歩数センサー') && !!replies.invalid?.error");
+                + " && replies.start?.error?.includes('本人確認') && !!replies.invalid?.error");
         }
     }
 
@@ -306,14 +344,13 @@ public class BridgeLifecycleTest {
         assumeTrue("Native bridge cases require a supported WebView; the update screen is tested separately",
             WebRuntime.supports(provider==null?null:provider.versionName,
                 androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.WEB_MESSAGE_LISTENER)));
-        ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class);
-        try {
-            scenario.onActivity(activity -> {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync(()->
+            MainActivity.setInitialPageForTests(web -> {
+                MainActivity activity=(MainActivity)web.getContext();
                 if (google != null) activity.setGoogleCredentialProvider(google);
-                WebView web = web(activity);
-                web.stopLoading();
                 WebViewClient original = web.getWebViewClient();
-                Map<String,String> documents = Map.of(ROOT, top, ROOT + "/replacement", TOP, SAME_FRAME, FRAME, FOREIGN, FRAME);
+                Map<String,String> documents = new HashMap<>();
+                documents.put(ROOT,top);documents.put(ROOT+"/replacement",TOP);documents.put(SAME_FRAME,FRAME);documents.put(FOREIGN,FRAME);
                 web.setWebViewClient(new WebViewClient() {
                     @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                         return original.shouldOverrideUrlLoading(view, request);
@@ -331,7 +368,9 @@ public class BridgeLifecycleTest {
                     }
                 });
                 web.loadUrl(ROOT);
-            });
+            }));
+        ActivityScenario<MainActivity> scenario = ActivityScenario.launch(MainActivity.class);
+        try {
             awaitJs(scenario, "window.navFixture && location.href === " + JSONObject.quote(ROOT));
             return scenario;
         } catch (Exception | AssertionError failure) {
