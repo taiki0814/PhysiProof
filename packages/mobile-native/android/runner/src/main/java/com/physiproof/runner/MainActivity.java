@@ -284,7 +284,8 @@ public class MainActivity extends Activity {
         }else push.status(value->runOnUiThread(()->{completion.accept(value);pushChanged();}));
     }
     @Override protected void onNewIntent(Intent intent){
-        super.onNewIntent(intent);setIntent(intent);
+        super.onNewIntent(intent);
+        // Consume this navigation directly; do not replace the activity's launch identity.
         String path=push.openPath(intent);
         if(path!=null&&web!=null&&trustedPage())web.loadUrl(ORIGIN+path);
     }
