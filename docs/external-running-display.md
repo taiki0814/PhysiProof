@@ -40,3 +40,9 @@
 - Google Playでの公開時には健康データ利用の申告・プライバシーポリシーなどの審査対応が別途必要。ストア公開・新アカウント・課金・健康権限の代理許可は実施しない。
 
 公式仕様：[Android14のHealth Connect](https://developer.android.com/health-and-fitness/health-connect/get-started)、[運動と関連データ](https://developer.android.com/health-and-fitness/health-connect/experiences/workouts)、[Framework aggregate API](https://developer.android.com/reference/android/health/connect/HealthConnectManager#aggregate(android.health.connect.AggregateRecordsRequest%3CT%3E,java.util.concurrent.Executor,android.os.OutcomeReceiver%3Candroid.health.connect.AggregateRecordsResponse%3CT%3E,android.health.connect.HealthConnectException%3E))。
+
+## 2026-12-03 アプリ別カラー/CSVの検証結果
+- 67ファイル・1346テスト、起動10テスト、型検査・製品ビルドが成功。CSVの引用符/改行・単位・日時・時差・重複・容量・期間・不正値、実SQLiteで提供元別置換/合計500件/同意/競合/rollback/非公開/ゲーム成績不変を確認。
+- 実workerd/D1/KVの122項目でCSV保存とHealth Connectの共存、本人分離、再送拒否、同意撤回後の全削除を確認。使い捨てDBと架空記録だけを使用した。
+- 架空データの実UIでアプリ別カード/履歴フィルター、CSV選択→重複/歩行除外→5.3kmの保存→再同期してもCSV維持、同意なしの保存拒否を操作。320/390pxで横はみ出しなし。第三者アプリの実記録や実機での共有を確認したという意味ではない。
+- 実装62094e6、テスト型定義修正8cdac79。最終CI47025634434と本番反映47025634609が成功。本番の公開JSでもアプリ名・水色・CSV画面の配信を確認。今回ネイティブコードは変更しておらず、アプリを開き直して読み込む。

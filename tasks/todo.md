@@ -2,13 +2,15 @@
 
 - [x] Define app labels/colors and bounded CSV import contracts; keep reference records private and outside game scoring.
 - [x] Add provider-isolated snapshot replacement and consented Runkeeper CSV preview/save without erasing Health Connect records.
-- [ ] Verify parsing, revisions/rollback/withdrawal, app colors and mobile UI; types/build/tests, commit/push/deploy.
+- [x] Verify parsing, revisions/rollback/withdrawal, app colors and mobile UI; types/build/tests, commit/push/deploy.
 
 Acceptance: no invented activities or fake direct Nike/Runkeeper connections. Health Connect still requires source app exercise+distance sharing. Runkeeper CSV is explicitly file import, no routes uploaded,30-day window,500 combined records, account-bound operations, stable duplicate handling. All original game metrics remain unaffected.
 
 Implemented app labels/colors for Nike/Runkeeper/Garmin/Samsung/Strava/Fit/Fitbit with package fallback, method labels and filters. Runkeeper CSV has2MB/10k-row bounds, strict dates/durations, explicit timezone/units, stable hash IDs, dedup and confirmation; parsed minimal fields only are sent. Existing consent now supports file-only/Web users, native permission requested on explicit sync. Provider-specific atomic replacement preserves the other provider; combined500 ceiling guarded inside revision update; reserved file source rejected in HC. User/account generations, pinned authorization and duplicate-action locks prevent stale submissions. No migration/native change.
 
 Verified so far: full1344 tests/67files and frontend production build; targeted30 tests (before adding2 further withdrawal order cases); real workerd/D1/KV122 checks including actual CSV+HC coexistence/privacy/withdrawal. Synthetic browser: Nike orange/Garmin blue/Samsung green; filter1 record; upload5.3km fixture removes1 duplicate+1walking; CSV save total15.2→20.5 and cyan Runkeeper; subsequent HC sync preserves CSV and app filter showsCSV method.320/390px no horizontal overflow. Current task deployment follows.
+
+Final results:62094e6 implementation and8cdac79 fixture typing fix pushed. Final verification47025634434 and deployment47025634609 succeeded. CI1346 tests/67files plus10startup, root/backend types/build, actual storage compatibility and API122 passed. Local final root types also passed;16 external SQL cases include both CSV-withdrawal ordering races. The first CI found a malformed-input fixture typed too narrowly; helper uses unknown[] for deliberately invalid request data, no production behavior change. Browser additionally verified unchecked consent rejects save, checked consent reveals CSV/sync controls. Public production page200, entry /assets/index-C2N2fUwI.js and Dashboard-GUE-3yPW.js include app labels, colors and CSV provider. No production health/GPS writes, no native permission or APK changes; QA servers stopped. Actual Nike/other-vendor Health Connect writing and physical Android file-provider behavior remain device checks, not proven by synthetic fixtures.
 
 # Android physical Google account selection failure (2026-12-03)
 
