@@ -30,7 +30,8 @@ beforeEach(async()=>{
 afterEach(()=>{native?.close();vi.restoreAllMocks();});
 suite('external health running: private reference-only actual SQL',()=>{
   const fileRecord=(p={})=>record({source_id:'file.runkeeper',...p});
-  const filePayload=(revision:number,records=[fileRecord()])=>({provider:'runkeeper_csv',revision,records});
+  // Requests intentionally include malformed records to exercise validation.
+  const filePayload=(revision:number,records:unknown[]=[fileRecord()])=>({provider:'runkeeper_csv',revision,records});
   it('imports consented CSV privately and isolates replacement from Health Connect in both directions',async()=>{
     expect((await req('/import','PUT',filePayload(0),null)).status).toBe(401);
     expect((await req('/import','PUT',filePayload(0))).status).toBe(409);
