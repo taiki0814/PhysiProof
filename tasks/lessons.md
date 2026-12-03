@@ -153,3 +153,8 @@
 - Failure mode: treating a small WebView APK or compressed startup payload as proof of low runtime battery use, or presenting scheduled upload counts as observed traffic.
 - Detection signal: no connected physical device and no same-device competitor experiment; GPS, radio and continuous partial wake lock remain active despite route splitting.
 - Prevention rule: label measured bytes, modeled request budgets and unmeasured CPU/RAM/battery separately. For coarse battery comparison retain endpoints/conditions/methods, exclude charging and clock reversal, suppress very short-window hourly rates, and preserve experiments across route navigation without background sampling overhead.
+
+## Native Google failures need safe categories and real-device evidence
+- Failure mode: arbitrary-error sanitization collapsed every non-cancel Credential Manager failure into one generic message, and response parsing allowed only one of Google's documented credential types.
+- Detection signal: the physical phone failed after account selection; public client ID and the distributed APK's actual certificate matched Google Cloud. Emulator fixtures alone could not identify that phone's underlying SDK failure.
+- Prevention rule: use typed SDK parsing for documented Google response variants, whitelist fixed non-sensitive failure codes across the bridge, preserve nonce/signature checks, and request the updated phone's outcome/code before asserting the reported failure is resolved. Do not remove officially recommended context wrappers or publish OAuth/change scopes merely on speculation.

@@ -1,10 +1,13 @@
 # Android physical Google account selection failure (2026-12-03)
 
 - [x] Locate generic error and check public production client ID against Android constant.
-- [ ] Verify configured Android package/certificate and Google OAuth account settings; identify post-account-selection failure.
-- [ ] Fix confirmed cause, add safe actionable errors where needed, test without weakening nonce/signature checks; commit/push/deploy and package same-key APK if native code changes.
+- [x] Verify configured Android package/certificate and Google OAuth account settings.
+- [ ] Confirm the reported physical-device failure after retrying the updated build; provider exception is not available yet.
+- [x] Fix credential-format compatibility and missing safe error categories; verify without weakening nonce/signature checks, commit/push/deploy and package same-key APK.
 
-User reports failure after choosing a Google account. FoopeApp maps all non-cancel native errors to the reported generic Japanese message, so the current message does not identify a provider/configuration failure. Public production client ID matches GoogleAuthFlow.CLIENT_ID. MutableContextWrapper is explicitly recommended in current AndroidX documentation, so do not remove it on speculation. Existing GoogleCredentialProvider instrumentation uses a synthetic credential, not live Google authorization. Google Cloud requires organization reauthentication before the Android OAuth record can be inspected. No root cause confirmed yet; no runtime code change made.
+User reports failure after choosing a Google account. FoopeApp maps all non-cancel native errors to the reported generic Japanese message, so the old message does not identify a provider/configuration failure. Public production client ID matches GoogleAuthFlow.CLIENT_ID. After user reauthentication, actual Google Cloud registration package/SHA1 matched the certificate independently extracted from the distributed0.3.4 APK. Basic-scopes exception means testing/zero test users is not treated as the cause. MutableContextWrapper is officially recommended and unchanged. No cloud setting changed.
+
+48505f4 adds handling of Google's documented SiWG response type through the same typed SDK parser, plus fixed sanitized G01–G07 categories, whitelist tests and stale-failure tests;0.3.5/code9. Web44 boundary tests, root types and frontend production build passed. Final Android47015308979, Web/runtime47015308978 and deployment47015309234 all successful. Web1325+startup10, realWorker/KV71+legacy71+API112. JVM35 and API35instrumentation26 pass;API26 has15 pass/11 skipped. Download digests verified and SDK extraction/category tests confirmed in actual emulator XML. Same-key output/android/foope-0.3.5.apk v2/v3 verified, SHA256 da8c56c5228eff27950bd3e8723f6ee6fbbf9f025c00dbd3403af077fcc80635; install guide prepared. Original physical-device root cause remains unconfirmed: need actual updated-build outcome/code, not a claim that a synthetic test reproduced their phone. Report: docs/android-google-login-20261203.md.
 
 # Performance baseline and lighter startup (2026-12-02)
 
