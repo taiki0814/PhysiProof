@@ -45,3 +45,5 @@ export * from './logic/externalRunningSources';
 export * from './schemas/map-chest.schema';
 export * from './schemas/notification-device.schema';
 export * from './schemas/battery-benchmark.schema';
+export * from './schemas/external-route.schema';
+export * from './logic/externalRoutes';

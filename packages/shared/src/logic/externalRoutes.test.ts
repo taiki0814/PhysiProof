@@ -1,0 +1,11 @@
+import {describe,it,expect} from 'vitest';
+import {maskExternalRoute,externalRouteMeters,validExternalRoute,externalRouteDistance} from './externalRoutes';
+import {externalRouteImportSchema,externalRouteBoundsSchema,type ExternalRouteGeometry} from '../schemas/external-route.schema';
+const line:ExternalRouteGeometry=[Array.from({length:41},(_,i)=>[35,139+i*.001] as [number,number])];
+describe('GPX public endpoint masking',()=>{
+  it('removes both500m endpoints and never changes private geometry',()=>{const original=JSON.stringify(line),masked=maskExternalRoute(line);expect(masked.length).toBe(1);for(const p of masked.flat())for(const c of [line[0][0],line[0][40]])expect(externalRouteMeters(p,c)).toBeGreaterThan(500);expect(JSON.stringify(line)).toBe(original);expect(externalRouteDistance(masked)).toBeLessThan(externalRouteDistance(line));});
+  it('makes short routes unshareable',()=>expect(maskExternalRoute([line[0].slice(0,5)])).toEqual([]));
+  it('does not connect two outside points across a protected endpoint',()=>{const s:ExternalRouteGeometry=[[[35,139],[35,139.01],[35.01,139.01],[35,138.99],[35.01,138.99],[35,139]]];const masked=maskExternalRoute(s);expect(masked.flat()).not.toContainEqual([35,139]);expect(masked.every(part=>!part.some((p,i)=>i>0&&p[1]<139&&part[i-1][1]>139))).toBe(true);});
+  it('masks every segment start/end and splits returning paths instead of bridging a hidden area',()=>{const s:ExternalRouteGeometry=[line[0],line[0].map(p=>[p[0]+.02,p[1]])];const masked=maskExternalRoute(s);expect(masked).toHaveLength(2);for(const p of masked.flat())for(const c of s.flatMap(a=>[a[0],a[a.length-1]]))expect(externalRouteMeters(p,c)).toBeGreaterThan(500);});
+  it('rejects discontinuous geometry and validates bounds/strict consent',()=>{expect(validExternalRoute([[[35,139],[36,140]]])).toBe(false);expect(externalRouteBoundsSchema.safeParse({south:35,north:40,west:139,east:140}).success).toBe(false);const p={revision:1,route_id:'a'.repeat(64),source_id:'file.runkeeper',started_at_ms:1000,ended_at_ms:1000000,segments:line};expect(externalRouteImportSchema.safeParse(p).success).toBe(false);expect(externalRouteImportSchema.safeParse({...p,storage_consent:true,user_id:'forged'}).success).toBe(false);expect(externalRouteImportSchema.safeParse({...p,storage_consent:true}).success).toBe(true);});
+});

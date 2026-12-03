@@ -12,6 +12,7 @@ import AppIcon from './AppIcon';
 import BattleRulesHelp from './BattleRulesHelp';
 import MeasuredStepsCard from './MeasuredStepsCard';
 import MapTreasureChests from './MapTreasureChests';
+import ExternalRouteLayer from './ExternalRouteLayer';
 import type { RunStepSummary } from '@my-app/shared';
 import type {RunningCourse} from '@my-app/shared';
 import type {CompletedCourseDraft} from './RunningCoursesPanel';
@@ -1178,6 +1179,7 @@ export const MapView: React.FC<MapViewProps> = ({
           ))}
         </div>
       </section>
+      {activityMode === 'personal' && !mapBattleId && <ExternalRouteLayer key={currentUser.uid} map={mapInstance} userId={currentUser.uid} tracking={isTracking || isSaving}/>}
       {activityMode === 'personal' && <>
         <MapTreasureChests map={mapInstance} selected={isTracking || isSaving ? runningChest ?? null : selectedChest}
           onSelect={setSelectedChest} disabled={isTracking || isSaving} claimedIds={claimedChestIds}

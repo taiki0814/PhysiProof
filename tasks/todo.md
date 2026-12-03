@@ -906,3 +906,15 @@ Verified 1,056 tests, root and frontend type checks, production-configured Web b
 - Course/expiry work committed separately as758853b; external-reference code is the second commit. Native compilation and automatic production rollout are verified after push and reported in the handoff rather than causing a bookkeeping-only deployment.
 - [x] Documented limits/device checks and separately committed/pushed course758853b and health5aaaa0f. Cloudflare workflow40438149013 and native build/unit-test/APK workflow40438149035 both succeeded, including production migrations0040/0041 and both services. No real health mutations. Compilation does not prove physical-device sync.
 - Final functional follow-up adds an indexed retention sweep (0042), checked with actual SQLite EXPLAIN QUERY PLAN to avoid scanning all health rows every five minutes. Final production read-only verification and release result are recorded in the handoff, without a bookkeeping-only redeployment.
+# GPX route imports and consented community map (2026-12-03)
+
+Acceptance: import owner-provided GPX on Web/Android without paid services; preview before explicit location-storage consent; default private, individually opt-in public routes with server-enforced 500m endpoint masking. Public feed omits identity/exact time, is viewport-bounded and capped, never used for scoring or location statistics. Preserve CSV/Health Connect and all existing territory/battle behavior. Withdrawal/deletion must stop future serving and stale imports must fail.
+
+- [x] Shared contracts, GPX validation/geometry, additive migration and authenticated atomic API.
+- [x] Responsive import/share/delete controls and separate toggleable map overlay, app colors and explanatory UI.
+- [x] Verify parser/masking, real SQL authorization/races/no-game-impact, types/build, mobile UI and workerd persistence.
+- [ ] In progress: document limitations, final review, commit/push and verify automatic deployment.
+
+Results: 1363 tests/69 files passed; real workerd/D1/KV136 checks passed with isolated synthetic data. Browser actual DOMParser13/13 checks plus real component file chooser/preview/checkbox/save/share/unshare/delete/layer clear/retry;320/390/1280px checked. No real location records/settings changed. New native code, paid service and API account not required. Final small UI/account pinning changes receive final checks before push. Deployment status is reported after release.
+
+Working notes: GPX files are user exports, not live Runkeeper API synchronization or access to unconnected Runkeeper users. No paid intermediary account/API registration. Existing distance-storage consent does not authorize storing GPS; each GPX import requires a separate explicit checkbox. Public data remains sensitive and endpoint masking does not guarantee anonymity. Retain routes at most30 days,50 routes/owner,1000 points/route; community layer fetches only on request/map movement, no continuous polling.

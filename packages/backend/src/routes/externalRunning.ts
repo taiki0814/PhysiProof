@@ -4,6 +4,7 @@ import {zValidator} from '@hono/zod-validator';
 import type {D1Database} from '@cloudflare/workers-types';
 import {externalRunningConsentSchema,externalRunningSnapshotSchema,externalRunningViewSchema,externalRunningFileImportSchema,EXTERNAL_RUNNING_WINDOW_MS,RUNKEEPER_FILE_SOURCE} from '@my-app/shared';
 import {firebaseAuth} from '../middleware/auth';
+import {externalRouteRoutes} from './externalRoutes';
 type Env={Bindings:{DB:D1Database};Variables:{firebaseUser:{sub:string}}};
 export const externalRunningRoutes=new Hono<Env>()
   .onError((error,c)=>c.json({error:error instanceof HTTPException&&error.status===400?'入力内容を確認してください。':'外部記録を保存できませんでした。時間を置いて再試行してください。'},error instanceof HTTPException&&error.status===400?400:500))
@@ -22,6 +23,7 @@ export const externalRunningRoutes=new Hono<Env>()
     }
     await next();
   })
+  .route('/routes',externalRouteRoutes)
   .get('/',async c=>{
     const user=c.get('firebaseUser').sub,db=c.env.DB;
     const state=await db.prepare('SELECT enabled,revision,synced_at_ms,window_start_ms,window_end_ms FROM external_running_links WHERE user_id=?').bind(user).first<{enabled:number;revision:number;synced_at_ms:number|null;window_start_ms:number|null;window_end_ms:number|null}>();
@@ -39,6 +41,7 @@ export const externalRunningRoutes=new Hono<Env>()
         synced_at_ms=NULL,window_start_ms=NULL,window_end_ms=NULL WHERE external_running_links.revision=?`)
         .bind(user,p.enabled?1:0,operation,p.revision,user,p.revision),
       db.prepare(`DELETE FROM external_running_records WHERE user_id=? AND EXISTS(SELECT 1 FROM external_running_links WHERE user_id=? AND operation_id=?)`).bind(user,user,operation),
+      db.prepare(`DELETE FROM external_running_routes WHERE user_id=? AND EXISTS(SELECT 1 FROM external_running_links WHERE user_id=? AND operation_id=?)`).bind(user,user,operation),
     ]);
     return result[0].meta.changes?c.json({success:true,revision:p.revision+1}):c.json({error:'設定が別画面で更新されています。再読み込みしてください。'},409);
   })

@@ -7,6 +7,7 @@ import client from '../lib/hc';
 import {hasNativeHealthBridge,nativeHealthStatus,authorizeNativeHealth,readNativeHealth,openNativeHealthSettings} from '../lib/nativeHealth';
 import InfoHint from './InfoHint';
 import RunkeeperCsvImport from './RunkeeperCsvImport';
+const ExternalRoutesPanel=React.lazy(()=>import('./ExternalRoutesPanel'));
 import './ExternalRunningPanel.css';
 const date=(ms:number)=>new Date(ms).toLocaleString('ja-JP',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'});
 type Owner={epoch:number;token:string|null};
@@ -49,7 +50,7 @@ export default function ExternalRunningPanel({userId,appDistanceM}:{userId:strin
     await action(async expected=>{
       const res=await client.api.running.external.consent.$put({json:values},pinned(expected));assertAccount(expected);
       if(!res.ok)throw new Error('連携設定を保存できませんでした。再読み込みしてください。');
-      await reload(expected);setNotice('外部連携を有効にしました。Health Connectの同期またはCSV取り込みを選んでください。');form.setValue('enabled',false);
+      await reload(expected);setNotice('外部連携を有効にしました。Health Connectの同期、CSV・GPX取り込みを選んでください。');form.setValue('enabled',false);
     });
   });
   function sync(){void action(async expected=>{
@@ -78,9 +79,9 @@ export default function ExternalRunningPanel({userId,appDistanceM}:{userId:strin
   const display=useMemo(()=>externalRunningDisplay(data?.records??[]),[data?.records]);
   const filtered=filter==='all'?display.records:display.records.filter(r=>appKey(r.source_id)===filter);
   return <section className="pp-external-running" aria-label="走行距離・外部連携">
-    <header><div><small>MY RUNNING / 記録の出どころ</small><h3>走行距離・外部連携</h3></div><InfoHint label="外部連携とゲーム成績" text="外部連携は本人だけの参考記録です。対戦得点・チーム貢献・領域・周回・ミッション・ランキング・距離称号には反映しません。アプリ計測との合算はせず、両方で測った同じ運動も二重加算しません。外部記録内で時刻が重なる運動は距離が長い方を代表として表示します。提供元による計測誤差や同期遅れがあります。"/></header>
+    <header><div><small>MY RUNNING / 記録の出どころ</small><h3>走行距離・外部連携</h3></div><InfoHint label="外部連携とゲーム成績" text="距離連携は本人だけの参考記録です。GPX経路は別途共有設定を選べます。対戦得点・チーム貢献・領域・周回・ミッション・ランキング・距離称号には反映しません。アプリ計測との合算はせず、両方で測った同じ運動も二重加算しません。外部記録内で時刻が重なる運動は距離が長い方を代表として表示します。提供元による計測誤差や同期遅れがあります。"/></header>
     <div className="pp-distance-sources"><article className="pp-distance-app"><span>foope · アプリ計測</span><strong>{(Math.max(0,appDistanceM)/1000).toFixed(2)} <small>km</small></strong><p>これまでの個人走行距離<br/>距離称号の対象</p></article><article className="pp-distance-external"><span>外部連携 · 参考記録</span><strong>{data?.enabled&&data.synced_at_ms!==null?(display.distance_m/1000).toFixed(2):'—'} <small>km</small></strong><p>直近30日の取り込み分<br/>ゲーム成績への加算なし</p></article></div>
-    <p className="pp-external-note">本人だけに表示。外部とアプリの距離は合算しません。アプリ別のカードを押すと履歴を絞り込めます。</p>
+    <p className="pp-external-note">距離記録は本人だけに表示。外部とアプリの距離は合算しません。GPX経路の共有は、別途ルートごとに選べます。</p>
     {error&&<div role="alert">{error}<button type="button" disabled={busy} onClick={()=>void action(reload)}>再読み込み</button></div>}
     {!data&&!error&&<p role="status">連携状態を確認しています…</p>}
     {data?.enabled?<>
@@ -89,12 +90,13 @@ export default function ExternalRunningPanel({userId,appDistanceM}:{userId:strin
       <div className="pp-external-actions"><button type="button" disabled={busy||confirming||!capability.supported} onClick={sync}>{busy?'処理中…':'Health Connectを同期'}</button><button type="button" disabled={busy||confirming} onClick={()=>setConfirming(true)}>外部連携を解除・記録を削除</button></div>
       {confirming&&<div role="group" aria-label="外部記録の削除確認" className="pp-external-delete-confirm"><p>このアカウントに保存した外部記録をすべて削除し、連携を解除します。foope計測・提供元の記録は消えません。</p><div className="pp-external-actions"><button type="button" disabled={busy} onClick={disconnect}>削除して解除する</button><button type="button" disabled={busy} onClick={()=>setConfirming(false)}>やめる</button></div></div>}
       {!confirming&&<RunkeeperCsvImport key={userId} disabled={busy} onImport={importFile}/>}
+      {!confirming&&<React.Suspense fallback={<p>GPX機能を読み込み中…</p>}><ExternalRoutesPanel key={userId} userId={userId} enabled={data.enabled} onChanged={()=>reload()}/></React.Suspense>}
       {data.synced_at_ms!==null&&<p className="pp-external-note">最終更新：{date(data.synced_at_ms)}<br/>Health ConnectとCSVはそれぞれの取込分を置換します。合計500件まで保存できます。</p>}
       <details><summary>外部のランニング履歴（{filtered.length}件）</summary><div className="pp-external-history">{filtered.length?filtered.map(r=>{const source=externalRunningSource(r.source_id);return <article key={r.source_id+':'+r.record_id} style={{'--source-color':source.color} as React.CSSProperties}><span className="pp-external-badge">{source.name} · {source.method}</span><time dateTime={new Date(r.started_at_ms).toISOString()}>{date(r.started_at_ms)}</time><strong>{(r.distance_m/1000).toFixed(2)} km</strong><small>{Math.round((r.ended_at_ms-r.started_at_ms)/60000)}分 · 提供元：{r.source_id}</small></article>;}):<p>表示するランニングはありません。Health Connectでは提供元アプリの運動と距離の共有を確認してください。歩数からの推定はしません。</p>}</div></details>
       {display.omitted>0&&<p className="pp-external-note">時間が重なる外部記録{display.omitted}件を二重計上から除外しました。アプリ別の距離・件数も除外後の値です。</p>}
     </>:data?<form onSubmit={connect}>
       <label className="pp-external-consent"><input type="checkbox" {...form.register('enabled')} disabled={busy}/><span>外部ランニングの日時・距離・提供元・記録IDを自分のアカウントに保存し、本人向けに表示することに同意します。</span></label>
-      <p className="pp-external-note">位置情報の統計利用とは別の同意です。GPS経路・心拍・睡眠は読み取りません。解除すると保存した外部記録を削除できます。</p>
+      <p className="pp-external-note">位置情報の統計利用とは別の同意です。Health Connect・CSVではGPS経路・心拍・睡眠は読み取りません。GPXは別途、位置情報保存への同意が必要です。解除するとGPXと共有設定を含む外部記録を削除します。</p>
       {form.formState.errors.enabled&&<p role="alert">{form.formState.errors.enabled.message}</p>}<button type="submit" disabled={busy}>同意して外部連携を有効にする</button>
     </form>:null}
     {!capability.supported&&<p className="pp-external-note">Health Connectの取り込みはAndroid 14以降の対応foopeアプリで利用できます。WebでもRunkeeper CSVの取り込みと保存済み記録の表示ができます。</p>}

@@ -162,3 +162,7 @@
 ## Independent external imports must not erase one another
 - Failure mode: a formerly single-source snapshot replacement would delete CSV records on Health Connect sync, and a reused component could let old asynchronous work adopt a newly logged-in account's token.
 - Prevention rule: reserve file-source IDs, replace only the matching import provider, guard the combined row ceiling in the same revision transaction, and pin account generations/authorization through every await. Parse files before an explicit confirmation, keep timezone/units explicit, discard unused fields, and retain reference-only scoring isolation.
+
+## GPX sharing needs server masking and a consent snapshot
+- Failure mode: hiding only endpoint markers or dropping points inside a private radius can still draw an outside-to-outside line through home. Refreshing revision automatically at save time can also make an old checked preview silently survive consent withdrawal/re-enable.
+- Prevention: mask every segment endpoint and reject crossing line segments on the server, never reconnect hidden fragments, keep raw geometry owner-only and public responses free of identity/time. Snapshot revision at preview and require re-confirmation on conflict. Pin the mounted account token rather than reading the current token when saving a previous account's selected file. Verify actual XML parsing in a browser separately from normalized geometry tests, and use synthetic GPS data for save/share QA.

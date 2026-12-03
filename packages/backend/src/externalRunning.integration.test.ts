@@ -3,7 +3,7 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import type {D1Database} from '@cloudflare/workers-types';
-import {EXTERNAL_RUNNING_WINDOW_MS,externalRunningDisplay,getRunningTitleProgress} from '@my-app/shared';
+import {EXTERNAL_RUNNING_WINDOW_MS,externalRunningDisplay,getRunningTitleProgress,externalRouteMeters,externalRoutePublicViewSchema} from '@my-app/shared';
 import app from './index';
 import {issueSession} from './services/authSession';
 import {purgeExternalRunning} from './services/externalRunningRetention';
@@ -20,12 +20,68 @@ const view=async(user=owner)=>await(await req('','GET',undefined,user)).json() a
 const record=(p={})=>({record_id:randomUUID(),source_id:'watch.app',started_at_ms:now-3600000,ended_at_ms:now-1800000,distance_m:5000,...p});
 const snapshot=(revision:number,records=[record()])=>({provider:'health_connect',revision,window_start_ms:now-EXTERNAL_RUNNING_WINDOW_MS,window_end_ms:now,records});
 const enable=async(user=owner)=>{const v=await view(user),r=await req('/consent','PUT',{enabled:true,revision:v.revision},user);expect(r.status).toBe(200);return (await r.json() as any).revision as number;};
+const routePayload=(revision:number,p={})=>({revision,storage_consent:true,route_id:'a'.repeat(64),source_id:'file.runkeeper',started_at_ms:now-7200000,ended_at_ms:now-3600000,segments:[Array.from({length:41},(_,i)=>[35,139+i*.001])],...p});
+const routes=async(user=owner)=>await(await req('/routes','GET',undefined,user)).json() as any;
+const community=async(user:string|null=other)=>{const r=await req('/routes/community?south=34.9&north=35.1&west=138.9&east=139.2','GET',undefined,user);return {response:r,data:await r.json() as any};};
 beforeEach(async()=>{
   if(!SQLite)return;native=new SQLite(':memory:');native.exec('PRAGMA foreign_keys=ON');queue=Promise.resolve();
   const dir=new URL('../migrations/',import.meta.url);for(const f of readdirSync(dir).filter(f=>/^\d{4}.*\.sql$/.test(f)).sort())native.exec(readFileSync(new URL(f,dir),'utf8'));
   for(const id of [owner,other])sql('INSERT INTO users(id,login_id,password_hash,name) VALUES(?,?,?,?)',id,id,'fixture',id===owner?'Private health owner':'Other');
   tokens={};for(const id of [owner,other])tokens[id]=await issueSession(db,id);
   now=Date.now();vi.spyOn(Date,'now').mockImplementation(()=>now);
+});
+
+suite('GPX private storage and explicitly shared geometry: actual SQL',()=>{
+  it('requires authentication, current consent and separate literal GPS consent',async()=>{
+    expect((await req('/routes','POST',routePayload(0),null)).status).toBe(401);expect((await community(null)).response.status).toBe(401);
+    expect((await req('/routes','POST',routePayload(0))).status).toBe(409);const rev=await enable();
+    for(const p of [routePayload(rev,{storage_consent:false}),routePayload(rev,{shared:true}),routePayload(rev,{user_id:other}),routePayload(rev,{started_at_ms:now-31*86400000}),routePayload(rev,{ended_at_ms:now+1}),routePayload(rev,{source_id:'evil'}),routePayload(rev,{segments:[[[35,139],[36,140]]]}),routePayload(rev,{segments:[[[90,139],[90,139.01]]]})])expect((await req('/routes','POST',p)).status).toBe(400);
+    expect((await req('/routes','POST',routePayload(rev))).status).toBe(200);expect((await routes()).routes).toHaveLength(1);expect((await routes(other)).routes).toEqual([]);expect((await community()).data.routes).toEqual([]);
+  });
+  it('returns only server-masked anonymous geometry after explicit share; private endpoints/times never leak',async()=>{
+    let rev=await enable();await req('/routes','POST',routePayload(rev));rev++;
+    expect((await req('/routes/'+'a'.repeat(64),'PUT',{revision:rev,shared:true},other)).status).toBe(409);
+    expect((await req('/routes/'+'a'.repeat(64),'PUT',{revision:rev,shared:true})).status).toBe(200);rev++;
+    const {response,data}=await community();expect(response.headers.get('Cache-Control')).toContain('no-store');expect(externalRoutePublicViewSchema.safeParse(data).success).toBe(true);expect(data.routes).toHaveLength(1);
+    const encoded=JSON.stringify(data);for(const secret of [owner,'route_id','started_at_ms','ended_at_ms','Private health owner'])expect(encoded).not.toContain(secret);
+    const publicPoints=data.routes[0].segments.flat();for(const point of publicPoints){expect(externalRouteMeters(point,[35,139])).toBeGreaterThan(500);expect(externalRouteMeters(point,[35,139.04])).toBeGreaterThan(500);}
+    expect((await routes()).routes[0].segments[0][0]).toEqual([35,139]);
+    await req('/routes/'+'a'.repeat(64),'PUT',{revision:rev,shared:false});expect((await community()).data.routes).toEqual([]);
+  });
+  it('hides short routes, caps public pages and enforces viewport limits',async()=>{
+    let rev=await enable();await req('/routes','POST',routePayload(rev,{segments:[[[35,139],[35,139.001]]]}));rev++;
+    expect((await routes()).routes[0].can_share).toBe(false);expect((await req('/routes/'+'a'.repeat(64),'PUT',{revision:rev,shared:true})).status).toBe(409);
+    expect((await req('/routes/community?south=30&north=40&west=130&east=140')).status).toBe(400);
+    await req('/routes','POST',routePayload(rev));rev++;await req('/routes/'+'a'.repeat(64),'PUT',{revision:rev,shared:true});
+    for(let i=0;i<51;i++)sql(`INSERT INTO external_running_routes SELECT user_id,?,source_id,started_at_ms,ended_at_ms,distance_m,geometry_json,public_geometry_json,shared,south,north,west,east FROM external_running_routes WHERE route_id=?`,i.toString(16).padStart(64,'0'),'a'.repeat(64));
+    const c=await community();expect(c.data.routes).toHaveLength(50);expect(c.data.truncated).toBe(true);
+    expect((await(await req('/routes/community?south=36&north=36.2&west=140&east=140.2')).json() as any).routes).toEqual([]);
+  });
+  it('enforces50route quota, idempotent replacement is private, CSV and Health Connect preserve routes',async()=>{
+    let rev=await enable();await req('/routes','POST',routePayload(rev));rev++;await req('/routes/'+'a'.repeat(64),'PUT',{revision:rev,shared:true});rev++;
+    await req('/routes','POST',routePayload(rev));rev++;expect((await routes()).routes).toHaveLength(1);expect((await community()).data.routes).toEqual([]);
+    await req('/sync','PUT',snapshot(rev));rev++;expect((await routes()).routes).toHaveLength(1);
+    await req('/import','PUT',{provider:'runkeeper_csv',revision:rev,records:[]});rev++;expect((await routes()).routes).toHaveLength(1);
+    for(let i=0;i<49;i++)sql(`INSERT INTO external_running_routes SELECT user_id,?,source_id,started_at_ms,ended_at_ms,distance_m,geometry_json,public_geometry_json,shared,south,north,west,east FROM external_running_routes WHERE route_id=?`,i.toString(16).padStart(64,'0'),'a'.repeat(64));
+    expect((await req('/routes','POST',routePayload(rev,{route_id:'b'.repeat(64)}))).status).toBe(409);expect((await routes()).routes).toHaveLength(50);
+    expect((await req('/routes','POST',routePayload(rev))).status).toBe(200);
+  });
+  it.each([false,true])('does not resurrect GPX across concurrent withdrawal and stale replay (%s)',async reverse=>{
+    const rev=await enable();const tasks=reverse?['route','withdraw']:['withdraw','route'];const result=await Promise.all(tasks.map(t=>t==='route'?req('/routes','POST',routePayload(rev)):req('/consent','PUT',{revision:rev,enabled:false})));expect(result.map(r=>r.status).sort()).toEqual([200,409]);
+    const latest=await view();if(latest.enabled)await req('/consent','PUT',{revision:latest.revision,enabled:false});
+    expect((await routes()).routes).toEqual([]);expect((await community()).data.routes).toEqual([]);await enable();expect((await req('/routes','POST',routePayload(rev))).status).toBe(409);
+  });
+  it('restricts deletion to owner, prevents replay and leaves every game table unchanged',async()=>{
+    const before=one('SELECT * FROM users WHERE id=?',owner);let rev=await enable();await req('/routes','POST',routePayload(rev));rev++;
+    expect((await req('/routes/'+'a'.repeat(64),'DELETE',{revision:rev},other)).status).toBe(409);
+    expect((await req('/routes/'+'a'.repeat(64),'DELETE',{revision:rev})).status).toBe(200);expect((await req('/routes','POST',routePayload(rev))).status).toBe(409);expect((await routes()).routes).toEqual([]);
+    expect(one('SELECT * FROM users WHERE id=?',owner)).toEqual(before);for(const table of ['territories','running_sessions','team_battle_run_scores','running_course_completions','external_running_records','running_place_passages'])expect(one('SELECT COUNT(*) n FROM '+table).n).toBe(0);
+  });
+  it('rolls back failed inserts and clears expired/cascaded geometry',async()=>{
+    const rev=await enable();native.exec("CREATE TRIGGER reject_route BEFORE INSERT ON external_running_routes WHEN NEW.route_id='"+'b'.repeat(64)+"' BEGIN SELECT RAISE(ABORT,'fixture');END");expect((await req('/routes','POST',routePayload(rev,{route_id:'b'.repeat(64)}))).status).toBe(500);expect((await routes()).revision).toBe(rev);
+    expect((await req('/routes','POST',routePayload(rev))).status).toBe(200);now+=31*86400000;expect((await routes()).routes).toEqual([]);await purgeExternalRunning(db,now);expect(one('SELECT COUNT(*) n FROM external_running_routes').n).toBe(0);
+    now-=31*86400000;await req('/routes','POST',routePayload(rev+1));sql('DELETE FROM users WHERE id=?',owner);expect(one('SELECT COUNT(*) n FROM external_running_routes').n).toBe(0);expect(all('PRAGMA foreign_key_check')).toEqual([]);
+  });
 });
 afterEach(()=>{native?.close();vi.restoreAllMocks();});
 suite('external health running: private reference-only actual SQL',()=>{
