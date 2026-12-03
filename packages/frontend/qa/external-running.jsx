@@ -7,9 +7,9 @@ import '../src/index.css';
 if(window.PhysiProofHealth)throw new Error('この架空データ画面は実際のネイティブアプリでは使用しません。');
 let fail=false,denied=false;
 const makeRecords=()=>{const now=Date.now();return [
- {record_id:'fake-watch-1',source_id:'example.watch',started_at_ms:now-3600000,ended_at_ms:now-1800000,distance_m:11000},
- {record_id:'fake-phone-copy',source_id:'example.phone',started_at_ms:now-3600000,ended_at_ms:now-1800000,distance_m:10900},
- {record_id:'fake-watch-2',source_id:'example.watch',started_at_ms:now-86400000,ended_at_ms:now-85000000,distance_m:4200},
+ {record_id:'fake-watch-1',source_id:'com.nike.plusgps',started_at_ms:now-3600000,ended_at_ms:now-1800000,distance_m:11000},
+ {record_id:'fake-phone-copy',source_id:'com.garmin.android.apps.connectmobile',started_at_ms:now-3600000,ended_at_ms:now-1800000,distance_m:10900},
+ {record_id:'fake-watch-2',source_id:'com.sec.android.app.shealth',started_at_ms:now-86400000,ended_at_ms:now-85000000,distance_m:4200},
 ]};
 const initial=()=>({enabled:true,revision:1,synced_at_ms:Date.now(),window_start_ms:Date.now()-EXTERNAL_RUNNING_WINDOW_MS,window_end_ms:Date.now(),records:makeRecords()});
 let data=initial();
@@ -27,7 +27,11 @@ window.fetch=async(input,options={})=>{
  }
  if(url.pathname==='/api/running/external/sync'){
   const p=JSON.parse(options.body);if(!data.enabled||p.revision!==data.revision)return json({error:'架空の設定競合'},409);
-  data={...data,...p,enabled:true,revision:data.revision+1,synced_at_ms:Date.now()};return json({success:true,revision:data.revision});
+  data={...data,...p,records:[...data.records.filter(r=>r.source_id==='file.runkeeper'),...p.records],enabled:true,revision:data.revision+1,synced_at_ms:Date.now()};return json({success:true,revision:data.revision});
+ }
+ if(url.pathname==='/api/running/external/import'){
+  const p=JSON.parse(options.body);if(!data.enabled||p.revision!==data.revision)return json({error:'架空の設定競合'},409);
+  data={...data,records:[...data.records.filter(r=>r.source_id!=='file.runkeeper'),...p.records],revision:data.revision+1,synced_at_ms:Date.now()};return json({success:true,revision:data.revision});
  }
  return json({error:'この確認画面では実行しません。'},503);
 };

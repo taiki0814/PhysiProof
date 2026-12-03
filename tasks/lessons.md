@@ -158,3 +158,7 @@
 - Failure mode: arbitrary-error sanitization collapsed every non-cancel Credential Manager failure into one generic message, and response parsing allowed only one of Google's documented credential types.
 - Detection signal: the physical phone failed after account selection; public client ID and the distributed APK's actual certificate matched Google Cloud. Emulator fixtures alone could not identify that phone's underlying SDK failure.
 - Prevention rule: use typed SDK parsing for documented Google response variants, whitelist fixed non-sensitive failure codes across the bridge, preserve nonce/signature checks, and request the updated phone's outcome/code before asserting the reported failure is resolved. Do not remove officially recommended context wrappers or publish OAuth/change scopes merely on speculation.
+
+## Independent external imports must not erase one another
+- Failure mode: a formerly single-source snapshot replacement would delete CSV records on Health Connect sync, and a reused component could let old asynchronous work adopt a newly logged-in account's token.
+- Prevention rule: reserve file-source IDs, replace only the matching import provider, guard the combined row ceiling in the same revision transaction, and pin account generations/authorization through every await. Parse files before an explicit confirmation, keep timezone/units explicit, discard unused fields, and retain reference-only scoring isolation.

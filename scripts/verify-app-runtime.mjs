@@ -87,6 +87,18 @@ try {
     '/running/external', '/auth/google/config', '/schedules']) {
     await verify('member read ' + path, path, runner);
   }
+  const externalNow=Date.now(),fileRun={source_id:'file.runkeeper',record_id:'synthetic-csv-run',started_at_ms:externalNow-7200000,ended_at_ms:externalNow-5400000,distance_m:5000};
+  const csvPayload=(revision,records=[fileRun])=>({provider:'runkeeper_csv',revision,records});
+  await verify('anonymous CSV denied','/running/external/import',null,401,'PUT',csvPayload(0));
+  await verify('CSV requires storage consent','/running/external/import',runner,409,'PUT',csvPayload(0));
+  await verify('external storage consent','/running/external/consent',runner,200,'PUT',{enabled:true,revision:0});
+  await verify('Runkeeper CSV saved on actual D1','/running/external/import',runner,200,'PUT',csvPayload(1));
+  await verify('Health Connect preserves CSV','/running/external/sync',runner,200,'PUT',{provider:'health_connect',revision:2,window_start_ms:externalNow-30*86400000,window_end_ms:externalNow,records:[{...fileRun,record_id:'synthetic-health-run',source_id:'com.nike.plusgps',started_at_ms:externalNow-3600000,ended_at_ms:externalNow-1800000}]});
+  await verify('both sources persist','/running/external',runner,200,'GET',undefined,data=>data.records.length===2);
+  await verify('CSV replay denied','/running/external/import',runner,409,'PUT',csvPayload(1));
+  await verify('CSV owner privacy','/running/external',outsider,200,'GET',undefined,data=>data.records.length===0);
+  await verify('withdraw CSV and Health Connect','/running/external/consent',runner,200,'PUT',{enabled:false,revision:3});
+  await verify('withdrawal deletes all external records','/running/external',runner,200,'GET',undefined,data=>!data.enabled&&data.records.length===0);
   const profile = { name: '[検証専用] runner', avatar_id: 'default', age: 26, territory_map_visibility: 'friends' };
   await verify('profile edit', '/users/me', runner, 200, 'PUT', profile);
   await verify('body values save', '/users/me/vitals', runner, 200, 'PUT', { height: 170, current_weight: 65, target_weight: 64, gender: 'other' });

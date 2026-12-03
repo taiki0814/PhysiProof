@@ -2,7 +2,7 @@ import {Hono} from 'hono';
 import {HTTPException} from 'hono/http-exception';
 import {zValidator} from '@hono/zod-validator';
 import type {D1Database} from '@cloudflare/workers-types';
-import {externalRunningConsentSchema,externalRunningSnapshotSchema,externalRunningViewSchema,EXTERNAL_RUNNING_WINDOW_MS} from '@my-app/shared';
+import {externalRunningConsentSchema,externalRunningSnapshotSchema,externalRunningViewSchema,externalRunningFileImportSchema,EXTERNAL_RUNNING_WINDOW_MS,RUNKEEPER_FILE_SOURCE} from '@my-app/shared';
 import {firebaseAuth} from '../middleware/auth';
 type Env={Bindings:{DB:D1Database};Variables:{firebaseUser:{sub:string}}};
 export const externalRunningRoutes=new Hono<Env>()
@@ -46,13 +46,29 @@ export const externalRunningRoutes=new Hono<Env>()
     const user=c.get('firebaseUser').sub,p=c.req.valid('json'),db=c.env.DB,now=Date.now(),operation=crypto.randomUUID();
     if(Math.abs(now-p.window_end_ms)>5*60*1000)return c.json({error:'取り込みが古くなりました。端末の時刻・権限を確認し、再同期してください。'},400);
     const result=await db.batch([
-      db.prepare(`UPDATE external_running_links SET revision=revision+1,operation_id=?,synced_at_ms=?,window_start_ms=?,window_end_ms=? WHERE user_id=? AND enabled=1 AND revision=?`)
-        .bind(operation,now,p.window_start_ms,p.window_end_ms,user,p.revision),
-      db.prepare(`DELETE FROM external_running_records WHERE user_id=? AND EXISTS(SELECT 1 FROM external_running_links WHERE user_id=? AND operation_id=?)`).bind(user,user,operation),
+      db.prepare(`UPDATE external_running_links SET revision=revision+1,operation_id=?,synced_at_ms=?,window_start_ms=?,window_end_ms=? WHERE user_id=? AND enabled=1 AND revision=?
+        AND (SELECT COUNT(*) FROM external_running_records WHERE user_id=? AND source_id=? AND started_at_ms>=?)+?<=500`)
+        .bind(operation,now,p.window_start_ms,p.window_end_ms,user,p.revision,user,RUNKEEPER_FILE_SOURCE,now-EXTERNAL_RUNNING_WINDOW_MS,p.records.length),
+      db.prepare(`DELETE FROM external_running_records WHERE user_id=? AND source_id<>? AND EXISTS(SELECT 1 FROM external_running_links WHERE user_id=? AND operation_id=?)`).bind(user,RUNKEEPER_FILE_SOURCE,user,operation),
       db.prepare(`INSERT INTO external_running_records(user_id,source_id,record_id,started_at_ms,ended_at_ms,distance_m)
         SELECT ?,json_extract(value,'$.source_id'),json_extract(value,'$.record_id'),json_extract(value,'$.started_at_ms'),json_extract(value,'$.ended_at_ms'),json_extract(value,'$.distance_m')
         FROM json_each(?) WHERE EXISTS(SELECT 1 FROM external_running_links WHERE user_id=? AND operation_id=? AND enabled=1)`)
         .bind(user,JSON.stringify(p.records),user,operation),
     ]);
-    return result[0].meta.changes?c.json({success:true,revision:p.revision+1}):c.json({error:'連携が解除されたか、別画面で更新されています。再読み込みしてください。'},409);
+    return result[0].meta.changes?c.json({success:true,revision:p.revision+1}):c.json({error:'連携の変更または合計500件の上限により保存できません。再読み込みしてください。'},409);
+  })
+  .put('/import',zValidator('json',externalRunningFileImportSchema),async c=>{
+    const user=c.get('firebaseUser').sub,p=c.req.valid('json'),db=c.env.DB,now=Date.now(),operation=crypto.randomUUID();
+    if(p.records.some(r=>r.started_at_ms<now-EXTERNAL_RUNNING_WINDOW_MS||r.ended_at_ms>now))return c.json({error:'直近30日の完了したランニングだけを取り込めます。ファイルを選び直してください。'},400);
+    const result=await db.batch([
+      db.prepare(`UPDATE external_running_links SET revision=revision+1,operation_id=?,synced_at_ms=?,window_start_ms=?,window_end_ms=? WHERE user_id=? AND enabled=1 AND revision=?
+        AND (SELECT COUNT(*) FROM external_running_records WHERE user_id=? AND source_id<>? AND started_at_ms>=?)+?<=500`)
+        .bind(operation,now,now-EXTERNAL_RUNNING_WINDOW_MS,now,user,p.revision,user,RUNKEEPER_FILE_SOURCE,now-EXTERNAL_RUNNING_WINDOW_MS,p.records.length),
+      db.prepare(`DELETE FROM external_running_records WHERE user_id=? AND source_id=? AND EXISTS(SELECT 1 FROM external_running_links WHERE user_id=? AND operation_id=?)`).bind(user,RUNKEEPER_FILE_SOURCE,user,operation),
+      db.prepare(`INSERT INTO external_running_records(user_id,source_id,record_id,started_at_ms,ended_at_ms,distance_m)
+        SELECT ?,json_extract(value,'$.source_id'),json_extract(value,'$.record_id'),json_extract(value,'$.started_at_ms'),json_extract(value,'$.ended_at_ms'),json_extract(value,'$.distance_m')
+        FROM json_each(?) WHERE EXISTS(SELECT 1 FROM external_running_links WHERE user_id=? AND operation_id=? AND enabled=1)`)
+        .bind(user,JSON.stringify(p.records),user,operation),
+    ]);
+    return result[0].meta.changes?c.json({success:true,revision:p.revision+1}):c.json({error:'連携の変更または合計500件の上限により保存できません。再読み込みしてください。'},409);
   });

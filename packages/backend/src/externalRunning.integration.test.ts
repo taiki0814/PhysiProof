@@ -29,6 +29,56 @@ beforeEach(async()=>{
 });
 afterEach(()=>{native?.close();vi.restoreAllMocks();});
 suite('external health running: private reference-only actual SQL',()=>{
+  const fileRecord=(p={})=>record({source_id:'file.runkeeper',...p});
+  const filePayload=(revision:number,records=[fileRecord()])=>({provider:'runkeeper_csv',revision,records});
+  it('imports consented CSV privately and isolates replacement from Health Connect in both directions',async()=>{
+    expect((await req('/import','PUT',filePayload(0),null)).status).toBe(401);
+    expect((await req('/import','PUT',filePayload(0))).status).toBe(409);
+    let rev=await enable();const file=fileRecord(),health=record();
+    expect((await req('/import','PUT',filePayload(rev,[file]))).status).toBe(200);rev++;
+    expect((await req('/sync','PUT',snapshot(rev,[health]))).status).toBe(200);rev++;
+    expect((await view()).records).toHaveLength(2);
+    expect((await req('/import','PUT',filePayload(rev,[{...file,distance_m:6000}]))).status).toBe(200);rev++;
+    expect((await view()).records).toEqual(expect.arrayContaining([health,{...file,distance_m:6000}]));
+    expect((await req('/import','PUT',filePayload(rev-1,[file]))).status).toBe(409);
+    expect((await req('/import','PUT',filePayload(rev,[{...file,distance_m:6000}]))).status).toBe(200);rev++;
+    expect((await view()).records).toHaveLength(2);expect((await view(other)).records).toEqual([]);
+    expect((await req('/sync','PUT',snapshot(rev,[]))).status).toBe(200);expect((await view()).records).toHaveLength(1);
+  });
+  it('rejects CSV source spoofing, forged game fields, duplicates, future/expired data without mutation',async()=>{
+    const rev=await enable(),before=await view(),a=fileRecord();
+    for(const payload of [filePayload(rev,[record()]),{...filePayload(rev),team_id:'forged'},filePayload(rev,[{...a,steps:123}]),filePayload(rev,[a,a]),filePayload(rev,[{...a,ended_at_ms:now+1}]),filePayload(rev,[{...a,started_at_ms:now-EXTERNAL_RUNNING_WINDOW_MS-1}])])expect((await req('/import','PUT',payload)).status).toBe(400);
+    expect((await req('/sync','PUT',snapshot(rev,[a]))).status).toBe(400);expect(await view()).toEqual(before);
+  });
+  it('enforces the500-record combined ceiling atomically for either provider',async()=>{
+    let rev=await enable();const health=Array.from({length:499},()=>record()),file=fileRecord();
+    expect((await req('/sync','PUT',snapshot(rev,health))).status).toBe(200);rev++;
+    expect((await req('/import','PUT',filePayload(rev,[file]))).status).toBe(200);rev++;
+    const before=await view();expect(before.records).toHaveLength(500);
+    expect((await req('/import','PUT',filePayload(rev,[file,fileRecord()]))).status).toBe(409);
+    expect((await req('/sync','PUT',snapshot(rev,[...health,record()]))).status).toBe(409);expect(await view()).toEqual(before);
+  });
+  it('guards concurrent provider writers and deletes both providers on withdrawal',async()=>{
+    let rev=await enable();const result=await Promise.all([req('/import','PUT',filePayload(rev)),req('/sync','PUT',snapshot(rev))]);
+    expect(result.map(r=>r.status).sort()).toEqual([200,409]);rev++;
+    expect((await req('/consent','PUT',{enabled:false,revision:rev})).status).toBe(200);
+    expect((await view()).records).toEqual([]);expect((await req('/import','PUT',filePayload(rev))).status).toBe(409);
+  });
+  it('rolls back failed CSV writes and never modifies gameplay or lifetime mileage',async()=>{
+    let rev=await enable();const a=fileRecord(),user=one('SELECT * FROM users WHERE id=?',owner);expect((await req('/import','PUT',filePayload(rev,[a]))).status).toBe(200);rev++;
+    const before=await view();
+    native.exec("CREATE TRIGGER fixture_reject_csv BEFORE INSERT ON external_running_records WHEN NEW.record_id='bad-file' BEGIN SELECT RAISE(ABORT,'fixture failure');END");
+    expect((await req('/import','PUT',filePayload(rev,[fileRecord({record_id:'bad-file'})]))).status).toBe(500);expect(await view()).toEqual(before);
+    expect(one('SELECT * FROM users WHERE id=?',owner)).toEqual(user);
+    for(const table of ['running_sessions','territories','team_battle_run_scores','running_course_completions'])expect(one('SELECT COUNT(*) n FROM '+table).n).toBe(0);
+  });
+  it.each([false,true])('does not restore CSV after concurrent consent withdrawal (reverse=%s)',async reverse=>{
+    const rev=await enable(),operations=reverse?['import','consent']:['consent','import'];
+    const responses=await Promise.all(operations.map(kind=>kind==='import'?req('/import','PUT',filePayload(rev)):req('/consent','PUT',{enabled:false,revision:rev})));
+    expect(responses.map(r=>r.status).sort()).toEqual([200,409]);
+    const latest=await view();if(latest.enabled)expect((await req('/consent','PUT',{enabled:false,revision:latest.revision})).status).toBe(200);
+    expect((await req('/import','PUT',filePayload(rev))).status).toBe(409);expect((await view()).records).toEqual([]);
+  });
   it('requires real sessions and explicit separate default-off storage consent',async()=>{
     for(const [path,method,body] of [['','GET',undefined],['/consent','PUT',{enabled:true,revision:0}],['/sync','PUT',snapshot(0)]] as const)expect((await req(path,method,body,null)).status).toBe(401);
     expect(await view()).toMatchObject({enabled:false,revision:0,records:[],synced_at_ms:null});

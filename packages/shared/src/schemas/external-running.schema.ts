@@ -1,6 +1,7 @@
 import {z} from 'zod';
 
 export const EXTERNAL_RUNNING_WINDOW_MS=30*24*60*60*1000;
+export const RUNKEEPER_FILE_SOURCE='file.runkeeper';
 export const externalRunningRecordSchema=z.object({
   record_id:z.string().min(1).max(128),
   source_id:z.string().regex(/^[A-Za-z0-9_.]+$/).min(1).max(255),
@@ -18,9 +19,16 @@ export const externalRunningSnapshotSchema=z.object({
   const ids=new Set<string>();
   for(const r of p.records){
     if(r.started_at_ms<p.window_start_ms||r.ended_at_ms>p.window_end_ms)c.addIssue({code:'custom',message:'取り込み期間外の走行です。'});
+    if(r.source_id===RUNKEEPER_FILE_SOURCE)c.addIssue({code:'custom',message:'ファイル取込用の提供元はHealth Connectでは使えません。'});
     const id=JSON.stringify([r.source_id,r.record_id]);
     if(ids.has(id))c.addIssue({code:'custom',message:'同じ外部記録が重複しています。'});ids.add(id);
   }
+});
+export const externalRunningFileImportSchema=z.object({
+  provider:z.literal('runkeeper_csv'),revision:z.number().int().nonnegative(),
+  records:z.array(externalRunningRecordSchema.refine(r=>r.source_id===RUNKEEPER_FILE_SOURCE,'提供元が不正です。')).max(500),
+}).strict().superRefine((p,c)=>{
+  const ids=new Set<string>();for(const r of p.records){if(ids.has(r.record_id))c.addIssue({code:'custom',message:'同じ記録が重複しています。'});ids.add(r.record_id);}
 });
 export const externalRunningViewSchema=z.object({
   enabled:z.boolean(),revision:z.number().int().nonnegative(),synced_at_ms:z.number().int().nullable(),
