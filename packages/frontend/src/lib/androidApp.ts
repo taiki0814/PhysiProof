@@ -23,6 +23,15 @@ export async function createAndroidProof() {
 
 let installed: AppBridge | undefined;
 const pending = new Map<string, { bridge: AppBridge; finish: (data?: Record<string, unknown>, error?: Error) => void }>();
+const googleErrors: Record<string,string> = {
+  google_no_credential:'Googleアカウントの認証情報を取得できませんでした。端末のGoogleアカウントとGoogle Play開発者サービスを確認してください。（G01）',
+  google_provider:'端末のGoogle認証サービスを利用できません。Google Play開発者サービスを更新して再試行してください。（G02）',
+  google_unsupported:'この端末環境はGoogle認証に対応していません。AndroidとGoogle Play開発者サービスを確認してください。（G03）',
+  google_interrupted:'Google認証が中断されました。アプリを開いた状態で再試行してください。（G04）',
+  google_configuration:'Googleログインのアプリ登録と署名設定を確認する必要があります。表示コードを管理者に伝えてください。（G05）',
+  google_credential:'Googleの認証結果を読み取れませんでした。アプリとGoogle Play開発者サービスを更新してください。（G06）',
+  google_unknown:'Googleアカウントの認証に失敗しました。アプリを開き直して再試行し、続く場合は表示コードと端末の機種を管理者に伝えてください。（G07）',
+};
 type AppCommand = 'signin' | 'website' | 'capabilities' | 'google_signin' | 'cancel_google_signin' | 'google_signout'
   | 'notifications_status' | 'notifications_request' | 'notifications_bind' | 'notifications_clear';
 
@@ -42,7 +51,7 @@ export async function androidAppCommand(command: AppCommand, data: Record<string
         const entry = pending.get(reply.id);
         if (!entry || entry.bridge !== bridge) return;
         // Native errors are not trusted to contain user-visible text (or credentials).
-        if (reply.error) entry.finish(undefined, new Error(reply.error === 'cancelled' || reply.error === 'Googleログインを中止しました。' ? 'Googleログインをキャンセルしました。' : 'アプリで操作を完了できませんでした。もう一度お試しください。'));
+        if (reply.error) entry.finish(undefined, new Error(reply.error === 'cancelled' || reply.error === 'Googleログインを中止しました。' ? 'Googleログインをキャンセルしました。' : (typeof reply.error==='string' && Object.prototype.hasOwnProperty.call(googleErrors,reply.error) ? googleErrors[reply.error] : 'アプリで操作を完了できませんでした。もう一度お試しください。')));
         else if (reply.data && typeof reply.data === 'object' && !Array.isArray(reply.data)) entry.finish(reply.data);
       } catch { /* Unrecognized replies do not complete an app request. */ }
     };

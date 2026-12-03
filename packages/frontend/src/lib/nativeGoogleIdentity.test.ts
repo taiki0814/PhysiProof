@@ -160,6 +160,20 @@ describe('native Google identity boundary', () => {
     expect(sent).toHaveLength(0);
   });
 
+  it.each(['google_no_credential','google_provider','google_unsupported','google_interrupted','google_configuration','google_credential','google_unknown'])('shows a fixed actionable category for %s',async code=>{
+    const native=installBridge();
+    const result=requestNativeGoogleIdentity(challenge);
+    native.reply(native.sent[0].id,{error:code});
+    await expect(result).rejects.toThrow(/（G0[1-7]）/);
+  });
+
+  it.each(['__proto__','constructor','google_unknown private account/token'])('does not expose unrecognized provider details %s',async code=>{
+    const native=installBridge();
+    const result=requestNativeGoogleIdentity(challenge);
+    native.reply(native.sent[0].id,{error:code});
+    await expect(result).rejects.toThrow('アプリで操作を完了できませんでした。');
+  });
+
   it('cancels the original message ID and ignores its late replies during a newer request', async () => {
     const native = installBridge();
     const controller = new AbortController();

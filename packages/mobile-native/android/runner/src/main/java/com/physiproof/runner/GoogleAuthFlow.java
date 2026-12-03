@@ -21,6 +21,7 @@ final class GoogleAuthFlow {
         void onCancel(Runnable cancellation);
         void success(String credential);
         void failure(boolean cancelled);
+        default void failure(String code) { failure(false); }
     }
 
     interface Provider {
@@ -143,6 +144,14 @@ final class GoogleAuthFlow {
             pending = null;
             cancellation = null;
             reply.error(cancelled ? CANCELLED : ERROR);
+        }
+
+        @Override public void failure(String code) {
+            if (!isActive()) return;
+            pending = null;
+            cancellation = null;
+            // Only fixed public categories may cross the WebView boundary.
+            reply.error(code != null && code.matches("google_(no_credential|provider|unsupported|interrupted|configuration|credential|unknown)") ? code : ERROR);
         }
     }
 }

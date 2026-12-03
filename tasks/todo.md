@@ -1,3 +1,11 @@
+# Android physical Google account selection failure (2026-12-03)
+
+- [x] Locate generic error and check public production client ID against Android constant.
+- [ ] Verify configured Android package/certificate and Google OAuth account settings; identify post-account-selection failure.
+- [ ] Fix confirmed cause, add safe actionable errors where needed, test without weakening nonce/signature checks; commit/push/deploy and package same-key APK if native code changes.
+
+User reports failure after choosing a Google account. FoopeApp maps all non-cancel native errors to the reported generic Japanese message, so the current message does not identify a provider/configuration failure. Public production client ID matches GoogleAuthFlow.CLIENT_ID. MutableContextWrapper is explicitly recommended in current AndroidX documentation, so do not remove it on speculation. Existing GoogleCredentialProvider instrumentation uses a synthetic credential, not live Google authorization. Google Cloud requires organization reauthentication before the Android OAuth record can be inspected. No root cause confirmed yet; no runtime code change made.
+
 # Performance baseline and lighter startup (2026-12-02)
 
 - [x] Measure reproducible production-build entry/route payload and APK size; audit native GPS/network/wake behavior.

@@ -169,6 +169,18 @@ public class GoogleAuthFlowTest {
         assertEquals(1, thrown.replies);
     }
 
+    @Test public void exposesOnlyFixedErrorCategoriesAndIgnoresStaleFailure() {
+        Harness h = new Harness();
+        RecordingReply first = h.signIn("first");
+        h.provider.calls.get(0).completion.failure("google_credential");
+        assertEquals("google_credential", first.error);
+        RecordingReply second = h.signIn("second");
+        h.provider.calls.get(0).completion.failure("google_unknown");
+        assertNull(second.error);
+        h.provider.calls.get(1).completion.failure("private account/token");
+        assertEquals(GoogleAuthFlow.ERROR, second.error);
+    }
+
     @Test public void rejectsMissingAndOversizedProviderTokens() {
         for (String token : new String[]{null, "", "x".repeat(8001)}) {
             Harness h = new Harness();
