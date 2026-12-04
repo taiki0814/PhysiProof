@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import client from '../lib/hc';
+import FoopeMark from '../components/FoopeMark';
 import { useRunTelemetry } from '../lib/useRunTelemetry';
 import {useRouteProposal} from '../lib/useRouteProposal';
 import { hasNativeRunBridge, nativeRunCommand } from '../lib/nativeRun';
@@ -1072,9 +1073,12 @@ const Dashboard: React.FC = () => {
 
       {/* --- Compact Top Bar --- */}
       <div className="pp-top-bar">
-        <h1 style={{ fontSize: '1.25rem', fontWeight: '900', margin: 0, background: 'linear-gradient(45deg, #00ff88, #00d4ff)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.02em' }}>
+        <div style={{display:'flex',alignItems:'center',gap:8,flexShrink:0}}>
+        <FoopeMark size={36}/>
+        <h1 className="pp-brand-title" style={{ fontSize: '1.25rem', fontWeight: '900', margin: 0, background: 'linear-gradient(45deg, #00ff88, #00d4ff)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.02em' }}>
           foope
         </h1>
+        </div>
 
         {/* Desktop-only tabs */}
         <div className="pp-desktop-tabs" style={{ display: 'none', gap: '0.5rem' }}>
@@ -1083,7 +1087,7 @@ const Dashboard: React.FC = () => {
           )}
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
+        <div className="pp-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
           <NotificationsCenter currentUser={currentUser} />
 
           <button
@@ -1101,6 +1105,7 @@ const Dashboard: React.FC = () => {
           {currentUser.role === 'admin' && (
             <Link
               to="/admin"
+              className="pp-compact-action" aria-label="管理画面" title="管理画面"
               style={{
                 color: '#ff007f',
                 textDecoration: 'none',
@@ -1117,16 +1122,17 @@ const Dashboard: React.FC = () => {
               onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(255,0,127,0.2)'}
               onMouseLeave={e => e.currentTarget.style.backgroundColor = 'rgba(255,0,127,0.08)'}
             >
-              <AppIcon name="admin" /> 管理画面
+              <AppIcon name="admin" /> <span className="pp-header-action-label">管理画面</span>
             </Link>
           )}
           <button
             onClick={handleLogout}
+            className="pp-compact-action" aria-label="ログアウト" title="ログアウト"
             style={{ backgroundColor: 'rgba(255,68,68,0.1)', color: '#ff4444', border: '1px solid rgba(255,68,68,0.2)', fontSize: '0.75rem', fontWeight: 'bold', cursor: 'pointer', padding: '4px 10px', borderRadius: '8px', transition: '0.2s', WebkitTapHighlightColor: 'transparent' }}
             onMouseEnter={e => e.currentTarget.style.backgroundColor = 'rgba(255,68,68,0.2)'}
             onMouseLeave={e => e.currentTarget.style.backgroundColor = 'rgba(255,68,68,0.1)'}
           >
-            ログアウト
+            <span className="pp-header-action-label">ログアウト</span><span className="pp-header-action-short" aria-hidden="true"><AppIcon name="logout"/></span>
           </button>
         </div>
       </div>

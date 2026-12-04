@@ -9,5 +9,5 @@
         <item name="android:windowBackground">#121416</item>
         <item name="android:windowActionModeOverlay">true</item>
     </style>
-    <color name="launcher_background">#141719</color>
+    <color name="launcher_background">#FFFFFF</color>
 </resources>

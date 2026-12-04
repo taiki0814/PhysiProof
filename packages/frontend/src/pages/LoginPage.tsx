@@ -5,6 +5,7 @@ import { loginSchema, signupSchema, type LoginRequest, type SignupRequest } from
 import { useNavigate, useLocation } from 'react-router-dom';
 import client from '../lib/hc';
 import AppIcon from '../components/AppIcon';
+import FoopeMark from '../components/FoopeMark';
 import GoogleSignIn from '../components/GoogleSignIn';
 import { restoreAuthSession } from '../lib/authSession';
 import { androidLoginReturn } from '../lib/androidApp';
@@ -106,6 +107,7 @@ const LoginPage: React.FC = () => {
         boxShadow: '0 20px 80px rgba(0,0,0,0.8), 0 0 40px rgba(0,255,136,0.02)',
         boxSizing: 'border-box'
       }}>
+        <div style={{display:'flex',justifyContent:'center'}}><FoopeMark size={80}/></div>
         <h1 style={{ 
           fontSize: '2.2rem',
           fontWeight: '900',

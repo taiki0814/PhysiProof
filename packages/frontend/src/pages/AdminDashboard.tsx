@@ -3,6 +3,7 @@ import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { Link } from 'react-router-dom';
 import client from '../lib/hc';
+import FoopeMark from '../components/FoopeMark';
 import { escapeMapText } from '../lib/mapText';
 import { DASHBOARD_MENUS } from '../lib/dashboardMenus';
 import { ACHIEVEMENT_DEFINITIONS } from '@my-app/shared';
@@ -895,7 +896,7 @@ const AdminDashboard: React.FC = () => {
       <header className="pp-admin-header">
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <span style={{ fontSize: '1.5rem' }}><AppIcon name="admin" /></span>
+            <FoopeMark size={40}/>
             <h1>foope <span>管理画面</span></h1>
           </div>
           <div className="pp-admin-header-description">運用管理・不正検知・システム統計</div>

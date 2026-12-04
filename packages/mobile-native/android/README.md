@@ -1,5 +1,7 @@
 # foope Android試作アプリ
 
+2026-12-04: 0.3.6（versionCode10）で完成した青い足跡/赤いインクのアイコンを反映。白背景とadaptive mask用の余白を付け、Android13以降のテーマアイコンにも対応する。アイコンはAPK内の素材なので、同じ署名・パッケージIDの新APKを上書き更新する。Web版のアイコン/ロゴはページ再読み込みで更新できる。原画は`packages/frontend/public/brand/foope-mark.svg`、生成は`node scripts/generate-brand-icons.mjs`。署名やGoogleログイン設定は変更しない。
+
 GPS走行と、対応端末の実測歩数を取得するAndroid用ホスト。既存の`app/`内のKotlin試作とは分離した`runner`モジュールをビルドする。既存試作は削除していない。iOS版は含まない。
 
 ## ビルド・試す

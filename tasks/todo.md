@@ -942,6 +942,13 @@ Acceptance: a public, registration-free donor page accepts the donor's own GPX o
 - [x] Shared contracts, migration0052, bounded/rate-limited APIs, moderated feed, hashed-key withdrawal and geometry-free replay tombstones.
 - [x] Donor page/export explanation/manage link, administrator review and plain GPX guidance.
 - [x] Actual SQL privacy/consent/moderation/races/expiry/limits/no-score tests; actual Worker155checks; synthetic-file donor/admin real UI at320/390px. Link copy verified; download completion unverified due browser tool timeout.
-- [ ] In progress: final build, documentation, commit/push and production verification. All1378 regressions, startup10 and root/backend types passed.
+- [x] Build/types/regressions and implementation commit/push d82dac3. GitHub deployment47251548934 and verification47251548878 succeeded. Production index-BPGXr14_.js/page RouteContributionPage-KL_-j-RV.js match reviewed build; public page/privacy headers and invalid-upload400, admin/community401, health200 verified with no production routes submitted.
 
 Working notes: current import policy retains completed tracks from last30days. Pending files expire at7days or original30day window; published/hidden tracks retain only the original30day window. Public upload bounded96KB JSON/1000points; raw2MB XML parsed locally. Rate metadata: global100 uploads/UTCday,5/hour per short-lived hashed network address; no raw address saved and no new third-party CAPTCHA. Donor self-declaration is not proof of identity; administrator review and global capacity bounds remain essential. Withdrawal must race safely with approval and never resurrect deleted rows. No real production donor submissions for QA.
+# Supplied foope application icon (2026-12-04)
+
+Acceptance: preserve the user's SVG artwork/colors/proportions. Add white square padding for legibility and safe Android masks. Replace Web favicon/touch icon and login/dashboard/admin brand marks, plus native adaptive/themed launcher resources. Keep package ID, signing key and auth settings unchanged. Deliver an updateable APK0.3.6 with versionCode10; no billing/store publication.
+
+- [x] Read/inspect the provided SVG, retain canonical source and generate Web SVG/PNG/Android vectors deterministically with existing sharp.
+- [x] Original SVG/raster/adaptive source inspected. Actual login/admin/dashboard with isolated synthetic D1 at320px shows intact brand, accessible controls and no overflow. Root typecheck and Web build passed.
+- [ ] In progress: commit/push/deploy and Android CI compile/emulator, preserve pilot signer and deliver0.3.6 APK.
