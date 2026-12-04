@@ -29,4 +29,8 @@
 - 実UIの架空現在地・モック経路で5.5km生成、同意未チェック拒否、タブ移動/計測中の保持、終了時の線分3→0、削除・再生成失敗時の維持、取消/走行終了/ユーザー変更後の遅い結果の破棄、再読み込み消去を確認。320/390/1280pxと説明ポップオーバーを確認し、一時viewportを戻した。Android実機GPS/バックグラウンド復帰と実走行は未検証。ネイティブ変更・追加権限・APK更新は不要。
 
 ## 反映状況
-実装`0545a4b`をmainへコミット・プッシュ済み。最終root/backend型検査・本番API指定ビルド・起動10テストと画面修正確認も成功。GitHubのpush workflowは当該コミットでまだ実行が確認できず、Cloudflareへの直接migrationは7403（権限不足）で拒否された。以前の範囲（user/account read・Workers write）のOAuth更新は完了したが、D1操作は引き続き拒否。本番移行はD1/Pagesの書込権限の明示許可待ち。課金・有料プランへの変更は行わず、migration/バックエンドより先にフロントエンドを公開しない。現時点で本番サイトの機能は旧版のまま。
+実装`0545a4b`をmainへコミット・プッシュし、本番反映を確認済み。[GitHubの検証](https://github.com/taiki0814/PhysiProof/actions/runs/47242105244)と[デプロイ](https://github.com/taiki0814/PhysiProof/actions/runs/47242105454)が成功。最終root/backend型検査・本番API指定ビルド・起動10テストと画面修正確認も成功している。
+
+ユーザーの明示承認後、D1/Pages書込を既存Wranglerへ追加した。アカウントは読取権限のみで、課金設定・有料プラン・カード登録を変更していない。待機中にGitHubの自動反映が完了していたため、直接migration再確認は追加適用なし。移行管理表でも`0051_route_proposal_limits.sql`を確認し、重複の手動デプロイは行っていない。
+
+公開HTML/JSの読み取り専用確認で、レビュー済み`index-Dbcm2sCi.js`と`Dashboard-CDcfKhe9.js`内の距離提案・削除・表示期限の画面コードを確認。HTML/JS/healthはいずれも200、匿名の提案POSTは401かつno-store。検証のために実ユーザーの現在地・走行・同意設定を送信/変更していない。既存AndroidはWeb画面を開き直して更新でき、再インストールは不要。実機GPS・実走行は未検証。
