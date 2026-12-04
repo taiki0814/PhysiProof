@@ -1,5 +1,11 @@
 # foope Android試作アプリ
 
+## APKの配布方針
+
+- 新規インストールと更新の両方に使える、単体の完全版APKを1本で渡す。過去バージョンの事前インストール、差分APK、複数の分割APKの追加操作を必要としない。今後の配布も同じ方針とする（2026-12-04ユーザー指定）。
+- 現在の `output/android/foope-0.3.6.apk` も新規・更新共通。foopeが入っていない端末にはこの1本をインストールする。既存ユーザーは同じAPKで上書き更新し、アプリの削除は不要。
+- Android8以上と対応WebViewが必要。Web画面・サーバー機能を利用するためインターネット接続が必要であり、APKだけでオフライン動作する構成ではない。
+
 2026-12-04: 0.3.6（versionCode10）で完成した青い足跡/赤いインクのアイコンを反映。白背景とadaptive mask用の余白を付け、Android13以降のテーマアイコンにも対応する。アイコンはAPK内の素材なので、同じ署名・パッケージIDの新APKを上書き更新する。Web版のアイコン/ロゴはページ再読み込みで更新できる。原画は`packages/frontend/public/brand/foope-mark.svg`、生成は`node scripts/generate-brand-icons.mjs`。署名やGoogleログイン設定は変更しない。
 
 検証済み更新APK：`output/android/foope-0.3.6.apk`（5,833,901bytes）。SHA256 `c640211c6b368e3517e8964b174b98d6622c7019cefe15c88a23446d0ad1fcad`、署名証明書SHA256 `5b1c056c7583702e17346aa7de6f6db891ff22a5f91763f93fcc4b8a532b7fd2`（従来と同じ）。[ビルド・Android8/15起動検証](https://github.com/taiki0814/PhysiProof/actions/runs/47253342757)成功、CI成果物のハッシュを照合してから既存の配布鍵でv2/v3署名を検証した。実機での上書き更新は未確認。アプリをアンインストールせず、このAPKで更新する。
