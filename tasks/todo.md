@@ -951,4 +951,4 @@ Acceptance: preserve the user's SVG artwork/colors/proportions. Add white square
 
 - [x] Read/inspect the provided SVG, retain canonical source and generate Web SVG/PNG/Android vectors deterministically with existing sharp.
 - [x] Original SVG/raster/adaptive source inspected. Actual login/admin/dashboard with isolated synthetic D1 at320px shows intact brand, accessible controls and no overflow. Root typecheck and Web build passed.
-- [ ] In progress: commit/push/deploy and Android CI compile/emulator, preserve pilot signer and deliver0.3.6 APK.
+- [x] Commit/push fe730d7. Production deploy47253342592 and regression verification47253342667 succeeded. Android47253342757 passed API26/API35 compile/unit/signature/launch/bridge checks; CI artifact ZIP/APK hashes verified. Re-signed0.3.6 with existing pilot certificate5b1c056c...b7fd2 and verified v2/v3. Deliver output/android/foope-0.3.6.apk (5833901bytes, SHA256 c640211c6b368e3517e8964b174b98d6622c7019cefe15c88a23446d0ad1fcad). Public login200 and all6SVG/PNG files match local SHA256; index-BZdQf_PA.js matches final build. No physical-device update test/store publication/billing.
