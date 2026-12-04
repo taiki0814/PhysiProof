@@ -126,6 +126,23 @@ try {
   await verify('GPX deleted from public feed',gpxFeed,outsider,200,'GET',undefined,d=>d.routes.length===0);
   await verify('GPX revoke storage','/running/external/consent',runner,200,'PUT',{enabled:false,revision:8});
   await verify('GPX stale replay denied','/running/external/routes',runner,409,'POST',gpx);
+  // Registration-free donors: synthetic routes only, actual Worker + D1.
+  const donation={id:randomUUID(),deletion_hash:createHash('sha256').update('d'.repeat(64)).digest('hex'),source_id:'file.runkeeper',started_at_ms:gpx.started_at_ms,ended_at_ms:gpx.ended_at_ms,segments:gpx.segments,ownership_confirm:true,storage_consent:true,public_consent:true,consent_version:1};
+  const capability={id:donation.id,deletion_key:'d'.repeat(64)};
+  await verify('donation consent required','/route-contributions',null,400,'POST',{...donation,public_consent:false});
+  await verify('donation accepted without registration','/route-contributions',null,201,'POST',donation);
+  await verify('donation retry idempotent','/route-contributions',null,200,'POST',donation);
+  await verify('donation pending is not public',gpxFeed,outsider,200,'GET',undefined,d=>d.routes.length===0);
+  await verify('donation review requires administrator','/admin/route-contributions',runner,403);
+  await verify('donation administrative list','/admin/route-contributions',admin,200,'GET',undefined,d=>d.routes.length===1&&!JSON.stringify(d).includes('deletion_hash'));
+  await verify('donation publication','/admin/route-contributions/'+donation.id,admin,200,'PUT',{revision:0,decision:'publish'});
+  await verify('donation public protected geometry',gpxFeed,outsider,200,'GET',undefined,d=>d.routes.length===1&&d.routes[0].origin==='contributed'&&d.routes[0].segments[0][0][1]>139.005&&!JSON.stringify(d).includes(donation.id));
+  await verify('donation wrong capability rejected','/route-contributions/status',null,404,'POST',{...capability,deletion_key:'f'.repeat(64)});
+  await verify('donation capability reads status','/route-contributions/status',null,200,'POST',capability,d=>d.status==='published');
+  await verify('donation withdrawal','/route-contributions/withdraw',null,200,'POST',capability);
+  await verify('donation withdrawn from feed',gpxFeed,outsider,200,'GET',undefined,d=>d.routes.length===0);
+  await verify('donation deleted upload retry denied','/route-contributions',null,410,'POST',donation);
+  await verify('donation stale approval denied','/admin/route-contributions/'+donation.id,admin,409,'PUT',{revision:1,decision:'publish'});
   const referenceInput={start:[35,139],target_m:5000,located_at_ms:Date.now(),location_consent:true};
   await verify('route proposal anonymous denied','/running/route-proposal',null,401,'POST',referenceInput);
   await verify('route proposal location consent required','/running/route-proposal',runner,400,'POST',{...referenceInput,location_consent:false});

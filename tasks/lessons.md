@@ -170,3 +170,7 @@
 ## Temporary route generation needs real Worker and parent-lifetime checks
 - Failure mode: Node fetch accepts redirect:error but workerd rejects it before any network request, so mocked Node-only tests reported success while actual Workers could never route. A map-tab-local state would also lose a proposal during navigation; a late generation could restore it after run end.
 - Prevention: use redirect:manual and reject redirects without following them; exercise actual workerd with deterministic outbound fixtures and one non-personal public-coordinate provider sample. Keep proposal state only in the Dashboard parent, invalidate pending generations on delete/end/account change and pin tokens. Use the installed Hono client's init.signal option, preserve the prior proposal on regeneration failure, and never log/store coordinate-bearing errors or claim generative AI when only pedestrian distance search is used.
+## Capability-based anonymous uploads must survive deletion races (2026-12-04)
+- Failure mode: physically deleting an anonymous submission lets an uncertain upload retry recreate the same route after withdrawal.
+- Detection signal: race submit retry / moderator approval with donor withdrawal using actual serialized SQL transactions, then replay the original upload.
+- Prevention rule: insert a geometry-free, expiring UUID tombstone in the same transaction as deletion; guard insertion against tombstones and make approval UPDATE-only with revision checks. Never return hashes or capabilities to the shared map.

@@ -8,6 +8,7 @@ import {claimRouteBudget,generateRouteProposal} from './services/routeProposals'
 import app from './index';
 import {issueSession} from './services/authSession';
 import {purgeExternalRunning} from './services/externalRunningRetention';
+import {contributionHash,purgeRouteContributions} from './routes/routeContributions';
 let SQLite:any;try{SQLite=createRequire(import.meta.url)('node:sqlite').DatabaseSync;}catch{}
 const suite=SQLite?describe:describe.skip,owner=randomUUID(),other=randomUUID();
 let native:any,tokens:Record<string,string>,queue:Promise<unknown>,now:number;
@@ -24,6 +25,10 @@ const enable=async(user=owner)=>{const v=await view(user),r=await req('/consent'
 const routePayload=(revision:number,p={})=>({revision,storage_consent:true,route_id:'a'.repeat(64),source_id:'file.runkeeper',started_at_ms:now-7200000,ended_at_ms:now-3600000,segments:[Array.from({length:41},(_,i)=>[35,139+i*.001])],...p});
 const routes=async(user=owner)=>await(await req('/routes','GET',undefined,user)).json() as any;
 const community=async(user:string|null=other)=>{const r=await req('/routes/community?south=34.9&north=35.1&west=138.9&east=139.2','GET',undefined,user);return {response:r,data:await r.json() as any};};
+const contribution=(path='',body?:unknown,ip='192.0.2.1')=>app.request('/api/route-contributions'+path,{method:'POST',headers:{'Content-Type':'application/json','CF-Connecting-IP':ip},body:JSON.stringify(body)},{DB:db} as any);
+const review=(path='',method='GET',body?:unknown,user:string|null=owner)=>app.request('/api/admin/route-contributions'+path,{method,headers:{'Content-Type':'application/json',...(user?{Authorization:'Bearer '+tokens[user]}:{})},body:body===undefined?undefined:JSON.stringify(body)},{DB:db} as any);
+const donorKey='d'.repeat(64);
+const donorPayload=async(offset=0)=>({id:randomUUID(),deletion_hash:await contributionHash(donorKey),source_id:'file.runkeeper',started_at_ms:now-7200000,ended_at_ms:now-3600000,segments:[Array.from({length:41},(_,i)=>[35+offset*.001,139+i*.001])],ownership_confirm:true,storage_consent:true,public_consent:true,consent_version:1});
 beforeEach(async()=>{
   if(!SQLite)return;native=new SQLite(':memory:');native.exec('PRAGMA foreign_keys=ON');queue=Promise.resolve();
   const dir=new URL('../migrations/',import.meta.url);for(const f of readdirSync(dir).filter(f=>/^\d{4}.*\.sql$/.test(f)).sort())native.exec(readFileSync(new URL(f,dir),'utf8'));
@@ -85,6 +90,59 @@ suite('GPX private storage and explicitly shared geometry: actual SQL',()=>{
   });
 });
 afterEach(()=>{native?.close();vi.restoreAllMocks();vi.unstubAllGlobals();});
+suite('registration-free contributed routes: real SQL, consent and moderation',()=>{
+  it('stores masked geometry only, pending until admin publishes; withdrawal removes it from feed and blocks retries',async()=>{
+    const p=await donorPayload(),before=one('SELECT * FROM users WHERE id=?',owner);
+    expect((await contribution('',p)).status).toBe(201);const row=one('SELECT * FROM route_contributions');
+    expect(row.public_geometry_json).not.toBe(JSON.stringify(p.segments));expect(JSON.parse(row.public_geometry_json)[0][0]).not.toEqual(p.segments[0][0]);
+    expect(row.deletion_hash).not.toBe(donorKey);expect(Object.keys(row)).not.toContain('started_at_ms');expect((await community()).data.routes).toEqual([]);
+    expect((await review('', 'GET',undefined,null)).status).toBe(401);expect((await review()).status).toBe(403);
+    sql("UPDATE users SET role='admin' WHERE id=?",owner);
+    const list=await(await review()).json() as any;expect(list.routes).toHaveLength(1);expect(JSON.stringify(list)).not.toContain('deletion_hash');
+    expect((await review('/'+p.id,'PUT',{revision:0,decision:'publish'})).status).toBe(200);
+    const feed=(await community()).data;expect(feed.routes).toHaveLength(1);expect(feed.routes[0].origin).toBe('contributed');expect(externalRoutePublicViewSchema.safeParse(feed).success).toBe(true);
+    for(const hidden of [p.id,donorKey,p.deletion_hash,'consented_at_ms','expires_at_ms'])expect(JSON.stringify(feed)).not.toContain(hidden);
+    const key={id:p.id,deletion_key:donorKey};expect((await contribution('/status',key)).status).toBe(200);
+    expect((await contribution('/withdraw',key)).status).toBe(200);expect((await community()).data.routes).toEqual([]);expect((await contribution('',p)).status).toBe(410);
+    expect((await review('/'+p.id,'PUT',{revision:1,decision:'publish'})).status).toBe(409);
+    expect(one('SELECT COUNT(*) n FROM route_contributions').n).toBe(0);expect(one('SELECT * FROM users WHERE id=?',owner)).toEqual({...before,role:'admin'});
+    for(const table of ['territories','running_sessions','team_battle_run_scores','running_course_completions','external_running_records','running_place_passages'])expect(one('SELECT COUNT(*) n FROM '+table).n).toBe(0);
+  });
+  it('requires explicit current consent, safe route and bounded request; wrong keys cannot discover/delete',async()=>{
+    const p=await donorPayload();for(const bad of [{...p,ownership_confirm:false},{...p,storage_consent:false},{...p,public_consent:false},{...p,consent_version:0},{...p,source_id:'watch.app'},{...p,shared:true},{...p,ended_at_ms:now+1},{...p,started_at_ms:now-31*86400000},{...p,segments:[[[35,139],[36,140]]]},{...p,segments:[[[35,139],[35,139.001]]]}])expect((await contribution('',bad)).status).toBe(400);
+    expect((await contribution('',{...p,extra:'x'.repeat(100000)})).status).toBe(413);expect(one('SELECT COUNT(*) n FROM route_contributions').n).toBe(0);
+    await contribution('',p);for(const path of ['/status','/withdraw']){expect((await contribution(path,{id:p.id,deletion_key:'e'.repeat(64)})).status).toBe(404);expect((await contribution(path,{id:p.id})).status).toBe(400);}
+    expect(one('SELECT COUNT(*) n FROM route_contributions').n).toBe(1);
+  });
+  it('supports uncertain-upload retries without quota use, duplicate copies, resurrection or stale approval',async()=>{
+    const p=await donorPayload();expect((await contribution('',p)).status).toBe(201);const used=one("SELECT used FROM route_contribution_limits WHERE key='global'").used;
+    expect((await contribution('',p)).status).toBe(200);expect(one("SELECT used FROM route_contribution_limits WHERE key='global'").used).toBe(used);
+    expect((await contribution('',{...p,id:randomUUID()})).status).toBe(409);expect((await contribution('',{...p,deletion_hash:'f'.repeat(64)})).status).toBe(409);
+    sql("UPDATE users SET role='admin' WHERE id=?",owner);expect((await review('/'+p.id,'PUT',{revision:0,decision:'hide'})).status).toBe(200);expect((await review('/'+p.id,'PUT',{revision:0,decision:'publish'})).status).toBe(409);
+    expect((await contribution('',p)).status).toBe(200);expect((await community()).data.routes).toEqual([]);
+    expect((await review('/'+p.id,'PUT',{revision:1,decision:'delete'})).status).toBe(200);expect((await contribution('',p)).status).toBe(410);
+  });
+  it('serializes concurrent approval/withdrawal and retry/withdrawal without restoring a deleted route',async()=>{
+    sql("UPDATE users SET role='admin' WHERE id=?",owner);const p=await donorPayload();await contribution('',p);
+    await Promise.all([review('/'+p.id,'PUT',{revision:0,decision:'publish'}),contribution('/withdraw',{id:p.id,deletion_key:donorKey}),contribution('',p)]);
+    expect(one('SELECT COUNT(*) n FROM route_contributions').n).toBe(0);expect((await community()).data.routes).toEqual([]);expect((await contribution('',p)).status).toBe(410);
+  });
+  it('enforces durable network/global limits and rolling expiry without a per-request IP row after global exhaustion',async()=>{
+    for(let i=0;i<5;i++)expect((await contribution('',await donorPayload(i))).status).toBe(201);
+    expect((await contribution('',await donorPayload(6))).status).toBe(429);
+    sql("UPDATE route_contribution_limits SET used=100 WHERE key='global'");const size=one('SELECT COUNT(*) n FROM route_contribution_limits').n;
+    expect((await contribution('',await donorPayload(7),'192.0.2.9')).status).toBe(429);expect(one('SELECT COUNT(*) n FROM route_contribution_limits').n).toBe(size);
+    now+=86400000;expect((await contribution('',await donorPayload(8),'192.0.2.9')).status).toBe(201);
+    now+=8*86400000;expect((await contribution('/status',{id:one('SELECT id FROM route_contributions LIMIT 1').id,deletion_key:donorKey})).status).toBe(404);await purgeRouteContributions(db,now);expect(one('SELECT COUNT(*) n FROM route_contributions').n).toBe(0);
+  });
+  it('paginates admin review, retains hidden state and excludes expired published routes even before cleanup',async()=>{
+    sql("UPDATE users SET role='admin' WHERE id=?",owner);const p=await donorPayload();await contribution('',p);
+    for(let i=0;i<30;i++)sql(`INSERT INTO route_contributions(id,deletion_hash,fingerprint,source_id,public_geometry_json,consent_version,consented_at_ms,expires_at_ms,south,north,west,east) SELECT ?,deletion_hash,?,source_id,public_geometry_json,consent_version,consented_at_ms,expires_at_ms,south,north,west,east FROM route_contributions WHERE id=?`,randomUUID(),String(i),p.id);
+    const page=await(await review()).json() as any;expect(page.routes).toHaveLength(25);expect(page.next_before).toBeGreaterThan(0);expect((await(await review('?before='+page.next_before)).json() as any).routes).toHaveLength(6);
+    await review('/'+p.id,'PUT',{revision:0,decision:'publish'});now+=8*86400000;expect((await community()).data.routes).toHaveLength(1);await purgeRouteContributions(db,now);expect(one('SELECT COUNT(*) n FROM route_contributions').n).toBe(1);
+    await review('/'+p.id,'PUT',{revision:1,decision:'hide'});expect((await community()).data.routes).toEqual([]);await review('/'+p.id,'PUT',{revision:2,decision:'publish'});now+=23*86400000;expect((await community()).data.routes).toEqual([]);await purgeRouteContributions(db,now);expect(one('SELECT COUNT(*) n FROM route_contributions').n).toBe(0);
+  });
+});
 suite('external health running: private reference-only actual SQL',()=>{
   const fileRecord=(p={})=>record({source_id:'file.runkeeper',...p});
   // Requests intentionally include malformed records to exercise validation.

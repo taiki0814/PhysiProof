@@ -14,7 +14,7 @@ const client = hc<AppType>(API_BASE_URL, {
     const path = new URL(String(url), 'http://localhost').pathname;
     const isPublicGoogleAuth = /^\/api\/auth\/google\/(config|challenge|signin)\/?$/.test(path);
     const isPublicAndroidAuth = /^\/api\/auth\/android\/(start|[a-f0-9-]+(?:\/exchange)?)\/?$/i.test(path);
-    const isPublicAuth = isPublicGoogleAuth || isPublicAndroidAuth;
+    const isPublicAuth = isPublicGoogleAuth || isPublicAndroidAuth || /^\/api\/route-contributions(?:\/|$)/.test(path);
     const accessToken = isPublicAuth ? null : localStorage.getItem('physiproof_access_token');
 
     const headers = new Headers({ 'Content-Type': 'application/json' });

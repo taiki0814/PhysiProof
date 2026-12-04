@@ -14,10 +14,13 @@ export const externalRouteRoutes=new Hono<Env>()
   })
   .get('/community',zValidator('query',externalRouteBoundsSchema),async c=>{
     const b=c.req.valid('query');
-    const rows=await c.env.DB.prepare(`SELECT r.source_id,r.public_geometry_json FROM external_running_routes r JOIN external_running_links l ON l.user_id=r.user_id
+    const now=Date.now();
+    const rows=await c.env.DB.prepare(`SELECT r.source_id,r.public_geometry_json,'member' AS origin,r.started_at_ms AS sort_time,r.route_id AS sort_id FROM external_running_routes r JOIN external_running_links l ON l.user_id=r.user_id
       WHERE r.shared=1 AND l.enabled=1 AND r.started_at_ms>=? AND r.south<=? AND r.north>=? AND r.west<=? AND r.east>=?
-      ORDER BY r.started_at_ms DESC,r.route_id LIMIT 51`).bind(Date.now()-EXTERNAL_RUNNING_WINDOW_MS,b.north,b.south,b.east,b.west).all<{source_id:string;public_geometry_json:string}>();
-    return c.json({routes:rows.results.slice(0,50).map((r,key)=>({key,source_id:r.source_id,segments:JSON.parse(r.public_geometry_json) as ExternalRouteGeometry})),truncated:rows.results.length>50});
+      UNION ALL SELECT source_id,public_geometry_json,'contributed',consented_at_ms,id FROM route_contributions
+      WHERE status='published' AND expires_at_ms>? AND south<=? AND north>=? AND west<=? AND east>=?
+      ORDER BY sort_time DESC,sort_id LIMIT 51`).bind(now-EXTERNAL_RUNNING_WINDOW_MS,b.north,b.south,b.east,b.west,now,b.north,b.south,b.east,b.west).all<{source_id:string;public_geometry_json:string;origin:'member'|'contributed'}>();
+    return c.json({routes:rows.results.slice(0,50).map((r,key)=>({key,source_id:r.source_id,origin:r.origin,segments:JSON.parse(r.public_geometry_json) as ExternalRouteGeometry})),truncated:rows.results.length>50});
   })
   .post('/',zValidator('json',externalRouteImportSchema),async c=>{
     const p=c.req.valid('json'),user=c.get('firebaseUser').sub,db=c.env.DB,now=Date.now(),op=crypto.randomUUID();

@@ -4,6 +4,7 @@ import client from '../lib/hc';
 import {importGpx,GPX_MAX_BYTES,type GpxPreview} from '../lib/gpxImport';
 import ExternalRoutePreview from './ExternalRoutePreview';
 import InfoHint from './InfoHint';
+import GpxGuide from './GpxGuide';
 export default function ExternalRoutesPanel({userId,enabled,onChanged}:{userId:string;enabled:boolean;onChanged:()=>Promise<void>}){
   const [data,setData]=useState<ExternalRouteOwnerView|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(''),[busy,setBusy]=useState(false);
   const [file,setFile]=useState<File|null>(null),[source,setSource]=useState<ExternalRouteImport['source_id']>('file.runkeeper');
@@ -25,14 +26,15 @@ export default function ExternalRoutesPanel({userId,enabled,onChanged}:{userId:s
     assert(v);if(!r.ok)throw new Error('変更できませんでした。再読み込みしてお試しください。');await saved(v);setConfirm(null);setNotice(kind==='delete'?'GPXを削除しました。':kind==='share'?'保護した経路を共有しました。':'経路を非公開にしました。');
   });
   const chosen=data?.routes.find(r=>r.route_id===selected);
-  return <section className="pp-external-routes" aria-label="GPXルート・共有設定"><header><h3>GPXルート</h3><InfoHint label="GPXと共有ルール" text="本人が提供した経路だけを取り込みます。初期状態は非公開です。共有するとログインした利用者全員の共有ルートマップに表示されます。各区間の始点・終点から500m以内と、そこを横切る線分は除外しますが、住所や行動の推測を完全には防げません。名前・正確な走行日時は共有しません。公開済みデータの閲覧者による保存までは取り消せません。保存は直近30日・50件まで。ゲーム成績・距離合計・統計に加算しません。"/></header>
-    <p className="pp-external-note">自分で出力したGPXを地図に表示。自動同期ではありません。CSV・Health Connectの距離には合算しません。</p>
+  return <section className="pp-external-routes" aria-label="走行ルートファイル（GPX）・共有設定"><header><h3>走行ルートファイル（GPX）</h3><InfoHint label="GPXと共有ルール" text="本人が提供した経路だけを取り込みます。初期状態は非公開です。共有するとログインした利用者全員の共有ルートマップに表示されます。各区間の始点・終点から500m以内と、そこを横切る線分は除外しますが、住所や行動の推測を完全には防げません。名前・正確な走行日時は共有しません。公開済みデータの閲覧者による保存までは取り消せません。保存は直近30日・50件まで。ゲーム成績・距離合計・統計に加算しません。"/></header>
+    <p className="pp-external-note">自分で書き出した走行ルートファイル（GPX）を地図に表示します。自動同期ではありません。CSV・Health Connectの距離には合算しません。</p>
+    <GpxGuide/><p><a href="/contribute-route" target="_blank" rel="noopener noreferrer">アカウントを持っていない方のルート提供はこちら</a></p>
     {error&&<p role="alert">{error}</p>}{notice&&<p role="status">{notice}</p>}
     <button type="button" disabled={busy} onClick={()=>void action(async v=>{await load(v);})}>GPX一覧を再読み込み</button>
     <details><summary>GPXを取り込む</summary>
       <a href="https://help.runkeeper.com/en/hc/how-to-export-your-runkeeper-data" target="_blank" rel="noopener noreferrer">Runkeeper公式のGPX出力手順</a>
       <div className="pp-external-import-fields"><label>提供元（本人申告）<select value={source} disabled={busy} onChange={e=>{reset();setSource(e.target.value as ExternalRouteImport['source_id']);}}><option value="file.runkeeper">Runkeeper</option><option value="file.gpx">その他のGPX</option></select></label><label>GPX（2MB以下・1走行）<input type="file" accept=".gpx,application/gpx+xml,application/xml,text/xml" disabled={busy} onChange={e=>{reset();setFile(e.target.files?.[0]??null);}}/></label></div>
-      <button type="button" disabled={busy||!file} onClick={inspect}>GPXの内容を確認</button>
+      <button type="button" disabled={busy||!file} onClick={inspect}>走行ルートファイル（GPX）の内容を確認</button>
       {preview&&<div className="pp-external-import-preview"><p>{new Date(preview.started_at_ms).toLocaleString()} · 約{(preview.distance_m/1000).toFixed(2)}km</p><p className="pp-external-note">{preview.original_points}点 → 保存{preview.segments.flat().length}点。間引いた経路の概算距離です。背景地図を取得せずに確認できます。</p><ExternalRoutePreview segments={preview.segments} source={source}/>
         <label className="pp-external-consent"><input type="checkbox" checked={consent} disabled={busy} onChange={e=>setConsent(e.target.checked)}/><span>自分の走行経路であることを確認し、このGPS経路・走行日時をアカウントに保存することに同意します。保存直後は非公開です。</span></label>
         <button type="button" disabled={busy||!consent} onClick={save}>非公開でGPXを保存</button></div>}

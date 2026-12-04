@@ -28,6 +28,7 @@ import { runningPlaceRoutes, adminRunningPlaceRoutes } from './routes/runningPla
 import {runningCourseRoutes,profileCourseRoutes,courseRewardRoutes} from './routes/runningCourses';
 import {courseRewardStatements} from './services/runningCourses';
 import {externalRunningRoutes} from './routes/externalRunning';
+import {routeContributionRoutes,adminRouteContributionRoutes} from './routes/routeContributions';
 import {routeProposalRoutes} from './routes/routeProposals';
 import { mapChestRoutes } from './routes/mapChests';
 import { adminChestRewardRoutes } from './routes/adminChestRewards';
@@ -126,6 +127,8 @@ app.use('*', cors({
 }));
 
 const routes = androidApp
+  .route('/route-contributions',routeContributionRoutes)
+  .route('/admin/route-contributions',adminRouteContributionRoutes)
   .route('/auth/google', googleAuthRoutes)
   .route('/notifications/devices', notificationDeviceRoutes)
   .route('/map-chests', mapChestRoutes)

@@ -15,6 +15,7 @@ import NativeNotificationsProvider from './components/NativeNotificationsProvide
 const DevMenu = lazy(() => import('./pages/DevMenu'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const LoginPage = lazy(() => import('./pages/LoginPage'));
+const RouteContributionPage = lazy(() => import('./pages/RouteContributionPage'));
 const AndroidLoginPage = lazy(() => import('./pages/AndroidLoginPage'));
 const HealthCheck = lazy(() => import('./pages/HealthCheck'));
 const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
@@ -200,6 +201,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <Routes>
             <Route path="/" element={<Root />} />
             <Route path="/login" element={<LoginPage />} />
+            <Route path="/contribute-route" element={<RouteContributionPage />} />
             <Route path="/app-login" element={<AndroidLoginPage />} />
             <Route path="/dashboard" element={<AuthGuard><Dashboard /></AuthGuard>} />
             <Route path="/admin" element={<AdminGuard><AdminDashboard /></AdminGuard>} />

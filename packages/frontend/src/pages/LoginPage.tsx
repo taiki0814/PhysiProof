@@ -203,6 +203,7 @@ const LoginPage: React.FC = () => {
           onBusyChange={setGoogleBusy}
         />
  
+        <p style={{textAlign:'center',marginTop:24}}><a href="/contribute-route" style={{color:'#8ed7ff'}}>走行ルートを提供（登録不要）</a></p>
         <div style={{ marginTop: '2.2rem', textAlign: 'center', fontSize: '0.85rem' }}>
           <button 
             type="button"

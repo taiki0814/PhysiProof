@@ -22,7 +22,7 @@ export const externalRouteOwnerSchema=z.object({route_id:z.string(),source_id:ex
 export const externalRouteOwnerViewSchema=z.object({enabled:z.boolean(),revision:z.number().int(),routes:z.array(externalRouteOwnerSchema).max(50)});
 export const externalRoutePublicViewSchema=z.object({routes:z.array(z.object({
   // Ephemeral response-local key; no account or stable activity identifier.
-  key:z.number().int(),source_id:externalRouteSourceSchema,segments:externalRouteGeometrySchema,
+  key:z.number().int(),source_id:externalRouteSourceSchema,segments:externalRouteGeometrySchema,origin:z.enum(['member','contributed']).optional(),
 }).strict()).max(50),truncated:z.boolean()}).strict();
 export type ExternalRoutePoint=z.infer<typeof externalRoutePointSchema>;
 export type ExternalRouteGeometry=z.infer<typeof externalRouteGeometrySchema>;
