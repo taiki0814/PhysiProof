@@ -3,7 +3,8 @@ import {readFileSync,readdirSync} from 'node:fs';
 import {randomUUID} from 'node:crypto';
 import {beforeEach,afterEach,describe,it,expect,vi} from 'vitest';
 import type {D1Database} from '@cloudflare/workers-types';
-import {EXTERNAL_RUNNING_WINDOW_MS,externalRunningDisplay,getRunningTitleProgress,externalRouteMeters,externalRoutePublicViewSchema} from '@my-app/shared';
+import {EXTERNAL_RUNNING_WINDOW_MS,externalRunningDisplay,getRunningTitleProgress,externalRouteMeters,externalRoutePublicViewSchema,externalRouteDistance,routeProposalSchema} from '@my-app/shared';
+import {claimRouteBudget,generateRouteProposal} from './services/routeProposals';
 import app from './index';
 import {issueSession} from './services/authSession';
 import {purgeExternalRunning} from './services/externalRunningRetention';
@@ -83,7 +84,7 @@ suite('GPX private storage and explicitly shared geometry: actual SQL',()=>{
     now-=31*86400000;await req('/routes','POST',routePayload(rev+1));sql('DELETE FROM users WHERE id=?',owner);expect(one('SELECT COUNT(*) n FROM external_running_routes').n).toBe(0);expect(all('PRAGMA foreign_key_check')).toEqual([]);
   });
 });
-afterEach(()=>{native?.close();vi.restoreAllMocks();});
+afterEach(()=>{native?.close();vi.restoreAllMocks();vi.unstubAllGlobals();});
 suite('external health running: private reference-only actual SQL',()=>{
   const fileRecord=(p={})=>record({source_id:'file.runkeeper',...p});
   // Requests intentionally include malformed records to exercise validation.
@@ -214,5 +215,56 @@ suite('external health running: private reference-only actual SQL',()=>{
     await req('/sync','PUT',snapshot(await enable()));now+=EXTERNAL_RUNNING_WINDOW_MS;
     expect((await view()).records).toEqual([]);await purgeExternalRunning(db,now);expect(one('SELECT COUNT(*) n FROM external_running_records').n).toBe(0);
     sql('DELETE FROM users WHERE id=?',owner);expect(one('SELECT COUNT(*) n FROM external_running_links').n).toBe(0);expect(all('PRAGMA foreign_key_check')).toEqual([]);
+  });
+});
+
+suite('temporary route proposals: actual SQL budgets and no location persistence',()=>{
+  const input=()=>({start:[35,139] as [number,number],target_m:5000,located_at_ms:now,location_consent:true as const});
+  const proposalRequest=(body:unknown=input(),user:string|null=owner)=>app.request('/api/running/route-proposal',{method:'POST',headers:{'Content-Type':'application/json',...(user?{Authorization:'Bearer '+tokens[user]}:{})},body:JSON.stringify(body)},{DB:db} as any);
+  function providerReply(ratio=1,mode='walking'){
+    const s=input().start,dy=5000*ratio/4/111195,dx=dy/Math.cos(s[0]*Math.PI/180),coords:[number,number][]=[s,[s[0]+dy,s[1]],[s[0]+dy,s[1]+dx],[s[0],s[1]+dx],s];
+    return {code:'Ok',waypoints:Array.from({length:4},()=>({distance:0,location:[s[1],s[0]]})),routes:[{distance:externalRouteDistance([coords]),geometry:{type:'LineString',coordinates:coords.map(p=>[p[1],p[0]])},legs:Array.from({length:3},()=>({steps:[{mode}]}))}]};
+  }
+  it('requires valid auth, location consent, bounded input and a fresh GPS fix before any outbound call',async()=>{
+    const fetcher=vi.fn();vi.stubGlobal('fetch',fetcher);
+    expect((await proposalRequest(input(),null)).status).toBe(401);
+    for(const p of [{...input(),location_consent:false},{...input(),target_m:20001},{...input(),target_m:0},{...input(),start:[91,139]},{...input(),located_at_ms:now-61000},{...input(),located_at_ms:now+31000},{...input(),user_id:other}])expect((await proposalRequest(p)).status).toBe(400);
+    expect((await proposalRequest({padding:'x'.repeat(3000)})).status).toBe(413);expect(fetcher).not.toHaveBeenCalled();expect(one('SELECT COUNT(*) n FROM route_proposal_limits').n).toBe(0);
+  });
+  it('returns a pedestrian loop from fixed provider without saving any route/position/game data',async()=>{
+    const before=one('SELECT * FROM users WHERE id=?',owner);const fetcher=vi.fn(async (_url:RequestInfo|URL,_init?:RequestInit)=>Response.json(providerReply()));vi.stubGlobal('fetch',fetcher);
+    const r=await proposalRequest();expect(r.status).toBe(200);expect(r.headers.get('Cache-Control')).toContain('no-store');const data=routeProposalSchema.parse(await r.json());expect(data.within_target).toBe(true);expect(data.coordinates[0]).toEqual(input().start);expect(data.coordinates.at(-1)).toEqual(input().start);
+    expect(fetcher).toHaveBeenCalledTimes(1);expect(String(fetcher.mock.calls[0][0])).toContain('routing.openstreetmap.de/routed-foot/');
+    expect(one('SELECT * FROM users WHERE id=?',owner)).toEqual(before);for(const table of ['external_running_routes','running_sessions','territories','team_battle_run_scores','running_course_completions','external_running_records','running_place_passages'])expect(one('SELECT COUNT(*) n FROM '+table).n).toBe(0);
+    const persisted=JSON.stringify(all('SELECT * FROM route_proposal_limits'));expect(persisted).not.toContain('coordinates');expect(all('PRAGMA table_info(route_proposal_limits)').map((r:any)=>r.name)).toEqual(['key','user_id','next_at_ms','day_key','used']);
+  });
+  it('enforces shared provider pacing and independent user/day ceilings durably',async()=>{
+    await claimRouteBudget(db,owner,now);await expect(claimRouteBudget(db,owner,now)).rejects.toMatchObject({status:429});await claimRouteBudget(db,other,now);
+    await claimRouteBudget(db,null,now);await expect(claimRouteBudget(db,null,now+1099)).rejects.toMatchObject({status:429});await claimRouteBudget(db,null,now+1100);
+    for(let i=1;i<20;i++)await claimRouteBudget(db,owner,now+i*30000);await expect(claimRouteBudget(db,owner,now+21*30000)).rejects.toMatchObject({status:429});
+    await claimRouteBudget(db,owner,(Math.floor(now/86400000)+1)*86400000);expect(one('SELECT used FROM route_proposal_limits WHERE user_id=?',owner).used).toBe(1);
+    sql("UPDATE route_proposal_limits SET used=500,next_at_ms=0 WHERE key='provider'");await expect(claimRouteBudget(db,null,now+2000)).rejects.toMatchObject({status:429});
+  });
+  it('admits only one concurrent request and cascades only user metadata on account deletion',async()=>{
+    const result=await Promise.allSettled([claimRouteBudget(db,owner,now),claimRouteBudget(db,owner,now)]);expect(result.filter(r=>r.status==='fulfilled')).toHaveLength(1);await claimRouteBudget(db,null,now);sql('DELETE FROM users WHERE id=?',owner);expect(one('SELECT COUNT(*) n FROM route_proposal_limits WHERE user_id IS NOT NULL').n).toBe(0);expect(one("SELECT COUNT(*) n FROM route_proposal_limits WHERE key='provider'").n).toBe(1);
+  });
+  it('adjusts candidate distance, caps attempts and never accepts a wildly wrong route',async()=>{
+    let calls=0,clock=now;const fetcher=vi.fn(async()=>Response.json(providerReply(++calls===1?1.6:1)));
+    const result=await generateRouteProposal(db,input(),undefined,{fetcher,now:()=>clock,random:()=>.2,sleep:async ms=>{clock+=ms;}});expect(result.within_target).toBe(true);expect(fetcher).toHaveBeenCalledTimes(2);
+    sql('DELETE FROM route_proposal_limits');calls=0;await expect(generateRouteProposal(db,input(),undefined,{fetcher:async()=>{calls++;return Response.json(providerReply(2));},now:()=>clock,sleep:async ms=>{clock+=ms;}})).rejects.toMatchObject({status:503});expect(calls).toBe(3);
+  });
+  it('marks a usable approximate distance honestly and rejects ferries, car routes and invalid geometry',async()=>{
+    let clock=now;const p=await generateRouteProposal(db,input(),undefined,{fetcher:async()=>Response.json(providerReply(1.25)),now:()=>clock,sleep:async ms=>{clock+=ms;}});expect(p.within_target).toBe(false);
+    for(const mode of ['ferry','driving']){sql('DELETE FROM route_proposal_limits');await expect(generateRouteProposal(db,input(),undefined,{fetcher:async()=>Response.json(providerReply(1,mode)),now:()=>clock,sleep:async ms=>{clock+=ms;}})).rejects.toMatchObject({status:503});}
+    sql('DELETE FROM route_proposal_limits');const invalid=providerReply();invalid.routes[0].geometry.coordinates[1]=[0,0];await expect(generateRouteProposal(db,input(),undefined,{fetcher:async()=>Response.json(invalid),now:()=>clock,sleep:async ms=>{clock+=ms;}})).rejects.toMatchObject({status:503});
+  });
+  it('honors upstream cooldown with no retry or coordinates in errors',async()=>{
+    let calls=0;const fetcher=async()=>{calls++;return new Response('provider detail',{status:429,headers:{'Retry-After':'120'}});};
+    await expect(generateRouteProposal(db,input(),undefined,{fetcher,now:()=>now})).rejects.toMatchObject({status:429,retrySeconds:120});expect(calls).toBe(1);expect(one("SELECT next_at_ms FROM route_proposal_limits WHERE key='provider'").next_at_ms).toBe(now+120000);
+    await expect(claimRouteBudget(db,null,now+1000)).rejects.toMatchObject({status:429});
+  });
+  it('rejects oversized/malformed/downstream failures and stops after cancellation',async()=>{
+    const abort=new AbortController();abort.abort();const noCall=vi.fn();await expect(generateRouteProposal(db,input(),abort.signal,{fetcher:noCall})).rejects.toMatchObject({status:400});expect(noCall).not.toHaveBeenCalled();
+    for(const response of [new Response('x'.repeat(2*1024*1024+1)),new Response('broken JSON'),new Response('',{status:503}),new Response('',{status:302,headers:{Location:'https://untrusted.invalid/'}})]){sql('DELETE FROM route_proposal_limits');const fetcher=vi.fn(async (_url:RequestInfo|URL,options?:RequestInit)=>{expect(options?.redirect).toBe('manual');return response;});await expect(generateRouteProposal(db,input(),undefined,{fetcher})).rejects.toMatchObject({status:503});expect(fetcher).toHaveBeenCalledTimes(1);}
   });
 });

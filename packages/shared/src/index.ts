@@ -47,3 +47,4 @@ export * from './schemas/notification-device.schema';
 export * from './schemas/battery-benchmark.schema';
 export * from './schemas/external-route.schema';
 export * from './logic/externalRoutes';
+export * from './schemas/route-proposal.schema';

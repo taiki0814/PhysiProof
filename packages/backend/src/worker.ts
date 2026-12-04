@@ -10,6 +10,7 @@ export default {
   scheduled(_event:ScheduledController,env:Env,ctx:ExecutionContext){
     ctx.waitUntil(purgeRunningTelemetry(env.DB));
     ctx.waitUntil(purgeExternalRunning(env.DB));
+    ctx.waitUntil(env.DB.prepare("DELETE FROM route_proposal_limits WHERE user_id IS NOT NULL AND next_at_ms<?").bind(Date.now()-86400000).run());
     if (_event.cron === '*/5 * * * *') {
       // Save natural completions first; the drainer then recovers/enqueues saved
       // events and retries pending sends. Retention jobs remain independent.

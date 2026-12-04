@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import client from '../lib/hc';
 import { useRunTelemetry } from '../lib/useRunTelemetry';
+import {useRouteProposal} from '../lib/useRouteProposal';
 import { hasNativeRunBridge, nativeRunCommand } from '../lib/nativeRun';
 import { clearNativeGoogleIdentity } from '../lib/nativeGoogleIdentity';
 import { clearNativeNotifications } from '../lib/nativeNotifications';
@@ -274,6 +275,7 @@ const Dashboard: React.FC = () => {
   const [watchId, setWatchId] = useState<number | null>(null);
   const [activityMode, setActivityMode] = useState<ActivityMode>('personal');
   const [runningSessionId, setRunningSessionId] = useState<string | null>(null);
+  const routeProposal=useRouteProposal(currentUser?.uid??null,runningSessionId,isTracking);
   const [runningBattleId, setRunningBattleId] = useState<string | null>(null);
   const [runningChest, setRunningChest] = useState<MapChest | null>(null);
   const [courses,setCourses]=useState<RunningCourse[]>([]),[courseError,setCourseError]=useState(''),[selectedCourse,setSelectedCourse]=useState(''),[runningCourseId,setRunningCourseId]=useState<string|null>(null);
@@ -332,6 +334,7 @@ const Dashboard: React.FC = () => {
   };
 
   const clearRunSession = () => {
+    routeProposal.clear();
     motion.cancel();
     setRunningCourseId(null);
     setRunningChest(null);
@@ -1340,6 +1343,7 @@ const Dashboard: React.FC = () => {
             {/* Map Tab */}
             {activeTab === 'map' && (
               <MapView
+                proposalModel={routeProposal}
                 currentUser={currentUser}
                 activityMode={activityMode}
                 setActivityMode={(mode) => {

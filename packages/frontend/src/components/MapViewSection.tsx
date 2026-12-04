@@ -13,6 +13,8 @@ import BattleRulesHelp from './BattleRulesHelp';
 import MeasuredStepsCard from './MeasuredStepsCard';
 import MapTreasureChests from './MapTreasureChests';
 import ExternalRouteLayer from './ExternalRouteLayer';
+import RouteProposalPanel from './RouteProposalPanel';
+import type {RouteProposalModel} from '../lib/useRouteProposal';
 import type { RunStepSummary } from '@my-app/shared';
 import type {RunningCourse} from '@my-app/shared';
 import type {CompletedCourseDraft} from './RunningCoursesPanel';
@@ -39,6 +41,7 @@ const toggleButtonStyle = (active: boolean): React.CSSProperties => ({
 });
 
 export interface MapViewProps {
+  proposalModel?:RouteProposalModel;
   currentUser: { uid: string; name: string; avatar_id: string; avatar_image?: string | null; level?: number; xp?: number; team_id?: string | null; team_name?: string | null };
   activityMode: ActivityMode;
   setActivityMode: (mode: ActivityMode) => void;
@@ -73,6 +76,7 @@ export interface MapViewProps {
 }
 
 export const MapView: React.FC<MapViewProps> = ({
+  proposalModel,
   currentUser,
   activityMode,
   setActivityMode,
@@ -1179,6 +1183,7 @@ export const MapView: React.FC<MapViewProps> = ({
           ))}
         </div>
       </section>
+      {proposalModel&&<RouteProposalPanel key={currentUser.uid} map={mapInstance} model={proposalModel} tracking={isTracking||isSaving}/>}
       {activityMode === 'personal' && !mapBattleId && <ExternalRouteLayer key={currentUser.uid} map={mapInstance} userId={currentUser.uid} tracking={isTracking || isSaving}/>}
       {activityMode === 'personal' && <>
         <MapTreasureChests map={mapInstance} selected={isTracking || isSaving ? runningChest ?? null : selectedChest}

@@ -21,7 +21,18 @@ const runtime = new Miniflare({ modules: true, script: bundled.outputFiles[0].te
   host: '127.0.0.1', port: process.argv.includes('--serve') ? 8790 : 0,
   d1Databases: { DB: 'foope-system-qa' }, d1Persist: join(state, 'd1'),
   kvNamespaces: { UNIFORM_ASSETS_KV: 'foope-system-qa' }, kvPersist: join(state, 'kv'),
-  outboundService: () => new Response('External providers are disabled in this synthetic fixture', { status: 503 }),
+  outboundService: request => {
+    const url=new URL(request.url);
+    // Only the pedestrian route provider has a deterministic synthetic response.
+    // No request leaves this disposable runtime.
+    if(url.hostname==='routing.openstreetmap.de'&&url.pathname.startsWith('/routed-foot/route/v1/foot/')){
+      const points=url.pathname.split('/').at(-1).split(';').map(p=>p.split(',').map(Number));
+      const radians=n=>n*Math.PI/180;
+      const distance=points.slice(1).reduce((sum,b,i)=>{const a=points[i],h=Math.sin(radians(b[1]-a[1])/2)**2+Math.cos(radians(a[1]))*Math.cos(radians(b[1]))*Math.sin(radians(b[0]-a[0])/2)**2;return sum+6371000*2*Math.atan2(Math.sqrt(h),Math.sqrt(1-h));},0);
+      return Response.json({code:'Ok',waypoints:points.map(location=>({distance:0,location})),routes:[{distance,geometry:{type:'LineString',coordinates:points},legs:Array.from({length:3},()=>({steps:[{mode:'walking'}]}))}]});
+    }
+    return new Response('External providers are disabled in this synthetic fixture', { status: 503 });
+  },
   log: new Log(LogLevel.ERROR),
 });
 const cases = [];
@@ -115,6 +126,14 @@ try {
   await verify('GPX deleted from public feed',gpxFeed,outsider,200,'GET',undefined,d=>d.routes.length===0);
   await verify('GPX revoke storage','/running/external/consent',runner,200,'PUT',{enabled:false,revision:8});
   await verify('GPX stale replay denied','/running/external/routes',runner,409,'POST',gpx);
+  const referenceInput={start:[35,139],target_m:5000,located_at_ms:Date.now(),location_consent:true};
+  await verify('route proposal anonymous denied','/running/route-proposal',null,401,'POST',referenceInput);
+  await verify('route proposal location consent required','/running/route-proposal',runner,400,'POST',{...referenceInput,location_consent:false});
+  await verify('route proposal GPS freshness','/running/route-proposal',runner,400,'POST',{...referenceInput,located_at_ms:Date.now()-61000});
+  await verify('route proposal actual Worker response','/running/route-proposal',runner,200,'POST',referenceInput,d=>d.provider==='fossgis'&&d.within_target&&d.coordinates.length===4);
+  await verify('route proposal durable user cooldown','/running/route-proposal',runner,429,'POST',referenceInput);
+  const geometryColumns=await db.prepare('PRAGMA table_info(route_proposal_limits)').all();
+  assert.deepEqual(geometryColumns.results.map(r=>r.name),['key','user_id','next_at_ms','day_key','used']);
   const profile = { name: '[検証専用] runner', avatar_id: 'default', age: 26, territory_map_visibility: 'friends' };
   await verify('profile edit', '/users/me', runner, 200, 'PUT', profile);
   await verify('body values save', '/users/me/vitals', runner, 200, 'PUT', { height: 170, current_weight: 65, target_weight: 64, gender: 'other' });

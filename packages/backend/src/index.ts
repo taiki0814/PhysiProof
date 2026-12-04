@@ -28,6 +28,7 @@ import { runningPlaceRoutes, adminRunningPlaceRoutes } from './routes/runningPla
 import {runningCourseRoutes,profileCourseRoutes,courseRewardRoutes} from './routes/runningCourses';
 import {courseRewardStatements} from './services/runningCourses';
 import {externalRunningRoutes} from './routes/externalRunning';
+import {routeProposalRoutes} from './routes/routeProposals';
 import { mapChestRoutes } from './routes/mapChests';
 import { adminChestRewardRoutes } from './routes/adminChestRewards';
 import { chestResult, claimChest, readChestTier } from './services/mapChests';
@@ -130,6 +131,7 @@ const routes = androidApp
   .route('/map-chests', mapChestRoutes)
   .route('/admin/chest-rewards', adminChestRewardRoutes)
   .route('/running/external',externalRunningRoutes)
+  .route('/running/route-proposal',routeProposalRoutes)
   .route('/running/courses',runningCourseRoutes)
   .route('/running/rewards',courseRewardRoutes)
   .route('/profiles',profileCourseRoutes)
