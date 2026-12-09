@@ -359,6 +359,7 @@ Authorization: Bearer <accessToken>
 
 #### `GET /ranking`
 支配領域（面積）のランキングを取得します。
+各実データ行には `uniform`（sharedのUniformDesign、version1または2）を付けます。個人は着用中の個人用、チームは共通デザインです。未設定や非公開素材は標準服へ置き換えます。名前・アイコン・得点・検索・順位の扱いは従来どおりで、空状態の行にはユニフォームを付けません。詳細は `docs/uniform-ranking-location.md`。
 * **認証**: 不要
 * **クエリパラメータ**:
   * `period`: 領域獲得の時間帯絞り込み (`"morning"` | `"afternoon"` | `"night"` | `"all"`)。デフォルトは `"all"`。

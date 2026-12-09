@@ -995,3 +995,10 @@ Acceptance: individual rows show equipped personal outfits and team rows common 
 - [ ] Commit/push/deploy, verify production and refresh the home-PC handoff pointers for this later change.
 
 Results: 72files/1400tests passed, actual Worker/D1/KV155checks passed; final root/frontend types and production-API build passed. Targeted final21 includes startup10, actual SQLite8 and badge3. Actual components320/1280px: personal/team, legacy/Studio and fallback outfits visible, large scores/long names fit; team Studio pin38x44 inside44x60 marker. Synthetic move kept SVG ID and marker count1 while transform changed; team switch, heading and live tracking checked. No real GPS/run/production writes. Existing MapLibre large-chunk warning remains.
+
+# Automatic handoff Drive refresh (2026-12-09)
+
+User follow-up: automatically refresh the handoff Drive after each completed development task. Stable existing file IDs; preserve earlier sanitized chat records; no public sharing or saved Drive credentials.
+
+- [x] Persist the instruction in AGENTS.md and stable Drive file registry. Add portable package builder with prior-ZIP recovery, dynamic date/HEAD/current APK and sanitized per-task notes.
+- [ ] Build/verify latest package, replace the existing Drive ZIP and companion files, compare cloud checksum and record the result.
