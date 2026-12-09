@@ -992,13 +992,17 @@ Acceptance: individual rows show equipped personal outfits and team rows common 
 
 - [x] Shared ranking contract, bounded server enrichment and responsive thumbnails; persistent React portal for the map marker.
 - [x] Verify SQL selection/fallback/draft privacy and renderer/marker lifecycle, phone/desktop appearance, types/tests/build.
-- [ ] Commit/push/deploy, verify production and refresh the home-PC handoff pointers for this later change.
+- [x] Commit/push/deploy, verify production and refresh the home-PC handoff pointers for this later change.
 
 Results: 72files/1400tests passed, actual Worker/D1/KV155checks passed; final root/frontend types and production-API build passed. Targeted final21 includes startup10, actual SQLite8 and badge3. Actual components320/1280px: personal/team, legacy/Studio and fallback outfits visible, large scores/long names fit; team Studio pin38x44 inside44x60 marker. Synthetic move kept SVG ID and marker count1 while transform changed; team switch, heading and live tracking checked. No real GPS/run/production writes. Existing MapLibre large-chunk warning remains.
+
+Release: 08852d4 pushed. Deploy48211272120 and full verification48211272308 succeeded. Production index-CJjuf39y.js, Dashboard-BR8kMTFP.js and Dashboard-Bhlcnmbl.css match reviewed build; actual individual10/team5 API rows include uniforms without internal IDs. Both actual ranking views show10/5 outfit SVGs at390px with no horizontal overflow. No production writes. Hosted Android needs no new APK. Specs and current state included in the refreshed home-PC handoff.
 
 # Automatic handoff Drive refresh (2026-12-09)
 
 User follow-up: automatically refresh the handoff Drive after each completed development task. Stable existing file IDs; preserve earlier sanitized chat records; no public sharing or saved Drive credentials.
 
 - [x] Persist the instruction in AGENTS.md and stable Drive file registry. Add portable package builder with prior-ZIP recovery, dynamic date/HEAD/current APK and sanitized per-task notes.
-- [ ] Build/verify latest package, replace the existing Drive ZIP and companion files, compare cloud checksum and record the result.
+- [x] Build/verify latest package, replace the existing Drive ZIP and companion files, compare cloud checksum and record the result.
+
+Results: policy/portable builder091b2e5 and final note/clean-HEAD guard79ce81e committed/pushed. Built from79ce81e using previous sanitized archive and latest task note;590 ZIP entries/20,610,367bytes, all manifest SHA256 and CRC checks passed. Preserved5 initial chats plus task update notes and current complete0.3.6 APK; sensitive file/value checks passed. Updated all6 existing Drive IDs (ZIP, start guide, prompt, manifest, checksum, update note), renamed to「最新版」without changing links/sharing. Remote ZIP MD5 ff43157cd2dfb838c063e9c013639cb3 and size match local; SHA25644145419fb81c37eb867be87540e809b27ce56ec67f79a2bf28a1bc5d45c8f6f. Receipt-only documentation commits do not require repackaging identical application source. No scheduler, billing or new credentials.
