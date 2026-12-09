@@ -1,0 +1,113 @@
+/* Game decoration is separate from the shared layout and input rules. */
+.pp-app-shell {
+  background: radial-gradient(ellipse at 100% 0%, #39244655, transparent 42%), #10161e !important;
+}
+.pp-app-shell .pp-top-bar {
+  border-bottom-color: #5a4774 !important;
+  background: linear-gradient(105deg, #14252b, #171526 75%) !important;
+}
+.pp-app-shell .pp-top-bar::after {
+  display: block; content: ''; position: absolute; bottom: -1px; left: 0;
+  width: 104px; height: 3px; background: linear-gradient(90deg, #c7f36b 65%, #fb76bb 65%);
+  pointer-events: none;
+}
+.pp-run-hero {
+  position: relative; isolation: isolate; overflow: hidden;
+  border: 1px solid #6c8b58; border-radius: 20px 20px 34px 20px;
+  background: linear-gradient(120deg, #20382f, #162c33 57%, #32223c);
+  box-shadow: 0 6px 0 #080f19, inset 0 1px 0 #c7f36b22;
+}
+.pp-run-hero::before {
+  content: ''; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+  background: repeating-linear-gradient(135deg, #c7f36b 0 7px, transparent 7px 14px) top right / 76px 8px no-repeat,
+    linear-gradient(#8edceb08 1px, transparent 1px), linear-gradient(90deg, #8edceb08 1px, transparent 1px);
+  background-size: 76px 8px, 32px 32px, 32px 32px;
+}
+.pp-hero-territory {
+  position: absolute; z-index: -1; pointer-events: none;
+  width: min(70%, 560px); height: 100%; right: -55px; top: 0; opacity: .45;
+}
+.pp-hero-territory path { fill: #c7f36b0d; stroke: #c7f36b66; stroke-width: 2; }
+.pp-hero-territory path:nth-child(2) { fill: #8edceb0b; stroke: #8edceb55; }
+.pp-hero-territory path:nth-child(3) { fill: #fb76bb0d; stroke: #fb76bb66; }
+.pp-hero-territory .pp-hero-route { fill: none; stroke: #e2ffbe; stroke-width: 3; stroke-dasharray: 7 6; }
+.pp-hero-territory circle { fill: #fb76bb; stroke: #fff; stroke-width: 3; }
+.pp-eyebrow {
+  display: inline-block; padding: 4px 10px; border-radius: 4px;
+  background: #c7f36b; color: #172311; font-size: 12px; font-weight: 800;
+  box-shadow: 3px 3px 0 #071b19; transform: rotate(-2deg);
+}
+.pp-run-hero h2 { text-shadow: 2px 3px 0 #061b1e; font-weight: 850; }
+.pp-app-shell :is(.pp-primary-action, .pp-map-start:not(:disabled)) {
+  border: 1px solid #e2ff9c !important; box-shadow: 0 4px 0 #749c32, 0 8px 20px #0003 !important;
+  background: linear-gradient(110deg, #d7ff75, #b7ec55) !important;
+}
+.pp-app-shell .pp-map-start.pp-is-tracking {
+  background: linear-gradient(110deg, #bd354d, #a32f55) !important; border-color: #ff9cad !important;
+  color: white !important; box-shadow: 0 4px 0 #612338 !important;
+}
+.pp-hero-secondary>button { background: #142e2be6; border-color: #7c9e8088; }
+.pp-overview-distances article { position: relative; overflow: hidden; border-color: #4b6663; background: linear-gradient(130deg, #1c3234, #18222e); }
+.pp-overview-distances article::before { content: ''; position: absolute; left: 0; top: 14px; width: 3px; height: 26px; background: #c7f36b; }
+.pp-overview-distances article:nth-child(2) { border-color: #655276; background: linear-gradient(130deg, #30263e, #18222e); }
+.pp-overview-distances article:nth-child(2)::before { background: #fb76bb; }
+.pp-overview-distances strong { color: #e0ffb4; }
+.pp-overview-distances article:nth-child(2) strong { color: #ffc2e0; }
+.pp-app-shell .pp-section-header::after { content: ''; display: block; width: 68px; height: 4px; margin-top: 10px; background: linear-gradient(110deg, #c7f36b 65%, transparent 65% 72%, #fb76bb 72%); transform: skewX(-20deg); }
+.pp-app-shell .pp-running-title-card { border-color: #75603e; background: linear-gradient(110deg, #302c24, #18222e 72%); }
+.pp-overview-mission { border-top: 2px solid #8edceb; background: linear-gradient(135deg, #20343e, #18222e); }
+.pp-disclosure { border-left: 2px solid #607c7e; }
+.pp-disclosure[open] { border-left-color: #c7f36b; }
+.pp-app-shell .pp-bottom-nav { background: linear-gradient(105deg, #182735, #211c31) !important; border-top-color: #685176 !important; }
+.pp-app-shell .pp-bottom-nav button.pp-active { border: 1px solid #a3c85d !important; box-shadow: inset 0 -3px 0 #c7f36b !important; background: linear-gradient(150deg, #344831, #20373b) !important; }
+.pp-app-shell .pp-wide-navigation>button.pp-active { border-color: #a3c85d !important; background: #293e30 !important; box-shadow: 3px 3px 0 #fb76bb55 !important; }
+.pp-menu-dialog { border-top: 3px solid #c7f36b; box-shadow: 5px 5px 0 #fb76bb55, 0 16px 80px #0008; }
+.pp-menu-grid>button { border-left: 3px solid #8edceb; background: linear-gradient(110deg, #213842, #1d2b3a); }
+.pp-menu-grid>button:nth-child(3n+2) { border-left-color: #fb76bb; }
+.pp-menu-grid>button:nth-child(3n) { border-left-color: #c7f36b; }
+
+/* Small, noninteractive readouts leave the map available for routes and territory. */
+.pp-map-canvas { border: 1px solid #61806e; box-shadow: 0 4px 0 #071718; }
+.pp-map-canvas :is(.pp-map-area, .pp-map-xp) {
+  display: inline-flex; align-items: center; gap: 7px; width: auto;
+  max-width: calc(100% - 80px); padding: 5px 8px !important;
+  min-height: 28px; border-radius: 7px; pointer-events: none;
+  line-height: 1.3; font-variant-numeric: tabular-nums; flex-wrap: wrap;
+  background: #102725ec !important; border-color: #81b88b !important;
+}
+.pp-map-canvas .pp-map-area { top: 10px; left: 10px; }
+.pp-map-canvas .pp-map-xp { bottom: 48px; left: 10px; background: #1a2036ec !important; border-color: #8b87c2 !important; }
+.pp-map-stat-label { color: #d3e5df; font-size: 10px; }
+.pp-map-canvas :is(.pp-map-area, .pp-map-xp) strong { font-size: 13px; font-weight: 750; color: #d8ffb4; }
+.pp-map-canvas :is(.pp-map-area, .pp-map-xp) small { font-size: 10px; color: #d6e1e8; }
+.pp-map-level { color: #e0d0ff; font-size: 11px; border-right: 1px solid #7b759a; padding-right: 7px; }
+.pp-map-compass { top: 8px !important; right: 8px !important; }
+.pp-map-compass svg { width: 38px; height: 38px; }
+.pp-map-canvas-tracking .pp-map-xp { display: none; }
+.pp-map-canvas .pp-map-live { bottom: 48px !important; border-top: 2px solid #a7e886 !important; border-radius: 10px; pointer-events: none; }
+.pp-map-canvas .pp-map-follow { bottom: 48px !important; }
+.pp-map-canvas-tracking .pp-map-follow { bottom: 128px !important; }
+.pp-map-canvas .leaflet-top.leaflet-left .leaflet-control-zoom { margin-top: 48px; }
+
+/* Move a composited layer, rather than repainting the map with animated top. */
+.pp-map-canvas .hud-scanline {
+  display: block; top: 0; bottom: 0; height: auto;
+  background: linear-gradient(to bottom, transparent calc(100% - 18px), #72ff8c13 calc(100% - 3px), #8dffa9 100%);
+  box-shadow: none; opacity: .6; pointer-events: none; z-index: 800;
+  animation: foope-map-scan 9s ease-in-out infinite; will-change: transform;
+}
+@keyframes foope-map-scan {
+  0%, 100% { transform: translate3d(0, -100%, 0); }
+  50% { transform: translate3d(0, 0, 0); }
+}
+@media (hover: hover) {
+  .pp-menu-grid>button:hover { border-color: #b7ec78; background: #2a423e; }
+  .pp-app-shell .pp-primary-action:not(:disabled):hover { filter: brightness(1.07); }
+}
+@media (max-width: 599px) {
+  .pp-hero-territory { width: 100%; right: -90px; opacity: .32; }
+  .pp-run-hero { border-radius: 18px 18px 30px 18px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pp-map-canvas .hud-scanline { animation: none; transform: translateY(-50%); opacity: .18; will-change: auto; }
+}

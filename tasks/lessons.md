@@ -178,3 +178,8 @@
 ## Screen reordering must preserve component identity (2026-12-09)
 - Failure mode: moving two independently keyed map tools into one disclosure made identical user-ID keys siblings. Conditional unmounting would also discard uniform drafts or consent input.
 - Prevention: keep stateful editors and disclosure children mounted, scope sibling keys by component purpose, and verify an actual unsaved input value after navigation. Check mobile navigation with both all menus and a reduced set; use synthetic tracking values to inspect HUD collisions without recording a real run.
+
+## Usability cleanup must retain the game's visual identity (2026-12-09)
+- Failure mode: simplifying the interface hid the requested map scan effect while fixed-width HUD panels still occupied too much of a small map.
+- Detection signal: the user liked the controls but found the appearance too plain and the map cramped.
+- Prevention: separate decoration from layout; use content-sized map readouts and noninteractive effects. Preserve recognisable game accents and verify idle as well as live tracking at phone widths before removing established visual effects.

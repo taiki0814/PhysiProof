@@ -1253,29 +1253,19 @@ export const MapView: React.FC<MapViewProps> = ({
         )}
 
         {/* HUD装飾背景 */}
-        <div className="hud-grid" />
-        <div className="hud-scanline" />
+        <div className="hud-grid" aria-hidden="true" />
+        <div className="hud-scanline" aria-hidden="true" />
 
         {/* HUD 左上: TERRITORY STATS */}
-        <div className="hud-panel pp-map-area" style={{ top: '15px', left: '15px', width: '210px', textAlign: 'left' }}>
-          <div style={{ fontSize: '0.55rem', color: 'rgba(0, 229, 255, 0.6)', letterSpacing: '1px', fontWeight: 'bold' }}>支配面積</div>
-          <div style={{ fontSize: '1.05rem', fontWeight: 'bold', color: '#00ff88', marginTop: '2px', fontFamily: 'monospace' }}>
-            {totalOwnAreaSqm<1000000?Math.round(totalOwnAreaSqm).toLocaleString():totalOwnAreaSqKm.toFixed(2)} <span style={{ fontSize: '0.75rem' }}>{totalOwnAreaSqm<1000000?'m²':'km²'}</span>
-          </div>
+        <div className="hud-panel pp-map-area" role="group" aria-label="支配面積">
+          <span className="pp-map-stat-label">支配面積</span>
+          <strong>{totalOwnAreaSqm<1000000?Math.round(totalOwnAreaSqm).toLocaleString():totalOwnAreaSqKm.toFixed(2)} <small>{totalOwnAreaSqm<1000000?'m²':'km²'}</small></strong>
         </div>
 
         {/* HUD 左下: USER XP & RANK */}
-        <div className="hud-panel pp-map-xp" style={{ bottom: '15px', left: '15px', width: '180px', textAlign: 'left' }}>
-          <div style={{ fontSize: '0.55rem', color: 'rgba(0, 229, 255, 0.6)', letterSpacing: '1px' }}>経験値</div>
-          <div style={{ fontSize: '0.95rem', fontWeight: 'bold', color: '#00ff88', fontFamily: 'monospace' }}>
-            {(currentUser.xp || 0).toLocaleString()} <span style={{ fontSize: '0.6rem' }}>XP</span>
-          </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', borderTop: '1px solid rgba(0, 229, 255, 0.15)', paddingTop: '4px', fontSize: '0.55rem' }}>
-            <span style={{ color: 'rgba(0, 229, 255, 0.5)' }}>レベル</span>
-            <span style={{ fontWeight: 'bold', color: '#00e5ff' }}>
-              Lv. {currentUser.level || 1}
-            </span>
-          </div>
+        <div className="hud-panel pp-map-xp" role="group" aria-label="経験値とレベル">
+          <span className="pp-map-level">Lv.{currentUser.level || 1}</span>
+          <strong>{(currentUser.xp || 0).toLocaleString()} <small>XP</small></strong>
         </div>
 
         {/* HUD 中央下: TRACKING DATA (トラッキング時のみ出現) */}
@@ -1301,7 +1291,7 @@ export const MapView: React.FC<MapViewProps> = ({
         )}
 
         {/* HUD 右上: COMPASS SVG */}
-        <div style={{ position: 'absolute', top: '15px', right: '15px', pointerEvents: 'none', zIndex: 1001, opacity: 0.85 }}>
+        <div className="pp-map-compass" aria-hidden="true" style={{ position: 'absolute', top: '15px', right: '15px', pointerEvents: 'none', zIndex: 1001, opacity: 0.85 }}>
           <svg width="50" height="50" viewBox="0 0 100 100">
             <circle cx="50" cy="50" r="45" fill="none" stroke="rgba(0, 229, 255, 0.12)" strokeWidth="1" />
             <circle cx="50" cy="50" r="40" fill="none" stroke="rgba(0, 229, 255, 0.25)" strokeWidth="1.5" strokeDasharray="6 3" />
