@@ -975,3 +975,11 @@ Acceptance: retain the improved navigation/layout/44px controls and readable lab
 Results: root/frontend types and production-API build passed;14 navigation/trends regressions passed. Actual components with synthetic values at320/390/1280px: area88x30px and idle XP73x30px at zero; restored moving scan layer has pointer-events:none and changing transform. Zoom controls below area, live values above credits and follow button above live values; idle XP also above wrapped credits. Home action56px, no horizontal overflow, menu close restores focus. No API/native/game changes or real run/health writes. CSS/SVG decoration adds no image requests; physical battery impact is not measured.
 
 Release: 3aa15b2 pushed; deployment48203323285 and full functional verification48203323236 succeeded. Read-only check matched index-BvjRCKBl.js, index-BX9cleNp.css SHA256, Dashboard-BLLFWBVt.js and LoginPage-B0E6LRP4.js; API health200. Actual production map at390px shows compact90x29/80x29px readouts and an animated green scan line; width390, no overflow. No production run/settings writes. Viewport reset and live map retained for review; Android APK reinstall unnecessary.
+
+# Home-PC development handoff (2026-12-09)
+
+Acceptance: persist portable current requirements/restart instructions, relevant user/final chat records, source snapshot and current APK/artwork in the user's existing graduation-project Drive. Exclude credentials, signing secrets, DB/GPS records, internal reasoning/tool logs and unrelated chats. Do not publish chats or change sharing. Explicitly distinguish file-based continuation from restoring native chat UI, and document signing-key follow-up for future native releases.
+
+- [x] Inspect current Git/APK/docs and read all available turns/items from five relevant chats; export only user/final messages with credential-related messages removed.
+- [x] Write current implementation/limitations, local setup, resumption prompt and Android signing requirements; prepare a dedicated private Drive folder.
+- [ ] Verify package contents/hashes/sensitive-file exclusions, commit/push repository handoff docs and upload/read back Drive artifacts.
