@@ -11,6 +11,8 @@ stage = root / '.android-local/home-handoff'
 out = root / 'output/home-handoff'
 out.mkdir(parents=True, exist_ok=True)
 commit = subprocess.check_output(['git','rev-parse','HEAD'], cwd=root, text=True).strip()
+if subprocess.run(['git','diff','--quiet','HEAD'],cwd=root).returncode:
+    raise SystemExit('Commit tracked changes before packaging; the handoff must match committed HEAD.')
 now=datetime.now(timezone(timedelta(hours=9)))
 if args.previous:
     with zipfile.ZipFile(args.previous) as previous:
@@ -74,6 +76,9 @@ for row in tree:
 report = json.loads((stage/'chat-archive/収録範囲.json').read_text(encoding='utf-8'))
 for p in sorted((stage/'chat-archive').glob('*')):
     if p.is_file(): put('チャット記録/'+p.name,sanitize(p.name,p.read_bytes()))
+update_notes=sorted((stage/'chat-archive').glob('更新_*.md'),key=lambda p:p.stat().st_mtime)
+update_body=update_notes[-1].read_bytes() if update_notes else b''
+put('02_最新の更新.txt',sanitize('update-note',f'収録元コミット：{commit}\n更新日時：{now.isoformat()}\n\n'.encode('utf-8')+update_body))
 put('関連リンク.txt',(stage/'関連リンク.txt').read_bytes())
 guide = (root/'docs/home-pc-handoff.md').read_text(encoding='utf-8')
 readme = f'foope 開発引き継ぎ / 更新：{now:%Y年%m月%d日 %H:%M}（日本時間）\n\n最初にこのファイルを読んでください。\n\n'
@@ -120,6 +125,7 @@ with zipfile.ZipFile(zip_path) as z:
         assert sha(z.read('foope_引き継ぎ/'+f['path']))==f['sha256']
 (out/'00_はじめに.txt').write_text(readme,encoding='utf-8-sig')
 (out/'01_再開用プロンプト.txt').write_bytes(prompt)
+(out/'02_最新の更新.txt').write_bytes(entries['02_最新の更新.txt'])
 (out/'MANIFEST.json').write_text(json.dumps(manifest,ensure_ascii=False,indent=2),encoding='utf-8')
 (out/'foope-引き継ぎ-最新版.zip.sha256').write_text(sha(zip_path.read_bytes())+'  '+zip_path.name+'\n',encoding='utf-8')
 print(json.dumps({'zip':str(zip_path),'bytes':zip_path.stat().st_size,'entries':len(entries),'sourceCommit':commit,'sha256':sha(zip_path.read_bytes()),'redactedSourceFiles':len(set(redacted)),'excludedFiles':len(excluded),'allEntryHashesVerified':True},ensure_ascii=False))
