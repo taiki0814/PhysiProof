@@ -124,7 +124,7 @@ export default function GoogleSignIn({ onSignedIn, onPasswordLogin, disabled = f
   return (
     <section className="google-auth" aria-label="Googleログイン">
       <h4>{pending ? 'Googleで新規登録' : 'Googleでログイン'}</h4>
-      <p className="google-auth__note">Google連携済みのアカウントは、下のGoogleボタンからログインできます。IDで作成したアカウントを初めてGoogleと連携する場合は、ID・パスワードでログインし、プロフィール設定で連携してください。</p>
+
       {error && <p className="google-auth__error" role="alert">{error}</p>}
       {submitting && <p className="google-auth__note" role="status">Googleの認証を確認しています…</p>}
       {pending ? (
@@ -150,6 +150,7 @@ export default function GoogleSignIn({ onSignedIn, onPasswordLogin, disabled = f
       ) : (
         <GoogleIdentityButton key={attempt} clientId={clientId} createChallenge={createChallenge} onCredential={(request, expiresAt) => { void submit(request, expiresAt); }} disabled={submitting || disabled} onBusyChange={onBusyChange} />
       )}
+      <details className="google-auth__hint"><summary>既存のIDをGoogleと連携したい方へ</summary>      <p className="google-auth__note">Google連携済みのアカウントは、下のGoogleボタンからログインできます。IDで作成したアカウントを初めてGoogleと連携する場合は、ID・パスワードでログインし、プロフィール設定で連携してください。</p></details>
     </section>
   );
 }

@@ -174,3 +174,7 @@
 - Failure mode: physically deleting an anonymous submission lets an uncertain upload retry recreate the same route after withdrawal.
 - Detection signal: race submit retry / moderator approval with donor withdrawal using actual serialized SQL transactions, then replay the original upload.
 - Prevention rule: insert a geometry-free, expiring UUID tombstone in the same transaction as deletion; guard insertion against tombstones and make approval UPDATE-only with revision checks. Never return hashes or capabilities to the shared map.
+
+## Screen reordering must preserve component identity (2026-12-09)
+- Failure mode: moving two independently keyed map tools into one disclosure made identical user-ID keys siblings. Conditional unmounting would also discard uniform drafts or consent input.
+- Prevention: keep stateful editors and disclosure children mounted, scope sibling keys by component purpose, and verify an actual unsaved input value after navigation. Check mobile navigation with both all menus and a reduced set; use synthetic tracking values to inspect HUD collisions without recording a real run.

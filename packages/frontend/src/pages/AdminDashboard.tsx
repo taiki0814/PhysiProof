@@ -224,7 +224,7 @@ const AdminMapView: React.FC<AdminMapViewProps> = ({ territories, users }) => {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h3 style={{ margin: 0, fontSize: '1rem', color: '#00d4ff' }}><AppIcon name="map" /> 支配領域全エリアマップ</h3>
-          <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#8a8a93' }}>
+          <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#aab8ca' }}>
             プラットフォーム上のすべての支配領域をマッピングします。ユーザーごとに色分けされています。
           </p>
         </div>
@@ -246,7 +246,7 @@ const AdminMapView: React.FC<AdminMapViewProps> = ({ territories, users }) => {
               width: '160px'
             }}
           />
-          <label style={{ fontSize: '0.8rem', color: '#8a8a93', fontWeight: 'bold' }}>ユーザー選択:</label>
+          <label style={{ fontSize: '0.8rem', color: '#aab8ca', fontWeight: 'bold' }}>ユーザー選択:</label>
           <select
             value={selectedUserId}
             aria-label="マップに表示するユーザー"
@@ -847,30 +847,30 @@ const AdminDashboard: React.FC = () => {
               <span style={{ fontSize: '1rem', fontWeight: '900', color: '#fff', fontFamily: "'Outfit', sans-serif" }}>
                 {stats.total - stats.unaudited}
               </span>
-              <span style={{ fontSize: '0.52rem', color: '#8a8a93', fontWeight: 'bold' }}>監査済</span>
+              <span style={{ fontSize: '0.52rem', color: '#aab8ca', fontWeight: 'bold' }}>監査済</span>
             </div>
           </div>
           
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.4rem', flex: 1, fontSize: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#00ff88', boxShadow: '0 0 6px #00ff88' }}></span>
-              <span style={{ color: '#8a8a93', flex: 1 }}>正当:</span>
+              <span style={{ color: '#aab8ca', flex: 1 }}>正当:</span>
               <span style={{ fontWeight: 'bold', color: '#00ff88' }}>{stats.legitimate} ({Math.round(pLegit * 100)}%)</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#ffcc00', boxShadow: '0 0 6px #ffcc00' }}></span>
-              <span style={{ color: '#8a8a93', flex: 1 }}>不審:</span>
+              <span style={{ color: '#aab8ca', flex: 1 }}>不審:</span>
               <span style={{ fontWeight: 'bold', color: '#ffcc00' }}>{stats.suspicious} ({Math.round(pSusp * 100)}%)</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#ff4444', boxShadow: '0 0 6px #ff4444' }}></span>
-              <span style={{ color: '#8a8a93', flex: 1 }}>不正:</span>
+              <span style={{ color: '#aab8ca', flex: 1 }}>不正:</span>
               <span style={{ fontWeight: 'bold', color: '#ff4444' }}>{stats.fraudulent} ({Math.round(pFraud * 100)}%)</span>
             </div>
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
               <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: 'rgba(255,255,255,0.2)' }}></span>
-              <span style={{ color: '#666', flex: 1 }}>未監査:</span>
-              <span style={{ fontWeight: 'bold', color: '#888' }}>{stats.unaudited} ({Math.round(pUn * 100)}%)</span>
+              <span style={{ color: '#aab8ca', flex: 1 }}>未監査:</span>
+              <span style={{ fontWeight: 'bold', color: '#aab8ca' }}>{stats.unaudited} ({Math.round(pUn * 100)}%)</span>
             </div>
           </div>
         </div>
@@ -883,7 +883,7 @@ const AdminDashboard: React.FC = () => {
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: '100vh', backgroundColor: '#030303', color: '#00ff88', fontFamily: 'sans-serif' }}>
         <div style={{ textAlign: 'center' }}>
           <div style={{ fontSize: '2rem', fontWeight: 'bold', marginBottom: '1rem', animation: 'pulse 1.5s infinite' }}><AppIcon name="admin" /> CONFIGURING ACCESS</div>
-          <div style={{ color: '#8a8a93', fontSize: '0.85rem' }}>管理者システムにアクセス中...</div>
+          <div style={{ color: '#aab8ca', fontSize: '0.85rem' }}>管理者システムにアクセス中...</div>
         </div>
       </div>
     );
@@ -940,23 +940,23 @@ const AdminDashboard: React.FC = () => {
             {/* Grid Metrics */}
             <div className="pp-admin-responsive-grid pp-admin-metrics">
               <div className="admin-card" style={{ borderLeft: '4px solid #00ff88' }}>
-                <div style={{ fontSize: '0.8rem', color: '#8a8a93', fontWeight: 'bold' }}>登録ユーザー総数</div>
+                <div style={{ fontSize: '0.8rem', color: '#aab8ca', fontWeight: 'bold' }}>登録ユーザー総数</div>
                 <div style={{ fontSize: '2.5rem', fontWeight: '900', color: '#fff', margin: '0.5rem 0' }}>{summary.totalUsers}</div>
                 <div style={{ fontSize: '0.7rem', color: '#00ff88' }}><AppIcon name="team" /> Active Players</div>
               </div>
 
               <div className="admin-card" style={{ borderLeft: '4px solid #00d4ff' }}>
-                <div style={{ fontSize: '0.8rem', color: '#8a8a93', fontWeight: 'bold' }}>獲得された総領土数</div>
+                <div style={{ fontSize: '0.8rem', color: '#aab8ca', fontWeight: 'bold' }}>獲得された総領土数</div>
                 <div style={{ fontSize: '2.5rem', fontWeight: '900', color: '#fff', margin: '0.5rem 0' }}>{summary.totalTerritories}</div>
                 <div style={{ fontSize: '0.7rem', color: '#00d4ff' }}><AppIcon name="pin" /> Dominated Regions</div>
               </div>
               <div className="admin-card" style={{ borderLeft: '4px solid #ff007f' }}>
-                <div style={{ fontSize: '0.8rem', color: '#8a8a93', fontWeight: 'bold' }}>蓄積された運動証明ログ</div>
+                <div style={{ fontSize: '0.8rem', color: '#aab8ca', fontWeight: 'bold' }}>蓄積された運動証明ログ</div>
                 <div style={{ fontSize: '2.5rem', fontWeight: '900', color: '#fff', margin: '0.5rem 0' }}>{summary.totalExercises}</div>
                 <div style={{ fontSize: '0.7rem', color: '#ff007f' }}><AppIcon name="energy" /> Sensor-proven Activities</div>
               </div>
               <div className="admin-card" style={{ borderLeft: '4px solid #ffcc00' }}>
-                <div style={{ fontSize: '0.8rem', color: '#8a8a93', fontWeight: 'bold' }}>全プレイヤーの総占有面積</div>
+                <div style={{ fontSize: '0.8rem', color: '#aab8ca', fontWeight: 'bold' }}>全プレイヤーの総占有面積</div>
                 <div style={{ fontSize: '2.2rem', fontWeight: '900', color: '#fff', margin: '0.5rem 0' }}>{Math.floor(summary.totalArea).toLocaleString()} <span style={{ fontSize: '1rem' }}>㎡</span></div>
                 <div style={{ fontSize: '0.7rem', color: '#ffcc00' }}><AppIcon name="map" /> Landmass claimed</div>
               </div>
@@ -974,19 +974,19 @@ const AdminDashboard: React.FC = () => {
                 <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem', color: '#00ff88', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '0.5rem' }}><AppIcon name="monitor" /> システム状態とヘルスステータス</h3>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: '0.8rem', fontSize: '0.8rem' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#8a8a93' }}>管理APIのデータ取得:</span>
+                    <span style={{ color: '#aab8ca' }}>管理APIのデータ取得:</span>
                     <span style={{ color: summary && !error ? '#00ff88' : '#8a8a93', fontWeight: 'bold' }}>{summary && !error ? '取得済み' : '未確認'}</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#8a8a93' }}>Edge Runtime environment:</span>
+                    <span style={{ color: '#aab8ca' }}>Edge Runtime environment:</span>
                     <span style={{ color: '#eee' }}>Cloudflare Workers</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#8a8a93' }}>AI API (Gemini Gateway):</span>
-                    <span style={{ color: '#8a8a93' }}>疎通未確認</span>
+                    <span style={{ color: '#aab8ca' }}>AI API (Gemini Gateway):</span>
+                    <span style={{ color: '#aab8ca' }}>疎通未確認</span>
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between' }}>
-                    <span style={{ color: '#8a8a93' }}>Device Integrity Service:</span>
+                    <span style={{ color: '#aab8ca' }}>Device Integrity Service:</span>
                     <span style={{ color: '#eee' }}>Google Play Integrity Mock Mode</span>
                   </div>
                 </div>
@@ -994,7 +994,7 @@ const AdminDashboard: React.FC = () => {
 
               <div className="admin-card">
                 <h3 style={{ margin: '0 0 1rem 0', fontSize: '1rem', color: '#ff007f', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '0.5rem' }}><AppIcon name="admin" /> 管理者向けクイックノート</h3>
-                <p style={{ margin: 0, fontSize: '0.78rem', color: '#8a8a93', lineHeight: '1.6' }}>
+                <p style={{ margin: 0, fontSize: '0.78rem', color: '#aab8ca', lineHeight: '1.6' }}>
                   本コントロールセンターは、運動不正行為の監査およびデータベースのメンテナンスをサポートします。<br/>
                   * <strong>「ユーザー管理」</strong>では、不正プレイヤーのBAN処理(データの物理削除)が可能です。<br/>
                   * <strong>「運動ログ監査」</strong>では、プレイヤーが送信した詳細な加速度・ジャイロの軌跡を確認できます。センサー変化の乏しい不正データは「削除」してランキングの健全性を保ってください。
@@ -1010,7 +1010,7 @@ const AdminDashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '1rem' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1rem', color: '#ff007f' }}><AppIcon name="team" /> 登録プレイヤー一覧</h3>
-                <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#8a8a93' }}>
+                <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#aab8ca' }}>
                   プレイヤーのアカウント設定、レベル、獲得経験値、およびRPG各種ステータスの参照・変更ができます。
                 </p>
               </div>
@@ -1029,7 +1029,7 @@ const AdminDashboard: React.FC = () => {
                   onFocus={e => e.currentTarget.style.borderColor = '#ff007f'}
                   onBlur={e => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)'}
                 />
-                <span style={{ fontSize: '0.75rem', color: '#8a8a93', fontWeight: 'bold' }}>
+                <span style={{ fontSize: '0.75rem', color: '#aab8ca', fontWeight: 'bold' }}>
                   {filteredUsers.length}名
                 </span>
               </div>
@@ -1059,7 +1059,7 @@ const AdminDashboard: React.FC = () => {
                           <span className={`admin-badge ${u.role === 'admin' ? 'admin-badge-admin' : 'admin-badge-user'}`}>
                             {u.role.toUpperCase()}
                           </span>
-                          <span style={{ fontSize: '0.7rem', color: '#666', fontFamily: 'monospace' }}>ID: {u.login_id}</span>
+                          <span style={{ fontSize: '0.7rem', color: '#aab8ca', fontFamily: 'monospace' }}>ID: {u.login_id}</span>
                         </div>
                       </td>
 
@@ -1067,7 +1067,7 @@ const AdminDashboard: React.FC = () => {
                       <td>
                         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                           <span style={{ fontWeight: 'bold', color: '#ffcc00', fontSize: '0.85rem' }}><AppIcon name="award" /> Lv.{u.level || 1}</span>
-                          <span style={{ fontSize: '0.75rem', color: '#8a8a93' }}>{u.xp || 0} / {xpMax} XP</span>
+                          <span style={{ fontSize: '0.75rem', color: '#aab8ca' }}>{u.xp || 0} / {xpMax} XP</span>
                         </div>
                         {/* Progress bar */}
                         <div style={{ height: '4px', width: '130px', backgroundColor: 'rgba(255,255,255,0.06)', borderRadius: '2px', overflow: 'hidden', marginTop: '4px', marginBottom: '6px' }}>
@@ -1095,7 +1095,7 @@ const AdminDashboard: React.FC = () => {
                         <div style={{ fontSize: '0.8rem', color: '#eee' }}>
                           <AppIcon name="weight" /> {u.current_weight ? `${u.current_weight} kg` : '-'} → {u.target_weight ? `${u.target_weight} kg` : '-'}
                         </div>
-                        <div style={{ fontSize: '0.72rem', color: '#8a8a93', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
+                        <div style={{ fontSize: '0.72rem', color: '#aab8ca', marginTop: '4px', display: 'flex', flexDirection: 'column', gap: '2px' }}>
                           <span><AppIcon name="meal" /> 摂取目標: {u.target_calories_consumed ? `${u.target_calories_consumed} kcal` : '-'}</span>
                           <span><AppIcon name="flame" /> 消費目標: {u.target_calories_burned ? `${u.target_calories_burned} kcal` : '-'}</span>
                         </div>
@@ -1106,7 +1106,7 @@ const AdminDashboard: React.FC = () => {
                         <div style={{ fontSize: '0.78rem', color: '#ccc' }}>
                           {u.gender === 'male' ? '男性' : u.gender === 'female' ? '女性' : u.gender === 'other' ? 'その他' : '-'} / {u.age ? `${u.age}歳` : '-'} / {u.height ? `${u.height}cm` : '-'}
                         </div>
-                        <div style={{ fontSize: '0.68rem', color: '#666', marginTop: '4px' }}>
+                        <div style={{ fontSize: '0.68rem', color: '#aab8ca', marginTop: '4px' }}>
                           <AppIcon name="calendar" /> 登録日: {new Date(u.created_at).toLocaleDateString()}
                         </div>
                       </td>
@@ -1187,7 +1187,7 @@ const AdminDashboard: React.FC = () => {
                   <option value="fraudulent">不正判定</option>
                   <option value="unaudited">未監査</option>
                 </select>
-                <span style={{ fontSize: '0.75rem', color: '#8a8a93', fontWeight: 'bold' }}>
+                <span style={{ fontSize: '0.75rem', color: '#aab8ca', fontWeight: 'bold' }}>
                   {filteredTerritories.length}件
                 </span>
               </div>
@@ -1224,7 +1224,7 @@ const AdminDashboard: React.FC = () => {
                         {t.avg_speed_kmh != null ? `${t.avg_speed_kmh.toFixed(1)} km/h` : '-'}
                       </span>
                       {t.distance_m != null && (
-                        <div style={{ fontSize: '0.68rem', color: '#8a8a93', marginTop: '2px' }}>
+                        <div style={{ fontSize: '0.68rem', color: '#aab8ca', marginTop: '2px' }}>
                           ({(t.distance_m / 1000).toFixed(2)} km)
                         </div>
                       )}
@@ -1324,7 +1324,7 @@ const AdminDashboard: React.FC = () => {
                     <option key={type} value={type}>{type}</option>
                   ))}
                 </select>
-                <span style={{ fontSize: '0.75rem', color: '#8a8a93', fontWeight: 'bold' }}>
+                <span style={{ fontSize: '0.75rem', color: '#aab8ca', fontWeight: 'bold' }}>
                   {filteredExercises.length}件
                 </span>
               </div>
@@ -1421,7 +1421,7 @@ const AdminDashboard: React.FC = () => {
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
               <div>
                 <h3 style={{ margin: 0, fontSize: '1rem', color: '#ffcc00' }}><AppIcon name="bell" /> 通知送信履歴 ＆ 送信コントロール</h3>
-                <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#8a8a93' }}>
+                <p style={{ margin: '0.2rem 0 0 0', fontSize: '0.75rem', color: '#aab8ca' }}>
                   システム内および管理者からユーザーへ送信されたすべての通知履歴の監視と、新規のお知らせ・警告の送信が行えます。
                 </p>
               </div>
@@ -1459,9 +1459,9 @@ const AdminDashboard: React.FC = () => {
             </div>
 
             {notificationsLoading && notifications.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '3rem', color: '#8a8a93' }}><AppIcon name="loading" className="pp-icon-spin" /> 通知履歴を読み込み中...</div>
+              <div style={{ textAlign: 'center', padding: '3rem', color: '#aab8ca' }}><AppIcon name="loading" className="pp-icon-spin" /> 通知履歴を読み込み中...</div>
             ) : notifications.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '3rem', color: '#666', border: '1px dashed rgba(255,255,255,0.05)', borderRadius: '12px' }}>
+              <div style={{ textAlign: 'center', padding: '3rem', color: '#aab8ca', border: '1px dashed rgba(255,255,255,0.05)', borderRadius: '12px' }}>
                 通知履歴はありません。
               </div>
             ) : (
@@ -1533,7 +1533,7 @@ const AdminDashboard: React.FC = () => {
                                 {n.is_read === 1 ? '既読' : '未読'}
                               </span>
                             </td>
-                            <td style={{ fontSize: '0.78rem', color: '#8a8a93' }}>{new Date(n.created_at).toLocaleString()}</td>
+                            <td style={{ fontSize: '0.78rem', color: '#aab8ca' }}>{new Date(n.created_at).toLocaleString()}</td>
                             <td style={{ textAlign: 'right' }}>
                               <button
                                 onClick={() => handleDeleteNotification(n.id)}
@@ -1561,7 +1561,7 @@ const AdminDashboard: React.FC = () => {
             <h3 style={{ margin: '0 0 1.2rem 0', fontSize: '1rem', color: '#00d4ff', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '0.5rem' }}><AppIcon name="settings" /> プラットフォーム・システム設定</h3>
             <form onSubmit={handleSaveSettings} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
               <div>
-                <label style={{ display: 'block', fontSize: '0.8rem', color: '#8a8a93', fontWeight: 'bold', marginBottom: '0.5rem' }}>
+                <label style={{ display: 'block', fontSize: '0.8rem', color: '#aab8ca', fontWeight: 'bold', marginBottom: '0.5rem' }}>
                   支配領域の最大保有上限数（ユーザーあたり）
                 </label>
                 <div style={{ position: 'relative' }}>
@@ -1583,9 +1583,9 @@ const AdminDashboard: React.FC = () => {
                     min="1"
                     required
                   />
-                  <span style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', color: '#666', fontSize: '0.8rem', fontWeight: 'bold' }}>個</span>
+                  <span style={{ position: 'absolute', right: '12px', top: '50%', transform: 'translateY(-50%)', color: '#aab8ca', fontSize: '0.8rem', fontWeight: 'bold' }}>個</span>
                 </div>
-                <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.7rem', color: '#666', lineHeight: '1.4' }}>
+                <p style={{ margin: '0.4rem 0 0 0', fontSize: '0.7rem', color: '#aab8ca', lineHeight: '1.4' }}>
                   ※ 基本上限なしで運用する場合は、`10000` などの大きな数値を設定してください。<br/>
                   ユーザーが保有する支配領域 of 合計がこの上限を超える場合、新しい領域の追加（マージされない独立領土の獲得）はブロックされます。
                 </p>
@@ -1618,7 +1618,7 @@ const AdminDashboard: React.FC = () => {
                   <label style={{ display: 'block', fontSize: '0.85rem', color: '#00ff88', fontWeight: 'bold', marginBottom: '0.8rem', textAlign: 'left' }}>
                     <AppIcon name="menu" /> ユーザー画面 メニュー項目の表示設定
                   </label>
-                  <p style={{ margin: '0 0 1rem 0', fontSize: '0.72rem', color: '#8a8a93', textAlign: 'left', lineHeight: '1.4' }}>
+                  <p style={{ margin: '0 0 1rem 0', fontSize: '0.72rem', color: '#aab8ca', textAlign: 'left', lineHeight: '1.4' }}>
                     チェックを外すと、一般ユーザーの画面（ボトムナビゲーションやメニュー等）から該当の項目が非表示になります。
                   </p>
 
@@ -1682,7 +1682,7 @@ const AdminDashboard: React.FC = () => {
                     <div style={{ fontSize: '2rem', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><LegacyIcon glyph={def.icon} fallback="award" /></div>
                     <div style={{ flex: 1 }}>
                       <h4 style={{ margin: '0 0 4px 0', fontSize: '0.88rem', fontWeight: 'bold', color: '#fff' }}>{def.title}</h4>
-                      <p style={{ margin: '0 0 6px 0', fontSize: '0.75rem', color: '#8a8a93', lineHeight: '1.4' }}>{def.description}</p>
+                      <p style={{ margin: '0 0 6px 0', fontSize: '0.75rem', color: '#aab8ca', lineHeight: '1.4' }}>{def.description}</p>
                       <div style={{ fontSize: '0.7rem', color: '#ffcc00', fontWeight: 'bold', display: 'flex', alignItems: 'center', gap: '4px' }}>
                         <span><AppIcon name="key" /> 条件:</span> <span>{def.requirement}</span>
                       </div>
@@ -1713,7 +1713,7 @@ const AdminDashboard: React.FC = () => {
                     onFocus={e => e.currentTarget.style.borderColor = '#ffcc00'}
                     onBlur={e => e.currentTarget.style.borderColor = 'rgba(255,255,255,0.08)'}
                   />
-                  <span style={{ fontSize: '0.75rem', color: '#8a8a93', fontWeight: 'bold' }}>
+                  <span style={{ fontSize: '0.75rem', color: '#aab8ca', fontWeight: 'bold' }}>
                     {achievementUsers.filter(u => u.name.toLowerCase().includes(achievementSearch.toLowerCase())).length}名表示中
                   </span>
                 </div>
@@ -1747,7 +1747,7 @@ const AdminDashboard: React.FC = () => {
                                 {unlock ? (
                                   <div style={{ display: 'inline-flex', flexDirection: 'column', alignItems: 'center' }}>
                                     <span style={{ fontSize: '1.2rem', color: '#00ff88' }} title={`解除日: ${new Date(unlock.unlocked_at).toLocaleString()}`}><AppIcon name="success" label="解除済み" /></span>
-                                    <span style={{ fontSize: '0.58rem', color: '#8a8a93', marginTop: '2px' }}>
+                                    <span style={{ fontSize: '0.58rem', color: '#aab8ca', marginTop: '2px' }}>
                                       {new Date(unlock.unlocked_at).toLocaleDateString()}
                                     </span>
                                   </div>
@@ -1785,12 +1785,12 @@ const AdminDashboard: React.FC = () => {
             </div>
 
             {apiUsageLoading && apiUsageSummary.length === 0 ? (
-              <div style={{ textAlign: 'center', padding: '3rem', color: '#8a8a93' }}><AppIcon name="loading" className="pp-icon-spin" /> API使用データを取得中...</div>
+              <div style={{ textAlign: 'center', padding: '3rem', color: '#aab8ca' }}><AppIcon name="loading" className="pp-icon-spin" /> API使用データを取得中...</div>
             ) : apiUsageSummary.length === 0 ? (
               <div className="admin-card" style={{ textAlign: 'center', padding: '3rem' }}>
                 <div style={{ fontSize: '2rem', marginBottom: '1rem' }}><AppIcon name="predict" /></div>
-                <div style={{ color: '#8a8a93', fontSize: '0.9rem' }}>まだAPIの使用ログがありません。</div>
-                <div style={{ color: '#666', fontSize: '0.75rem', marginTop: '0.5rem' }}>API呼び出しが行われると、ここに統計データが表示されます。</div>
+                <div style={{ color: '#aab8ca', fontSize: '0.9rem' }}>まだAPIの使用ログがありません。</div>
+                <div style={{ color: '#aab8ca', fontSize: '0.75rem', marginTop: '0.5rem' }}>API呼び出しが行われると、ここに統計データが表示されます。</div>
               </div>
             ) : (
               <>
@@ -1805,27 +1805,27 @@ const AdminDashboard: React.FC = () => {
                         <div style={{ position: 'absolute', top: '-10px', right: '-10px', fontSize: '4rem', opacity: 0.05 }}>
                           <AppIcon name={isMap ? 'map' : 'bot'} />
                         </div>
-                        <div style={{ fontSize: '0.75rem', color: '#8a8a93', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                        <div style={{ fontSize: '0.75rem', color: '#aab8ca', fontWeight: 'bold', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
                           <AppIcon name={isMap ? 'pin' : 'bot'} /> {isMap ? 'マップ用 API' : '汎用AI API'}
                         </div>
                         <div style={{ fontSize: '2.2rem', fontWeight: '900', color: '#fff', margin: '0.5rem 0' }}>{s.total_calls.toLocaleString()}</div>
-                        <div style={{ fontSize: '0.72rem', color: '#8a8a93', marginBottom: '1rem' }}>総コール数</div>
+                        <div style={{ fontSize: '0.72rem', color: '#aab8ca', marginBottom: '1rem' }}>総コール数</div>
                         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.8rem' }}>
                           <div>
-                            <div style={{ fontSize: '0.68rem', color: '#8a8a93' }}>成功</div>
+                            <div style={{ fontSize: '0.68rem', color: '#aab8ca' }}>成功</div>
                             <div style={{ fontSize: '1.1rem', fontWeight: '800', color: '#00ff88' }}>{s.success_count.toLocaleString()}</div>
                           </div>
                           <div>
-                            <div style={{ fontSize: '0.68rem', color: '#8a8a93' }}>エラー</div>
+                            <div style={{ fontSize: '0.68rem', color: '#aab8ca' }}>エラー</div>
                             <div style={{ fontSize: '1.1rem', fontWeight: '800', color: s.error_count > 0 ? '#ff4444' : '#666' }}>{s.error_count.toLocaleString()}</div>
                           </div>
                           <div>
-                            <div style={{ fontSize: '0.68rem', color: '#8a8a93' }}>成功率</div>
+                            <div style={{ fontSize: '0.68rem', color: '#aab8ca' }}>成功率</div>
                             <div style={{ fontSize: '1.1rem', fontWeight: '800', color: parseFloat(successRate) >= 95 ? '#00ff88' : parseFloat(successRate) >= 80 ? '#ffcc00' : '#ff4444' }}>{successRate}%</div>
                           </div>
                         </div>
                         <div style={{ marginTop: '1rem', padding: '0.5rem', backgroundColor: 'rgba(255,255,255,0.02)', borderRadius: '8px', textAlign: 'center' }}>
-                          <span style={{ fontSize: '0.72rem', color: '#8a8a93' }}>平均レスポンス: </span>
+                          <span style={{ fontSize: '0.72rem', color: '#aab8ca' }}>平均レスポンス: </span>
                           <span style={{ fontSize: '0.85rem', fontWeight: 'bold', color: (s.avg_response_ms || 0) < 2000 ? '#00d4ff' : (s.avg_response_ms || 0) < 5000 ? '#ffcc00' : '#ff4444' }}>
                             {(s.avg_response_ms || 0).toLocaleString()}ms
                           </span>
@@ -1865,7 +1865,7 @@ const AdminDashboard: React.FC = () => {
                             const pct = (total / maxCalls) * 100;
                             return (
                               <div key={date} style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
-                                <div style={{ fontSize: '0.72rem', color: '#8a8a93', minWidth: '75px', fontFamily: 'monospace' }}>{date.slice(5)}</div>
+                                <div style={{ fontSize: '0.72rem', color: '#aab8ca', minWidth: '75px', fontFamily: 'monospace' }}>{date.slice(5)}</div>
                                 <div style={{ flex: 1, height: '20px', backgroundColor: 'rgba(255,255,255,0.03)', borderRadius: '4px', overflow: 'hidden', display: 'flex' }}>
                                   <div style={{ width: `${(vals.map_calls / maxCalls) * 100}%`, backgroundColor: 'rgba(0,255,136,0.4)', height: '100%', transition: 'width 0.3s' }} title={`Map: ${vals.map_calls}`} />
                                   <div style={{ width: `${(vals.general_calls / maxCalls) * 100}%`, backgroundColor: 'rgba(255,0,127,0.4)', height: '100%', transition: 'width 0.3s' }} title={`General: ${vals.general_calls}`} />
@@ -1877,7 +1877,7 @@ const AdminDashboard: React.FC = () => {
                               </div>
                             );
                           })}
-                          <div style={{ display: 'flex', gap: '1.5rem', marginTop: '0.5rem', fontSize: '0.7rem', color: '#8a8a93' }}>
+                          <div style={{ display: 'flex', gap: '1.5rem', marginTop: '0.5rem', fontSize: '0.7rem', color: '#aab8ca' }}>
                             <span><span style={{ display: 'inline-block', width: '10px', height: '10px', backgroundColor: 'rgba(0,255,136,0.4)', borderRadius: '2px', marginRight: '4px' }} />マップ用API</span>
                             <span><span style={{ display: 'inline-block', width: '10px', height: '10px', backgroundColor: 'rgba(255,0,127,0.4)', borderRadius: '2px', marginRight: '4px' }} />汎用AI API</span>
                           </div>
@@ -1896,12 +1896,12 @@ const AdminDashboard: React.FC = () => {
                     <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.78rem' }}>
                       <thead>
                         <tr style={{ borderBottom: '2px solid rgba(255,255,255,0.08)' }}>
-                          <th style={{ textAlign: 'left', padding: '8px 12px', color: '#8a8a93', fontWeight: 'bold' }}>API種別</th>
-                          <th style={{ textAlign: 'left', padding: '8px 12px', color: '#8a8a93', fontWeight: 'bold' }}>エンドポイント</th>
-                          <th style={{ textAlign: 'right', padding: '8px 12px', color: '#8a8a93', fontWeight: 'bold' }}>コール数</th>
-                          <th style={{ textAlign: 'right', padding: '8px 12px', color: '#8a8a93', fontWeight: 'bold' }}>成功</th>
-                          <th style={{ textAlign: 'right', padding: '8px 12px', color: '#8a8a93', fontWeight: 'bold' }}>エラー</th>
-                          <th style={{ textAlign: 'right', padding: '8px 12px', color: '#8a8a93', fontWeight: 'bold' }}>平均ms</th>
+                          <th style={{ textAlign: 'left', padding: '8px 12px', color: '#aab8ca', fontWeight: 'bold' }}>API種別</th>
+                          <th style={{ textAlign: 'left', padding: '8px 12px', color: '#aab8ca', fontWeight: 'bold' }}>エンドポイント</th>
+                          <th style={{ textAlign: 'right', padding: '8px 12px', color: '#aab8ca', fontWeight: 'bold' }}>コール数</th>
+                          <th style={{ textAlign: 'right', padding: '8px 12px', color: '#aab8ca', fontWeight: 'bold' }}>成功</th>
+                          <th style={{ textAlign: 'right', padding: '8px 12px', color: '#aab8ca', fontWeight: 'bold' }}>エラー</th>
+                          <th style={{ textAlign: 'right', padding: '8px 12px', color: '#aab8ca', fontWeight: 'bold' }}>平均ms</th>
                         </tr>
                       </thead>
                       <tbody>
@@ -1951,13 +1951,13 @@ const AdminDashboard: React.FC = () => {
                               </span>
                               <span style={{ fontFamily: 'monospace', color: '#aaa', fontSize: '0.72rem' }}>{err.endpoint}</span>
                             </div>
-                            <span style={{ color: '#666', fontSize: '0.68rem' }}>{new Date(err.created_at).toLocaleString()}</span>
+                            <span style={{ color: '#aab8ca', fontSize: '0.68rem' }}>{new Date(err.created_at).toLocaleString()}</span>
                           </div>
                           <div style={{ color: '#ff6b6b', fontSize: '0.75rem', fontFamily: 'monospace', wordBreak: 'break-all' }}>
                             <AppIcon name="error" /> {err.error_message || 'Unknown error'}
                           </div>
                           {err.response_time_ms > 0 && (
-                            <div style={{ color: '#666', fontSize: '0.68rem', marginTop: '0.2rem' }}>応答時間: {err.response_time_ms}ms</div>
+                            <div style={{ color: '#aab8ca', fontSize: '0.68rem', marginTop: '0.2rem' }}>応答時間: {err.response_time_ms}ms</div>
                           )}
                         </div>
                       ))}
@@ -2069,7 +2069,7 @@ const AdminDashboard: React.FC = () => {
               <button
                 onClick={() => setAuditedExercise(null)}
                 aria-label="閉じる"
-                style={{ background: 'none', border: 'none', color: '#8a8a93', fontSize: '1.2rem', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: '#aab8ca', fontSize: '1.2rem', cursor: 'pointer' }}
               >
                 <AppIcon name="close" />
               </button>
@@ -2123,7 +2123,7 @@ const AdminDashboard: React.FC = () => {
                       }}>
                         <AppIcon name={auditedExercise.ai_integrity === 'legitimate' ? 'success' : auditedExercise.ai_integrity === 'suspicious' ? 'warning' : 'error'} /> {auditedExercise.ai_integrity === 'legitimate' ? 'おおむね正当' : auditedExercise.ai_integrity === 'suspicious' ? '判定保留/不審' : '不正判定'}
                       </span>
-                      <span style={{ color: '#8a8a93', fontSize: '0.72rem' }}>
+                      <span style={{ color: '#aab8ca', fontSize: '0.72rem' }}>
                         信頼度: {((auditedExercise.ai_confidence || 0) * 100).toFixed(0)}%
                       </span>
                     </div>
@@ -2132,7 +2132,7 @@ const AdminDashboard: React.FC = () => {
                     </div>
                   </div>
                 ) : (
-                  <div style={{ color: '#8a8a93', fontSize: '0.75rem' }}>
+                  <div style={{ color: '#aab8ca', fontSize: '0.75rem' }}>
                     このデータはまだAIによる自動整合性検証が行われていません。
                   </div>
                 )}
@@ -2143,7 +2143,7 @@ const AdminDashboard: React.FC = () => {
                 backgroundColor: '#000', border: '1px solid rgba(255,255,255,0.06)', borderRadius: '12px',
                 padding: '1rem', maxHeight: '250px', overflowY: 'auto', fontFamily: 'monospace'
               }}>
-                <div style={{ fontSize: '0.72rem', color: '#8a8a93', marginBottom: '8px', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '4px' }}>
+                <div style={{ fontSize: '0.72rem', color: '#aab8ca', marginBottom: '8px', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: '4px' }}>
                   Index | Acceleration (X, Y, Z) | Gyro (GX, GY)
                 </div>
                 {(() => {
@@ -2170,7 +2170,7 @@ const AdminDashboard: React.FC = () => {
               <div style={{ display: 'flex', gap: '1rem', marginTop: '1rem' }}>
                 <button
                   onClick={() => setAuditedExercise(null)}
-                  style={{ flex: 1, padding: '0.6rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: 'none', color: '#8a8a93', cursor: 'pointer', fontWeight: 'bold' }}
+                  style={{ flex: 1, padding: '0.6rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)', background: 'none', color: '#aab8ca', cursor: 'pointer', fontWeight: 'bold' }}
                 >
                   閉じる
                 </button>
@@ -2201,7 +2201,7 @@ const AdminDashboard: React.FC = () => {
               <button
                 onClick={() => setSelectedUserForEdit(null)}
                 aria-label="閉じる"
-                style={{ background: 'none', border: 'none', color: '#8a8a93', fontSize: '1.2rem', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: '#aab8ca', fontSize: '1.2rem', cursor: 'pointer' }}
               >
                 <AppIcon name="close" />
               </button>
@@ -2210,12 +2210,12 @@ const AdminDashboard: React.FC = () => {
             <form onSubmit={handleSaveUserEdit} style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
               {/* Profile/Role Group */}
               <div>
-                <h4 style={{ margin: '0 0 0.8rem 0', fontSize: '0.85rem', color: '#8a8a93', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '0.4rem', fontWeight: 'bold' }}>
+                <h4 style={{ margin: '0 0 0.8rem 0', fontSize: '0.85rem', color: '#aab8ca', borderBottom: '1px solid rgba(255,255,255,0.06)', paddingBottom: '0.4rem', fontWeight: 'bold' }}>
                   <AppIcon name="user" /> 基本情報
                 </h4>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '1rem' }}>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>表示名</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>表示名</label>
                     <input
                       type="text"
                       required
@@ -2228,7 +2228,7 @@ const AdminDashboard: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>アカウント権限</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>アカウント権限</label>
                     <select
                       value={editForm.role || 'user'}
                       onChange={e => setEditForm({ ...editForm, role: e.target.value })}
@@ -2251,7 +2251,7 @@ const AdminDashboard: React.FC = () => {
                 </h4>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '1rem' }}>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>レベル (Lv)</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>レベル (Lv)</label>
                     <input
                       type="number"
                       required
@@ -2265,7 +2265,7 @@ const AdminDashboard: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>現在XP</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>現在XP</label>
                     <input
                       type="number"
                       required
@@ -2279,7 +2279,7 @@ const AdminDashboard: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>ステータスポイント</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>ステータスポイント</label>
                     <input
                       type="number"
                       required
@@ -2361,7 +2361,7 @@ const AdminDashboard: React.FC = () => {
                 </h4>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '1rem' }}>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>現在体重 (kg)</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>現在体重 (kg)</label>
                     <input
                       type="number"
                       step="0.1"
@@ -2374,7 +2374,7 @@ const AdminDashboard: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>目標体重 (kg)</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>目標体重 (kg)</label>
                     <input
                       type="number"
                       step="0.1"
@@ -2387,7 +2387,7 @@ const AdminDashboard: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>摂取カロリー目標 (kcal)</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>摂取カロリー目標 (kcal)</label>
                     <input
                       type="number"
                       value={editForm.target_calories_consumed ?? ''}
@@ -2399,7 +2399,7 @@ const AdminDashboard: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>消費カロリー目標 (kcal)</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>消費カロリー目標 (kcal)</label>
                     <input
                       type="number"
                       value={editForm.target_calories_burned ?? ''}
@@ -2420,7 +2420,7 @@ const AdminDashboard: React.FC = () => {
                 </h4>
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))', gap: '1rem' }}>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>性別</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>性別</label>
                     <select
                       value={editForm.gender || ''}
                       onChange={e => setEditForm({ ...editForm, gender: e.target.value || null })}
@@ -2436,7 +2436,7 @@ const AdminDashboard: React.FC = () => {
                     </select>
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>年齢</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>年齢</label>
                     <input
                       type="number"
                       min="1"
@@ -2449,7 +2449,7 @@ const AdminDashboard: React.FC = () => {
                     />
                   </div>
                   <div>
-                    <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>身長 (cm)</label>
+                    <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>身長 (cm)</label>
                     <input
                       type="number"
                       step="0.1"
@@ -2472,7 +2472,7 @@ const AdminDashboard: React.FC = () => {
                   onClick={() => setSelectedUserForEdit(null)}
                   style={{
                     flex: 1, padding: '0.8rem', borderRadius: '10px', border: '1px solid rgba(255,255,255,0.1)',
-                    background: 'none', color: '#8a8a93', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.9rem'
+                    background: 'none', color: '#aab8ca', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.9rem'
                   }}
                 >
                   キャンセル
@@ -2507,7 +2507,7 @@ const AdminDashboard: React.FC = () => {
               <button
                 onClick={() => setShowSendNotificationModal(false)}
                 aria-label="閉じる"
-                style={{ background: 'none', border: 'none', color: '#8a8a93', fontSize: '1.2rem', cursor: 'pointer' }}
+                style={{ background: 'none', border: 'none', color: '#aab8ca', fontSize: '1.2rem', cursor: 'pointer' }}
               >
                 <AppIcon name="close" />
               </button>
@@ -2515,7 +2515,7 @@ const AdminDashboard: React.FC = () => {
 
             <form onSubmit={handleSendNotification} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
               <div>
-                <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>宛先ユーザー</label>
+                <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>宛先ユーザー</label>
                 <select
                   required
                   value={sendNotificationForm.user_id}
@@ -2535,7 +2535,7 @@ const AdminDashboard: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>通知タイプ</label>
+                <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>通知タイプ</label>
                 <select
                   value={sendNotificationForm.type}
                   onChange={e => setSendNotificationForm({ ...sendNotificationForm, type: e.target.value as any })}
@@ -2552,7 +2552,7 @@ const AdminDashboard: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>通知件名 (タイトル)</label>
+                <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>通知件名 (タイトル)</label>
                 <input
                   type="text"
                   required
@@ -2568,7 +2568,7 @@ const AdminDashboard: React.FC = () => {
               </div>
 
               <div>
-                <label style={{ fontSize: '0.72rem', color: '#8a8a93', display: 'block', marginBottom: '4px' }}>通知本文 (メッセージ)</label>
+                <label style={{ fontSize: '0.72rem', color: '#aab8ca', display: 'block', marginBottom: '4px' }}>通知本文 (メッセージ)</label>
                 <textarea
                   required
                   maxLength={500}
@@ -2589,7 +2589,7 @@ const AdminDashboard: React.FC = () => {
                   onClick={() => setShowSendNotificationModal(false)}
                   style={{
                     flex: 1, padding: '0.7rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.1)',
-                    background: 'none', color: '#8a8a93', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem'
+                    background: 'none', color: '#aab8ca', cursor: 'pointer', fontWeight: 'bold', fontSize: '0.85rem'
                   }}
                 >
                   キャンセル

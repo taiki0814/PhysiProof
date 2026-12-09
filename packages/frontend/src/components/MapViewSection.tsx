@@ -1153,8 +1153,8 @@ export const MapView: React.FC<MapViewProps> = ({
   `;
 
   return (
-    <div style={{ textAlign: 'center' }}>
-      <section style={{ marginBottom: '0.8rem', padding: '0.85rem', display: 'grid', gap: '0.55rem', textAlign: 'left', borderRadius: '12px', border: '1px solid rgba(0,212,255,0.2)', background: 'rgba(0,0,0,0.2)' }}>
+    <div className="pp-map-layout" style={{ textAlign: 'center' }}>
+      <section className="pp-map-mode" style={{ marginBottom: '0.8rem', padding: '0.85rem', display: 'grid', gap: '0.55rem', textAlign: 'left', borderRadius: '12px', border: '1px solid rgba(0,212,255,0.2)', background: 'rgba(0,0,0,0.2)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', color: '#aeb8c5', fontSize: '0.76rem' }}>
           <span>活動モード · {activityMode === 'team' ? `チーム用（${currentUser.team_name || '所属チーム'}）` : '個人用'}</span>
           <InfoHint label="活動モード" text="チーム活動の走行は個人距離とチーム貢献の両方に加算。個人活動は個人距離・個人領域のみ更新します。" />
@@ -1183,15 +1183,7 @@ export const MapView: React.FC<MapViewProps> = ({
           ))}
         </div>
       </section>
-      {proposalModel&&<RouteProposalPanel key={currentUser.uid} map={mapInstance} model={proposalModel} tracking={isTracking||isSaving}/>}
-      {activityMode === 'personal' && !mapBattleId && <ExternalRouteLayer key={currentUser.uid} map={mapInstance} userId={currentUser.uid} tracking={isTracking || isSaving}/>}
-      {activityMode === 'personal' && <>
-        <MapTreasureChests map={mapInstance} selected={isTracking || isSaving ? runningChest ?? null : selectedChest}
-          onSelect={setSelectedChest} disabled={isTracking || isSaving} claimedIds={claimedChestIds}
-          previewTier={chestPreviewTier} />
-        {chestMessage && <p className="pp-map-chests" role="status">{chestMessage}</p>}
-      </>}
-      <div style={{ position: 'relative', width: 'calc(100% + 2rem)', marginLeft: '-1rem', overflow: 'hidden', borderRadius: '16px' }}>
+      <div className={`pp-map-canvas${isTracking?' pp-map-canvas-tracking':''}`} style={{ position: 'relative', width: 'calc(100% + 2rem)', marginLeft: '-1rem', overflow: 'hidden', borderRadius: '16px' }}>
         <style dangerouslySetInnerHTML={{ __html: hudCss }} />
         
         <div id="map-container" style={{
@@ -1265,36 +1257,36 @@ export const MapView: React.FC<MapViewProps> = ({
         <div className="hud-scanline" />
 
         {/* HUD 左上: TERRITORY STATS */}
-        <div className="hud-panel" style={{ top: '15px', left: '15px', width: '210px', textAlign: 'left' }}>
-          <div style={{ fontSize: '0.55rem', color: 'rgba(0, 229, 255, 0.6)', letterSpacing: '1px', fontWeight: 'bold' }}>CURRENT TERRITORY:</div>
+        <div className="hud-panel pp-map-area" style={{ top: '15px', left: '15px', width: '210px', textAlign: 'left' }}>
+          <div style={{ fontSize: '0.55rem', color: 'rgba(0, 229, 255, 0.6)', letterSpacing: '1px', fontWeight: 'bold' }}>支配面積</div>
           <div style={{ fontSize: '1.05rem', fontWeight: 'bold', color: '#00ff88', marginTop: '2px', fontFamily: 'monospace' }}>
-            {totalOwnAreaSqKm.toFixed(6)} <span style={{ fontSize: '0.65rem' }}>sq km</span>
+            {totalOwnAreaSqm<1000000?Math.round(totalOwnAreaSqm).toLocaleString():totalOwnAreaSqKm.toFixed(2)} <span style={{ fontSize: '0.75rem' }}>{totalOwnAreaSqm<1000000?'m²':'km²'}</span>
           </div>
         </div>
 
         {/* HUD 左下: USER XP & RANK */}
-        <div className="hud-panel" style={{ bottom: '15px', left: '15px', width: '180px', textAlign: 'left' }}>
-          <div style={{ fontSize: '0.55rem', color: 'rgba(0, 229, 255, 0.6)', letterSpacing: '1px' }}>SCORE:</div>
+        <div className="hud-panel pp-map-xp" style={{ bottom: '15px', left: '15px', width: '180px', textAlign: 'left' }}>
+          <div style={{ fontSize: '0.55rem', color: 'rgba(0, 229, 255, 0.6)', letterSpacing: '1px' }}>経験値</div>
           <div style={{ fontSize: '0.95rem', fontWeight: 'bold', color: '#00ff88', fontFamily: 'monospace' }}>
             {(currentUser.xp || 0).toLocaleString()} <span style={{ fontSize: '0.6rem' }}>XP</span>
           </div>
           <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: '6px', borderTop: '1px solid rgba(0, 229, 255, 0.15)', paddingTop: '4px', fontSize: '0.55rem' }}>
-            <span style={{ color: 'rgba(0, 229, 255, 0.5)' }}>RANK:</span>
+            <span style={{ color: 'rgba(0, 229, 255, 0.5)' }}>レベル</span>
             <span style={{ fontWeight: 'bold', color: '#00e5ff' }}>
-              {getPlayerRank(currentUser.level || 1)} (Lvl {currentUser.level || 1})
+              Lv. {currentUser.level || 1}
             </span>
           </div>
         </div>
 
         {/* HUD 中央下: TRACKING DATA (トラッキング時のみ出現) */}
         {isTracking && (
-          <div className="hud-panel" style={{ bottom: '15px', left: '50%', transform: 'translateX(-50%)', width: '280px', display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+          <div className="hud-panel pp-map-live" role="group" aria-label="計測中の走行情報" style={{ bottom: '15px', left: '50%', transform: 'translateX(-50%)', width: '280px', display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
             <div style={{ flex: 1, textAlign: 'center' }}>
-              <div style={{ fontSize: '0.5rem', color: 'rgba(0, 229, 255, 0.5)', letterSpacing: '0.5px' }}>PACER</div>
+              <div style={{ fontSize: '0.5rem', color: 'rgba(0, 229, 255, 0.5)', letterSpacing: '0.5px' }}>ペース</div>
               <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#00ff88', fontFamily: 'monospace', marginTop: '2px' }}>{displayedPace}</div>
             </div>
             <div style={{ flex: 1, textAlign: 'center', borderLeft: '1px dashed rgba(0, 229, 255, 0.15)', borderRight: '1px dashed rgba(0, 229, 255, 0.15)' }}>
-              <div style={{ fontSize: '0.5rem', color: 'rgba(0, 229, 255, 0.5)', letterSpacing: '0.5px' }}>DIST</div>
+              <div style={{ fontSize: '0.5rem', color: 'rgba(0, 229, 255, 0.5)', letterSpacing: '0.5px' }}>距離</div>
               <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#00ff88', fontFamily: 'monospace', marginTop: '2px' }}>
                 {currentDistance >= 1000 
                   ? `${(currentDistance / 1000).toFixed(2)} km` 
@@ -1302,7 +1294,7 @@ export const MapView: React.FC<MapViewProps> = ({
               </div>
             </div>
             <div style={{ flex: 1, textAlign: 'center' }}>
-              <div style={{ fontSize: '0.5rem', color: 'rgba(0, 229, 255, 0.5)', letterSpacing: '0.5px' }}>TIME</div>
+              <div style={{ fontSize: '0.5rem', color: 'rgba(0, 229, 255, 0.5)', letterSpacing: '0.5px' }}>時間</div>
               <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#00ff88', fontFamily: 'monospace', marginTop: '2px' }}>{formatTime(elapsedTime)}</div>
             </div>
           </div>
@@ -1336,7 +1328,7 @@ export const MapView: React.FC<MapViewProps> = ({
         </div>
 
         {/* GPS現在地追従ボタン */}
-        <button
+        <button className="pp-map-follow"
           onClick={toggleFollow}
           aria-label={isFollowing ? '現在地を追従中（タップで解除）' : '自由探索中（タップで現在地を追従）'}
           aria-pressed={isFollowing}
@@ -1378,7 +1370,39 @@ export const MapView: React.FC<MapViewProps> = ({
         </button>
       </div>
 
-      <div style={{ 
+      <button className={`pp-map-start${isTracking?' pp-is-tracking':''}`}
+        onClick={toggleTracking}
+        disabled={isSaving || (!isTracking && !!mapBattleId && !battleMap?.can_run)}
+        style={{
+          width: '100%',
+          marginTop: '1rem',
+          backgroundColor: isSaving ? '#222' : isTracking ? '#ff3b30' : '#00ff88',
+          color: isTracking ? '#fff' : '#030303',
+          border: 'none',
+          padding: '1.1rem',
+          borderRadius: '16px',
+          fontWeight: '900',
+          fontSize: '1.05rem',
+          letterSpacing: '0.05em',
+          cursor: isSaving ? 'not-allowed' : 'pointer',
+          transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
+          WebkitTapHighlightColor: 'transparent',
+          boxShadow: isTracking
+            ? '0 8px 24px rgba(255,59,48,0.35), 0 0 12px rgba(255,59,48,0.2)'
+            : isSaving ? 'none' : '0 8px 24px rgba(0,255,136,0.25), 0 0 12px rgba(0,255,136,0.15)',
+          outline: 'none'
+        }}
+        onMouseEnter={e => {
+          if (!isSaving) e.currentTarget.style.transform = 'translateY(-2px)';
+        }}
+        onMouseLeave={e => {
+          if (!isSaving) e.currentTarget.style.transform = 'translateY(0)';
+        }}
+      >
+        <AppIcon name={isSaving ? 'loading' : isTracking ? 'stop' : 'play'} className={isSaving ? 'pp-icon-spin' : ''} />{' '}
+        {isSaving ? '処理中...' : isTracking ? '記録を終了して領域化' : 'ランニングを開始する'}
+      </button>
+      <div className="pp-map-filters" style={{
         display: 'flex', 
         backgroundColor: 'rgba(10, 10, 10, 0.95)', 
         border: '1px solid rgba(255,255,255,0.06)',
@@ -1421,45 +1445,24 @@ export const MapView: React.FC<MapViewProps> = ({
           今ここで終了すると、宝箱の報酬は <strong>「{chestPreviewLabel}」</strong> の見込み
         </p>}
       </div>}
-      <button
-        onClick={toggleTracking}
-        disabled={isSaving || (!isTracking && !!mapBattleId && !battleMap?.can_run)}
-        style={{
-          width: '100%',
-          marginTop: '1rem',
-          backgroundColor: isSaving ? '#222' : isTracking ? '#ff3b30' : '#00ff88',
-          color: isTracking ? '#fff' : '#030303',
-          border: 'none',
-          padding: '1.1rem',
-          borderRadius: '16px',
-          fontWeight: '900',
-          fontSize: '1.05rem',
-          letterSpacing: '0.05em',
-          cursor: isSaving ? 'not-allowed' : 'pointer',
-          transition: 'all 0.2s cubic-bezier(0.4, 0, 0.2, 1)',
-          WebkitTapHighlightColor: 'transparent',
-          boxShadow: isTracking 
-            ? '0 8px 24px rgba(255,59,48,0.35), 0 0 12px rgba(255,59,48,0.2)' 
-            : isSaving ? 'none' : '0 8px 24px rgba(0,255,136,0.25), 0 0 12px rgba(0,255,136,0.15)',
-          outline: 'none'
-        }}
-        onMouseEnter={e => {
-          if (!isSaving) e.currentTarget.style.transform = 'translateY(-2px)';
-        }}
-        onMouseLeave={e => {
-          if (!isSaving) e.currentTarget.style.transform = 'translateY(0)';
-        }}
-      >
-        <AppIcon name={isSaving ? 'loading' : isTracking ? 'stop' : 'play'} className={isSaving ? 'pp-icon-spin' : ''} />{' '}
-        {isSaving ? '処理中...' : isTracking ? '記録を終了して領域化' : 'ランニングを開始する'}
-      </button>
+
 
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.55rem' }}>
         <span style={{ alignSelf: 'center', marginRight: '0.35rem', color: '#8d98a8', fontSize: '0.68rem' }}>領域化ルール</span>
         <InfoHint label="領域化のルール" text="1周して囲むと内側全体を領域化し、囲まない場合は通ったルート（幅12m）が領域になります。平均速度40km/h超の記録は保存できません。実測歩数の移動確認はGPS精度・速度・歩数を別途照合します。徒歩またはランニングで計測してください。" />
       </div>
-      <div style={{marginTop:16}}><MeasuredStepsCard userId={currentUser.uid} tracking={isTracking} live={isTracking?stepSummary:null} nativeAvailable={nativeStepsAvailable}/></div>
+      <details className="pp-disclosure"><summary><AppIcon name="footprints"/>実測歩数を確認</summary><MeasuredStepsCard userId={currentUser.uid} tracking={isTracking} live={isTracking?stepSummary:null} nativeAvailable={nativeStepsAvailable}/></details>
 
+      <details className="pp-disclosure pp-map-options"><summary><AppIcon name="settings"/>マップの設定・便利な機能</summary>
+      {proposalModel&&<RouteProposalPanel key={`proposal-${currentUser.uid}`} map={mapInstance} model={proposalModel} tracking={isTracking||isSaving}/>}
+      {activityMode === 'personal' && !mapBattleId && <ExternalRouteLayer key={`external-${currentUser.uid}`} map={mapInstance} userId={currentUser.uid} tracking={isTracking || isSaving}/>}
+      {activityMode === 'personal' && <>
+        <MapTreasureChests map={mapInstance} selected={isTracking || isSaving ? runningChest ?? null : selectedChest}
+          onSelect={setSelectedChest} disabled={isTracking || isSaving} claimedIds={claimedChestIds}
+          previewTier={chestPreviewTier} />
+        {chestMessage && <p className="pp-map-chests" role="status">{chestMessage}</p>}
+      </>}
+      </details>
       {!mapBattleId && <section style={{
         marginTop: '1.25rem',
         textAlign: 'left',

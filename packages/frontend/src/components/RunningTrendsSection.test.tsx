@@ -28,7 +28,8 @@ describe('independent running trends UI and navigation',()=>{
     for(const tab of ['chat','ai-predict','unknown'])expect(initialDashboardTab('?tab='+tab)).toBe('home');
     expect(dashboardMenuVisibility({show_running_trends_menu:'false',show_chat_menu:'true'})).toMatchObject({trends:false,map:true});
     const source=readFileSync(new URL('../pages/Dashboard.tsx',import.meta.url),'utf8');
-    expect(source.match(/DASHBOARD_MENUS.filter/g)).toHaveLength(2);
+    expect(source).toContain('<DashboardNavigation');
+    expect(source).toContain('visibility={menuVisibility}');
     expect(source).not.toMatch(/import (ChatSection|AIPredictSection)/);
     expect(source).toContain('<RunningTrendsSection');
     expect(source).toContain('onVitalsSaved={handleVitalsSaved}');

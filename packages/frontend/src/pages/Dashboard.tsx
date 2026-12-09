@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import client from '../lib/hc';
 import FoopeMark from '../components/FoopeMark';
+import DashboardNavigation from '../components/DashboardNavigation';
 import { useRunTelemetry } from '../lib/useRunTelemetry';
 import {useRouteProposal} from '../lib/useRouteProposal';
 import { hasNativeRunBridge, nativeRunCommand } from '../lib/nativeRun';
@@ -34,7 +35,7 @@ import { FriendSection } from '../components/FriendSection';
 import { TeamSection } from '../components/TeamSection';
 import UniformSection, { fetchUniformState } from '../components/UniformSection';
 import UniformPreview from '../components/UniformPreview';
-import AppIcon, { LegacyIcon, type AppIconName } from '../components/AppIcon';
+import AppIcon, { LegacyIcon } from '../components/AppIcon';
 
 export const getUserAvatarSrc = (avatarId: string | null | undefined, avatarImage: string | null | undefined) => {
   if (avatarId === 'custom' && avatarImage) {
@@ -43,31 +44,10 @@ export const getUserAvatarSrc = (avatarId: string | null | undefined, avatarImag
   if (avatarId && avatarId !== 'default' && avatarId !== 'custom') {
     return `/avatars/${avatarId}.png`;
   }
-  return 'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0iIzU1NSI+PHBhdGggZD0iTTEyIDJDMi4xMiAyIDEwIDYuNDggMTAgMTJzNC40OCAxMCAxMCAxMCAxMCAtNC40OCAxMCAtMTBTMTcuNTIgMiAyMiAyem0wIDNjMS42NiAwIDMgMS4zNCAzIDNzLTEuMzQgMyAtMyAzIC0zIC0xLjM0IC0zIC0zIDEuMzQgLTMgMyAtM3ptMCAxNC4yYy0yLjUgMC00LjcxLTEuMjgtNi0zLjIyLjAzLTEuOTkgNC0zLjA4IDYtMy4wOHMyLjk3IDEuMDkgNiAzLjA4Yy0xLjI5IDEuOTQtMy41IDMuMjItNiAzLjIyeiIvPjwvc3ZnPg==';
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="32" fill="#243447"/><circle cx="32" cy="24" r="10" fill="#aec2d6"/><path d="M13 57v-5c0-11 8-18 19-18s19 7 19 18v5" fill="#aec2d6"/></svg>');
 };
 
 type TabType = DashboardTab;
-
-const TabButton = ({ active, onClick, label, icon, tracking = false }: { active: boolean, onClick: () => void, label: string, icon: AppIconName, tracking?: boolean }) => (
-  <button className={`${active ? 'pp-tab-active' : ''}${tracking ? ' pp-tracking' : ''}`} onClick={onClick} aria-current={active ? 'page' : undefined} aria-label={tracking ? `${label}（計測中）` : label} style={{
-    display: 'flex', alignItems: 'center', gap: '0.5rem', padding: '0.55rem 1rem', borderRadius: '4px',
-    backgroundColor: active ? 'rgba(0, 255, 136, 0.12)' : 'rgba(6, 10, 20, 0.75)',
-    color: active ? '#00ff88' : '#a3afbf',
-    border: active ? '1.5px solid #00ff88' : '1px solid rgba(255, 255, 255, 0.12)',
-    boxShadow: active ? '0 0 10px rgba(0, 255, 136, 0.2)' : 'none',
-    cursor: 'pointer', fontWeight: 'bold', transition: 'all 0.2s ease', fontSize: '0.8rem',
-    fontFamily: "'Share Tech Mono', monospace",
-    letterSpacing: '0.5px',
-    textShadow: active ? '0 0 6px rgba(0,255,136,0.4)' : 'none',
-  }}>
-    <span className="pp-tab-icon" style={{ position: 'relative', display: 'inline-flex' }}>
-      <AppIcon name={icon} size={18} />
-      {tracking && <span className="pp-tracking-dot" aria-hidden="true" />}
-    </span>
-    <span>{label}</span>
-    {tracking && <span className="pp-tracking-badge">計測中</span>}
-  </button>
-);
 
 const getDistanceMeters = (p1: [number, number], p2: [number, number]): number => {
   const R = 6371000;
@@ -82,6 +62,7 @@ const getDistanceMeters = (p1: [number, number], p2: [number, number]): number =
 };
 
 const Dashboard: React.FC = () => {
+  const mainPanel = useRef<HTMLElement>(null);
   const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState<TabType>(() => initialDashboardTab(window.location.search));
   const [requestedBattleId, setRequestedBattleId] = useState(() => battleNotificationFromSearch(window.location.search));
@@ -135,6 +116,7 @@ const Dashboard: React.FC = () => {
     legacy_distance_is_estimated?: number;
   } | null>(null);
   const nativeNotifications = useNotificationSettingsModel();
+  useEffect(()=>{if(mainPanel.current)mainPanel.current.scrollTop=0;},[activeTab]);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showTerritoryProfile, setShowTerritoryProfile] = useState(false);
   const [uniformState, setUniformState] = useState<UniformState | null>(null);
@@ -161,7 +143,7 @@ const Dashboard: React.FC = () => {
   }, [currentUser?.uid, currentUser?.team_id]);
   const [todayMission, setTodayMission] = useState<any | null>(null);
   const [isClaimingMission, setIsClaimingMission] = useState(false);
-  const [isMissionExpanded, setIsMissionExpanded] = useState(false);
+
   const [caloriesBurnedToday, setCaloriesBurnedToday] = useState(0);
   const [caloriesConsumedToday, setCaloriesConsumedToday] = useState(0);
 
@@ -438,9 +420,6 @@ const Dashboard: React.FC = () => {
         const data = await res.json();
         const mission = (data as any).mission;
         setTodayMission(mission);
-        if (mission && mission.is_completed === 1 && mission.claimed === 0) {
-          setIsMissionExpanded(true);
-        }
       }
     } catch (e) {
       console.error('Failed to fetch today mission:', e);
@@ -924,7 +903,7 @@ const Dashboard: React.FC = () => {
     : null;
 
   return (
-    <div className="pp-app-shell" style={{ fontFamily: "'Inter', 'Outfit', sans-serif", backgroundColor: '#030303', color: '#fff', height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+    <div className={`pp-app-shell pp-tab-${activeTab}`} style={{ fontFamily: "'Inter', 'Outfit', sans-serif", backgroundColor: '#030303', color: '#fff', height: '100dvh', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
       <style>{`
         @keyframes pulseGlow {
           0% { fill-opacity: 0.3; stroke-width: 2.5; filter: drop-shadow(0 0 4px rgba(0,255,136,0.6)); }
@@ -961,37 +940,6 @@ const Dashboard: React.FC = () => {
         ::-webkit-scrollbar-thumb:hover { background: #333; }
 
         .pp-username { display: none; }
-        .pp-bottom-nav {
-          position: fixed; bottom: 0; left: 0; right: 0; z-index: 1000;
-          background: rgba(4, 6, 12, 0.92);
-          backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
-          border-top: 1px solid rgba(0, 255, 136, 0.25);
-          padding: 0.4rem 0.5rem 0;
-          padding-bottom: env(safe-area-inset-bottom, 0px);
-          display: flex; justify-content: flex-start; align-items: flex-start; overflow-x: auto;
-          box-shadow: 0 -8px 25px rgba(0,255,136,0.08);
-          height: calc(64px + env(safe-area-inset-bottom, 0px));
-          box-sizing: border-box;
-          font-family: 'Share Tech Mono', monospace;
-        }
-        .pp-bottom-nav button {
-          display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
-          background: none; border: none; cursor: pointer; padding: 4px 10px;
-          border-radius: 4px; transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1); min-width: 38px; flex: 0 1 64px; padding-left: 3px; padding-right: 3px;
-          height: 48px; color: #a3afbf;
-          -webkit-tap-highlight-color: transparent;
-        }
-        .pp-bottom-nav button .pp-nav-icon { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; line-height: 1; transition: color .2s; }
-        .pp-bottom-nav button:first-child { margin-left: auto; }
-        .pp-bottom-nav button:last-child { margin-right: auto; }
-        .pp-bottom-nav button[aria-label="ユニフォーム"] { min-width: 68px; }
-        .pp-bottom-nav button .pp-nav-label { font-size: 10px; font-weight: 700; letter-spacing: 0; white-space: nowrap; line-height: 1.4; transition: color 0.2s; font-family: 'Arial', 'Yu Gothic UI', sans-serif; }
-        .pp-bottom-nav button.pp-active { background: rgba(0,255,136,0.05); border: 1px solid rgba(0,255,136,0.25); box-shadow: 0 0 10px rgba(0,255,136,0.1); }
-        .pp-bottom-nav button.pp-active .pp-nav-icon { color: #00ff88; }
-        .pp-bottom-nav button.pp-active .pp-nav-label { color: #00ff88; text-shadow: 0 0 10px rgba(0,255,136,0.3); }
-        .pp-bottom-nav button:not(.pp-active) .pp-nav-label { color: #98a4b3; }
-        .pp-bottom-nav button:focus-visible, .pp-desktop-tabs button:focus-visible { outline: 2px solid #00d4ff; outline-offset: -2px; }
-
         .pp-top-bar {
           background: rgba(5, 5, 5, 0.85); border-bottom: 1px solid rgba(255,255,255,0.06);
           padding: 0.6rem 1.2rem; z-index: 100;
@@ -1081,11 +1029,6 @@ const Dashboard: React.FC = () => {
         </div>
 
         {/* Desktop-only tabs */}
-        <div className="pp-desktop-tabs" style={{ display: 'none', gap: '0.5rem' }}>
-          {DASHBOARD_MENUS.filter(tab => menuVisibility[tab.key] !== false).map(tab =>
-            <TabButton key={tab.key} active={activeTab === tab.key} onClick={() => setActiveTab(tab.key)} label={tab.label} icon={tab.icon} tracking={tab.key === 'map' && isTracking} />
-          )}
-        </div>
 
         <div className="pp-header-actions" style={{ display: 'flex', alignItems: 'center', gap: '0.8rem' }}>
           <NotificationsCenter currentUser={currentUser} />
@@ -1139,18 +1082,19 @@ const Dashboard: React.FC = () => {
 
       {/* --- Main Content Area --- */}
       <main
+        ref={mainPanel}
         className={`pp-main ${activeTab === 'home' ? 'pp-main-home' : ''}`}
       >
         {activeTab !== 'home' && (
           <div className="pp-section-header">
             <h2 style={{ background: 'linear-gradient(90deg, #fff, #888)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontFamily: "'Share Tech Mono', monospace" }}>
-              {activeTab === 'map' && '支配領域'}
+              {activeTab === 'map' && 'マップ・ランニング'}
               {activeTab === 'exercise' && '運動証明'}
               {activeTab === 'trends' && '走行傾向'}
               {activeTab === 'meal' && '食事解析'}
               {activeTab === 'friends' && 'フレンド'}
               {activeTab === 'team' && '所属チーム'}
-              {activeTab === 'ranking' && 'グローバル勢力'}
+              {activeTab === 'ranking' && 'ランキング'}
               {activeTab === 'uniform' && 'ユニフォーム編集'}
             </h2>
             <div style={{ width: '28px', height: '3px', background: 'linear-gradient(90deg, #00ff88, #00d4ff)', margin: '0.2rem auto 0', borderRadius: '2px' }}></div>
@@ -1162,8 +1106,8 @@ const Dashboard: React.FC = () => {
             {/* Home Tab */}
             {activeTab === 'home' && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-                <button type="button" onClick={() => setShowTerritoryProfile(true)} style={{ minHeight:48, padding:12, border:'1px solid #326478', background:'#132d3c', borderRadius:12, color:'#85efff', fontWeight:700, cursor:'pointer' }}><AppIcon name="map" /> 自分の領域・履歴を見る</button>
                 <HomeHubSection
+                  onOpenTerritoryProfile={()=>setShowTerritoryProfile(true)}
                   currentUser={currentUser}
                   courseFrame={!!courseEquipment?.equipped.frame_id}
                   courseTitle={courseEquipment?.equipped.title_id?'いつもの道のランナー':null}
@@ -1202,14 +1146,14 @@ const Dashboard: React.FC = () => {
                   showMealMenu={showMealMenu}
                   activeUniform={activeUniform}
                 />
-                <RunningCoursesPanel courses={courses} selected={selectedCourse} onSelect={setSelectedCourse} tracking={isTracking} draft={courseDraft} onDraftSaved={()=>setCourseDraft(null)} onReload={()=>void reloadCourses()} userId={currentUser.uid} avatar={getUserAvatarSrc(currentUser.avatar_id,currentUser.avatar_image)} onEquipment={setCourseEquipment} onUniformApplied={()=>void reloadUniforms()} error={courseError}/>
-                <ChestTitlesSection key={currentUser.uid} onEquip={setChestTitle} />
+                <details className="pp-disclosure" open={courseDraft?true:undefined}><summary><AppIcon name="run"/> コース・周回と報酬</summary><RunningCoursesPanel courses={courses} selected={selectedCourse} onSelect={setSelectedCourse} tracking={isTracking} draft={courseDraft} onDraftSaved={()=>setCourseDraft(null)} onReload={()=>void reloadCourses()} userId={currentUser.uid} avatar={getUserAvatarSrc(currentUser.avatar_id,currentUser.avatar_image)} onEquipment={setCourseEquipment} onUniformApplied={()=>void reloadUniforms()} error={courseError}/></details>
+                <details className="pp-disclosure"><summary><AppIcon name="award"/> 獲得した称号・装飾</summary><ChestTitlesSection key={currentUser.uid} onEquip={setChestTitle} /></details>
 
-                <RPGStatsSection
+                <details className="pp-disclosure"><summary><AppIcon name="activity"/> ゲームステータス</summary><RPGStatsSection
                   currentUser={currentUser}
                   onReloadProfile={fetchUserProfile}
                   triggerAchievementUnlock={triggerAchievementUnlock}
-                />
+                /></details>
               </div>
             )}
 
@@ -1222,129 +1166,6 @@ const Dashboard: React.FC = () => {
               <UniformPreview design={activeUniform} compact label="計測中のユニフォーム" />
               <div><strong>計測中 · {activityMode === 'team' ? 'チーム用' : '個人用'}</strong><small>{activeUniform.jersey_name}{activeUniform.number ? ` #${activeUniform.number}` : ''}</small></div>
             </div>}
-
-            {/* Map Tab Mission Widget */}
-            {activeTab === 'map' && todayMission && (
-              <div style={{
-                marginBottom: '1.5rem',
-                padding: '1.2rem',
-                borderRadius: '16px',
-                background: todayMission.is_completed && !todayMission.claimed
-                  ? 'linear-gradient(135deg, rgba(0,255,136,0.06) 0%, rgba(0,212,255,0.04) 100%)'
-                  : 'rgba(10, 10, 10, 0.4)',
-                border: todayMission.is_completed && !todayMission.claimed
-                  ? '1px solid rgba(0,255,136,0.25)'
-                  : '1px solid rgba(255,255,255,0.04)',
-                boxShadow: todayMission.is_completed && !todayMission.claimed
-                  ? '0 0 20px rgba(0,255,136,0.06)'
-                  : 'none',
-                transition: 'all 0.3s ease'
-              }}>
-                <div 
-                  onClick={() => setIsMissionExpanded(!isMissionExpanded)}
-                  style={{ 
-                    display: 'flex', 
-                    justifyContent: 'space-between', 
-                    alignItems: 'center', 
-                    cursor: 'pointer',
-                    userSelect: 'none',
-                    padding: '2px 0'
-                  }}
-                >
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-                    <AppIcon name="run" size={18} />
-                    <span style={{ fontSize: '0.78rem', fontWeight: '900', color: '#ffffff', letterSpacing: '0.02em' }}>
-                      今日のランニングミッション
-                    </span>
-                  </div>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{
-                      fontSize: '0.62rem',
-                      fontWeight: 'bold',
-                      padding: '2px 8px',
-                      borderRadius: '8px',
-                      backgroundColor: todayMission.claimed ? 'rgba(0,255,136,0.12)' : todayMission.is_completed ? 'rgba(255,204,0,0.12)' : 'rgba(255,255,255,0.04)',
-                      color: todayMission.claimed ? '#00ff88' : todayMission.is_completed ? '#ffcc00' : '#8a8a93'
-                    }}>
-                      {todayMission.claimed ? <><AppIcon name="success" /> 報酬受取済</> : todayMission.is_completed ? <><AppIcon name="check" /> 達成！</> : '進行中'}
-                    </div>
-                    <span style={{ 
-                      fontSize: '0.62rem', 
-                      color: '#8a8a93', 
-                      transform: isMissionExpanded ? 'rotate(180deg)' : 'rotate(0deg)',
-                      transition: 'transform 0.25s ease',
-                      display: 'inline-block'
-                    }}>
-                      ▼
-                    </span>
-                  </div>
-                </div>
-
-                <div style={{
-                  maxHeight: isMissionExpanded ? '500px' : '0px',
-                  overflow: 'hidden',
-                  opacity: isMissionExpanded ? 1 : 0,
-                  transition: 'all 0.3s cubic-bezier(0.4, 0, 0.2, 1)',
-                  marginTop: isMissionExpanded ? '0.8rem' : '0px'
-                }}>
-                  <div style={{ marginBottom: '0.8rem' }}>
-                    <div style={{ fontSize: '0.95rem', fontWeight: '800', color: todayMission.is_completed ? '#00ff88' : '#d1d1d6', marginBottom: '3px' }}>
-                      {todayMission.title}
-                    </div>
-                    <div style={{ fontSize: '0.72rem', color: '#8a8a93', fontWeight: '600', lineHeight: '1.4' }}>
-                      {todayMission.description}
-                    </div>
-                  </div>
-
-                  <div style={{ marginBottom: '0.6rem' }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: '4px' }}>
-                      <span style={{ fontSize: '0.7rem', color: '#8a8a93', fontWeight: '700' }}>進捗</span>
-                      <span style={{ fontSize: '0.82rem', fontWeight: '900', color: todayMission.is_completed ? '#00ff88' : '#00d4ff', fontFamily: "'Outfit', sans-serif" }}>
-                        {Math.min(todayMission.current_count, todayMission.target_count)} / {todayMission.target_count}
-                      </span>
-                    </div>
-                    <div style={{ width: '100%', height: '6px', backgroundColor: 'rgba(255,255,255,0.05)', borderRadius: '3px', overflow: 'hidden' }}>
-                      <div style={{
-                        width: `${Math.min((todayMission.current_count / todayMission.target_count) * 100, 100)}%`,
-                        height: '100%',
-                        borderRadius: '3px',
-                        background: todayMission.is_completed
-                          ? 'linear-gradient(90deg, #00ff88, #00d4ff)'
-                          : 'linear-gradient(90deg, #00d4ff, #00ff88)',
-                        boxShadow: todayMission.is_completed ? '0 0 10px #00ff88' : '0 0 6px #00d4ff',
-                        transition: 'width 0.5s ease'
-                      }}></div>
-                    </div>
-                  </div>
-
-                  {todayMission.is_completed === 1 && todayMission.claimed === 0 && (
-                    <div>
-                      <button
-                        onClick={claimTodayMission}
-                        disabled={isClaimingMission}
-                        style={{
-                          width: '100%',
-                          padding: '0.75rem',
-                          borderRadius: '12px',
-                          border: 'none',
-                          background: 'linear-gradient(135deg, #00ff88, #00d4ff)',
-                          color: '#000',
-                          fontWeight: '900',
-                          fontSize: '0.85rem',
-                          cursor: isClaimingMission ? 'wait' : 'pointer',
-                          opacity: isClaimingMission ? 0.65 : 1,
-                          marginTop: '0.4rem',
-                          boxShadow: '0 4px 16px rgba(0,255,136,0.2)',
-                          transition: 'all 0.2s'
-                        }}
-                      >
-                        {isClaimingMission ? '受け取り中...' : '報酬を受け取る (+100 XP)'}
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-            )}
 
             {/* Map Tab */}
             {activeTab === 'map' && (
@@ -1442,20 +1263,7 @@ const Dashboard: React.FC = () => {
       </main>
 
       {/* --- Bottom Navigation (Mobile) --- */}
-      <nav className="pp-bottom-nav">
-        {DASHBOARD_MENUS.filter(tab => menuVisibility[tab.key] !== false).map(tab => {
-          const trackingMap = tab.key === 'map' && isTracking;
-          return (
-            <button key={tab.key} className={`${activeTab === tab.key ? 'pp-active' : ''}${trackingMap ? ' pp-tracking' : ''}`} onClick={() => setActiveTab(tab.key)} aria-current={activeTab === tab.key ? 'page' : undefined} aria-label={trackingMap ? 'マップ（計測中）' : tab.label}>
-              <span className="pp-nav-icon" style={{ position: 'relative' }}>
-                <AppIcon name={tab.icon} size={22} />
-                {trackingMap && <span className="pp-tracking-dot" aria-hidden="true" />}
-              </span>
-              <span className="pp-nav-label">{trackingMap ? '計測中' : tab.label}</span>
-            </button>
-          );
-        })}
-      </nav>
+      <DashboardNavigation active={activeTab} onChange={setActiveTab} visibility={menuVisibility} tracking={isTracking}/>
 
       {showProfileModal && (
         <ProfileModal

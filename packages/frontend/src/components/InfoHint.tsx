@@ -121,7 +121,7 @@ const InfoHint: React.FC<InfoHintProps> = ({ label, text }) => {
             background: 'rgba(12,16,23,0.98)',
             color: '#d8e0e8',
             boxShadow: '0 12px 32px rgba(0,0,0,0.5)',
-            fontSize: '0.76rem',
+            fontSize: '0.85rem',
             lineHeight: 1.6,
             textAlign: 'left',
             whiteSpace: 'normal',
@@ -130,12 +130,12 @@ const InfoHint: React.FC<InfoHintProps> = ({ label, text }) => {
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.8rem', marginBottom: '0.25rem' }}>
-            <strong style={{ color: '#42dfe5', fontSize: '0.72rem' }}>{label}</strong>
+            <strong style={{ color: '#8edceb', fontSize: '0.85rem' }}>{label}</strong>
             <button
               type="button"
               aria-label="説明を閉じる"
               onClick={() => setIsOpen(false)}
-              style={{ border: 0, padding: '0 0.1rem', background: 'transparent', color: '#8994a2', fontSize: '1rem', cursor: 'pointer' }}
+              style={{ border: 0, padding: 0, minWidth:44, minHeight:44, display:'grid', placeItems:'center', background: 'transparent', color: '#c4d1e1', fontSize: '1rem', cursor: 'pointer' }}
             >
               <AppIcon name="close" size={16} />
             </button>

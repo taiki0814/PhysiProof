@@ -112,13 +112,14 @@ export const RankingView: React.FC<RankingViewProps> = ({
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
+    <div className="pp-ranking-view" style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
       
       {/* Category Tabs (Individual vs Team) */}
       <div style={{ display: 'flex', background: 'rgba(0,0,0,0.6)', padding: '4px', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.06)' }}>
         {(['individual', 'team'] as const).map(t => (
           <button
             key={t}
+            aria-pressed={type===t}
             onClick={() => {
               setType(t);
               setTeamSearch('');
@@ -148,6 +149,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           {setFriendsOnly && (
             <div style={{ display: 'flex', justifyContent: 'flex-end' }}>
               <button
+                aria-pressed={friendsOnly}
                 onClick={() => setFriendsOnly(!friendsOnly)}
                 style={{
                   padding: '0.45rem 0.9rem',
@@ -173,7 +175,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
             </div>
           )}
           
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.5rem' }}>
+          <div className="pp-ranking-search-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.5rem' }}>
             <label style={{ textAlign: 'left', fontSize: '0.7rem', color: '#8a8a93', fontWeight: 'bold' }}>
               チーム名で検索
               <input
@@ -228,6 +230,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           {(['daily', 'weekly', 'yearly', 'all'] as const).map(d => (
             <button
               key={d}
+              aria-pressed={duration===d}
               onClick={() => setDuration(d)}
               style={{
                 flex: 1,
@@ -251,6 +254,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
           {(['all', 'morning', 'afternoon', 'night'] as const).map(p => (
             <button
               key={p}
+              aria-pressed={period===p}
               onClick={() => setPeriod(p)}
               style={{
                 flex: 1,
@@ -265,7 +269,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 color: period === p ? '#000' : '#8a8a93'
               }}
             >
-              {p === 'all' ? '総合' : p === 'morning' ? '朝' : p === 'afternoon' ? '昼' : '夜'}
+              {p === 'all' ? '全時間帯' : p === 'morning' ? '朝' : p === 'afternoon' ? '昼' : '夜'}
             </button>
           ))}
         </div>

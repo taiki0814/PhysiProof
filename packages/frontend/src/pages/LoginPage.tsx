@@ -89,7 +89,7 @@ const LoginPage: React.FC = () => {
   };
 
   return (
-    <div style={{ 
+    <div className="pp-login-page" style={{
       minHeight: '100vh',
       backgroundColor: '#030303',
       backgroundImage: 'radial-gradient(circle at 50% 50%, rgba(0, 255, 136, 0.07) 0%, transparent 60%)',
@@ -99,7 +99,7 @@ const LoginPage: React.FC = () => {
       padding: '1.5rem',
       boxSizing: 'border-box'
     }}>
-      <div className="cyber-glass" style={{ 
+      <div className="cyber-glass pp-login-card" style={{
         width: '100%',
         maxWidth: '420px',
         padding: '2.5rem 2rem',
@@ -122,8 +122,8 @@ const LoginPage: React.FC = () => {
         }}>
           foope
         </h1>
-        <p style={{ color: '#8a8a93', textAlign: 'center', marginBottom: '2rem', fontSize: '0.85rem', fontWeight: 500 }}>
-          {isSignup ? '次世代運動証明システム・新規登録' : 'GPS陣地ゲーム・サインイン'}
+        <p className="pp-login-subtitle" style={{ color: '#8a8a93', textAlign: 'center', marginBottom: '2rem', fontSize: '0.85rem', fontWeight: 500 }}>
+          {isSignup ? 'アカウントを作成して、走り出そう。' : '走って、囲んで、街を自分の色に。'}
         </p>
  
         {error && (
@@ -138,6 +138,13 @@ const LoginPage: React.FC = () => {
           </div>
         )}
  
+        <GoogleSignIn
+          onSignedIn={finishLogin}
+          onPasswordLogin={() => { setIsSignup(false); document.querySelector<HTMLInputElement>('input[name="loginId"]')?.focus(); }}
+          disabled={passwordBusy}
+          onBusyChange={setGoogleBusy}
+        />
+        <div className="pp-login-divider">ID・パスワードを使う</div>
         <form onSubmit={isSignup ? signupForm.handleSubmit(onSignup) : loginForm.handleSubmit(onLogin)} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
           <fieldset disabled={googleBusy || passwordBusy} style={{ border: 0, padding: 0, margin: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: '1.2rem' }}>
           {isSignup && (
@@ -151,21 +158,21 @@ const LoginPage: React.FC = () => {
           )}
           {isSignup && (
             <div>
-              <label style={labelStyle}>表示名</label>
-              <input {...signupForm.register('name')} style={inputStyle} placeholder="山田 太郎" />
+              <label htmlFor="signup-name" style={labelStyle}>表示名</label>
+              <input id="signup-name" autoComplete="nickname" {...signupForm.register('name')} style={inputStyle} placeholder="山田 太郎" />
               {signupForm.formState.errors.name && <span style={errorStyle}>{signupForm.formState.errors.name.message}</span>}
             </div>
           )}
           <div>
-            <label style={labelStyle}>ログインID</label>
-            <input {...(isSignup ? signupForm.register('loginId') : loginForm.register('loginId'))} style={inputStyle} placeholder="username" />
+            <label htmlFor="account-login-id" style={labelStyle}>ログインID</label>
+            <input id="account-login-id" autoComplete="username" autoCapitalize="none" {...(isSignup ? signupForm.register('loginId') : loginForm.register('loginId'))} style={inputStyle} placeholder="username" />
             {(isSignup ? signupForm.formState.errors.loginId : loginForm.formState.errors.loginId) && (
               <span style={errorStyle}>{(isSignup ? signupForm.formState.errors.loginId : loginForm.formState.errors.loginId)?.message}</span>
             )}
           </div>
           <div>
-            <label style={labelStyle}>パスワード</label>
-            <input type="password" {...(isSignup ? signupForm.register('password') : loginForm.register('password'))} style={inputStyle} placeholder="••••••••" />
+            <label htmlFor="account-password" style={labelStyle}>パスワード</label>
+            <input id="account-password" autoComplete={isSignup?"new-password":"current-password"} type="password" {...(isSignup ? signupForm.register('password') : loginForm.register('password'))} style={inputStyle} placeholder="••••••••" />
             {(isSignup ? signupForm.formState.errors.password : loginForm.formState.errors.password) && (
               <span style={errorStyle}>{(isSignup ? signupForm.formState.errors.password : loginForm.formState.errors.password)?.message}</span>
             )}
@@ -198,15 +205,10 @@ const LoginPage: React.FC = () => {
           </fieldset>
         </form>
 
-        <GoogleSignIn
-          onSignedIn={finishLogin}
-          onPasswordLogin={() => { setIsSignup(false); document.querySelector<HTMLInputElement>('input[name="loginId"]')?.focus(); }}
-          disabled={passwordBusy}
-          onBusyChange={setGoogleBusy}
-        />
  
-        <p style={{textAlign:'center',marginTop:24}}><a href="/contribute-route" style={{color:'#8ed7ff'}}>走行ルートを提供（登録不要）</a></p>
-        <div style={{ marginTop: '2.2rem', textAlign: 'center', fontSize: '0.85rem' }}>
+
+        <p className="pp-login-route-link" style={{textAlign:'center',marginTop:24}}><a href="/contribute-route" style={{color:'#8ed7ff'}}>走行ルートを提供（登録不要）</a></p>
+        <div className="pp-login-switch" style={{ marginTop: '2.2rem', textAlign: 'center', fontSize: '0.85rem' }}>
           <button 
             type="button"
             disabled={googleBusy || passwordBusy}
@@ -215,7 +217,7 @@ const LoginPage: React.FC = () => {
             onMouseEnter={e => e.currentTarget.style.color = '#00ff88'}
             onMouseLeave={e => e.currentTarget.style.color = '#00d4ff'}
           >
-            {isSignup ? '既にアカウントをお持ちですか？ ログイン' : '新規アカウントをお持ちでないですか？ 登録'}
+            {isSignup ? 'アカウントをお持ちの方はログイン' : 'はじめての方はアカウントを作成'}
           </button>
         </div>
       </div>

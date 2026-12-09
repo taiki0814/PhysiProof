@@ -160,7 +160,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefresh
         }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.75rem', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: '1.2rem' }}>
             <div style={{ minWidth: 0, flex: '1 1 10rem', overflowWrap: 'anywhere' }}>
-              <div style={{ fontSize: '0.72rem', fontWeight: 'bold', color: '#00ff88', letterSpacing: '0.5px' }}>YOUR TEAM</div>
+              <div style={{ fontSize: '0.72rem', fontWeight: 'bold', color: '#00ff88', letterSpacing: '0.5px' }}>所属中のチーム</div>
               <h3 style={{ margin: '0.2rem 0 0 0', fontSize: '1.4rem', color: '#ffffff', fontWeight: '900' }}>
                 <AppIcon name="team" size={24} /> {myTeam.name}
               </h3>
@@ -183,7 +183,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefresh
             </button>
           </div>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem', marginBottom: '1.2rem' }}>
+          <div className="pp-team-metrics" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.8rem', marginBottom: '1.2rem' }}>
             <div style={{ background: 'rgba(0,0,0,0.3)', padding: '0.8rem', borderRadius: '12px', border: '1px solid rgba(255,255,255,0.04)' }}>
               <div style={{ fontSize: '0.7rem', color: '#8a8a93', fontWeight: 'bold' }}>総支配面積</div>
               <div style={{ fontSize: '1.1rem', fontWeight: '900', color: '#00ff88', fontFamily: "'Outfit', sans-serif" }}>
@@ -211,7 +211,7 @@ export const TeamSection: React.FC<TeamSectionProps> = ({ currentUser, onRefresh
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem' }}>
             {(myTeam.members || []).map((member: any) => (
-              <button key={member.id} type="button" onClick={() => setSelectedMember(member)} style={{
+              <button className="pp-team-member-card" key={member.id} type="button" onClick={() => setSelectedMember(member)} style={{
                 display: 'flex',
                 alignItems: 'center',
                 justifyContent: 'space-between',

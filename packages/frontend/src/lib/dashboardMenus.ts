@@ -8,7 +8,7 @@ export const DASHBOARD_MENUS = [
   { key:'meal', label:'食事', icon:'meal', setting:'show_meal_menu' },
   { key:'friends', label:'フレンド', icon:'friends', setting:'show_friends_menu' },
   { key:'team', label:'チーム', icon:'team', setting:'show_team_menu' },
-  { key:'ranking', label:'ランク', icon:'ranking', setting:'show_ranking_menu' },
+  { key:'ranking', label:'ランキング', icon:'ranking', setting:'show_ranking_menu' },
 ] as const satisfies readonly {key:string;label:string;icon:AppIconName;setting:string}[];
 export type DashboardTab = typeof DASHBOARD_MENUS[number]['key'] | 'exercise';
 export function initialDashboardTab(search: string): DashboardTab {

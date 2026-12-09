@@ -6,6 +6,7 @@ import { legacyUniformDesignSchema, createStudioUniform, uniformPersonalizationS
 import type { LegacyUniformDesign, UniformDesign, UniformPersonalization, UniformState } from '@my-app/shared';
 import client from '../lib/hc';
 import InfoHint from './InfoHint';
+import AppIcon from './AppIcon';
 import UniformPreview from './UniformPreview';
 import UniformTemplatePicker from './UniformTemplatePicker';
 import './UniformSection.css';
@@ -199,7 +200,7 @@ export default function UniformSection({ state, error, onChange, onReload, activ
   }, []);
   if (!state) return <div className="pp-uniform-section">{error ? <><p role="alert">{error}</p><button onClick={() => void onReload()}>再読み込み</button></> : <p role="status">ユニフォームを読み込み中…</p>}</div>;
   return <div className="pp-uniform-section">
-    <header className="pp-uniform-heading"><div><span className="pp-uniform-kicker">MAKE YOUR RUN</span><h2>ユニフォーム工房</h2></div>
+    <header className="pp-uniform-heading"><div><span className="pp-uniform-kicker">個人・チームの見た目をカスタマイズ</span><h3>ユニフォーム工房</h3></div>
       <InfoHint label="ユニフォーム編集" text="個人用は自分専用。チーム共通の柄・配色はリーダーが編集し、名前・背番号は各メンバーが設定します。外見だけの変更で、走行距離や得点には影響しません。" />
     </header>
     <div className="pp-uniform-toolbar"><div className="pp-uniform-scopes" role="group" aria-label="編集するユニフォーム">
@@ -210,8 +211,8 @@ export default function UniformSection({ state, error, onChange, onReload, activ
     } }}>最新を読み込む</button></div>
     {!online && <p role="alert" className="pp-uniform-error">オフラインです。保存にはオンライン接続が必要です。</p>}
     {error && <p role="alert" className="pp-uniform-error">{error}</p>}
-    {(scope === 'personal' || state.team) && <UniformTemplatePicker editable={online && (scope === 'personal' || !!state.team?.can_edit)} refreshKey={reloadKey}
-      onSelect={design => { if (scope === 'personal') setPersonalPreset(design); else if (state.team) setTeamPreset({ teamId: state.team.id, design }); }} />}
+    {(scope === 'personal' || state.team) && <details className="pp-disclosure pp-uniform-template-options"><summary><AppIcon name="uniform"/>完成品テンプレートから選ぶ</summary><UniformTemplatePicker editable={online && (scope === 'personal' || !!state.team?.can_edit)} refreshKey={reloadKey}
+      onSelect={design => { if (scope === 'personal') setPersonalPreset(design); else if (state.team) setTeamPreset({ teamId: state.team.id, design }); }} /></details>}
     <div hidden={scope !== 'personal'}><UniformDesignEditor key={`personal-${reloadKey}`} {...state.personal} editable online={online} isTeam={false} personalRewards={active} showPresets={false} selectedPreset={personalPreset}
       onSave={async (design, revision) => {
         const next = await savedRevision(await client.api.uniforms.personal.$put({ json: { design, revision } }));

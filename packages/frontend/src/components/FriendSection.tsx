@@ -173,6 +173,7 @@ export const FriendSection: React.FC<{ currentUserId?: string }> = ({ currentUse
         ].map(t => (
           <button
             key={t.key}
+            aria-pressed={subTab===t.key}
             onClick={() => setSubTab(t.key as any)}
             style={{
               flex: 1,

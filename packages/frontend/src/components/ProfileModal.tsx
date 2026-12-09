@@ -178,7 +178,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   };
 
   return createPortal(
-    <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="profile-settings-title" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 4000, padding: '1rem', boxSizing: 'border-box' }}>
+    <div className="pp-profile-settings" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="profile-settings-title" style={{ position: 'fixed', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: 'rgba(0,0,0,0.85)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 4000, padding: '1rem', boxSizing: 'border-box' }}>
       <div className="cyber-glass" style={{ 
         width: '100%', 
         maxWidth: '440px', 
@@ -207,24 +207,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           </div>
         )}
 
-        <GoogleAccountLink />
-        {notificationSettings}
         <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '1.2rem', marginTop: 20 }}>
-          <div>
-            <label htmlFor="profile-age" style={labelStyle}>年齢</label>
-            <input id="profile-age" type="number" inputMode="numeric" min={1} max={120} value={age} onChange={e => setAge(e.target.value)} style={inputStyle} required />
-            <small style={{ color: '#aab2c0' }}>通常マップには「10代」などの年代のみ表示します。</small>
-          </div>
-          <div>
-            <label htmlFor="profile-map-visibility" style={labelStyle}>プロフィールの領域・履歴・保存コース</label>
-            <select id="profile-map-visibility" value={visibility} onChange={e => setVisibility(e.target.value as TerritoryMapVisibility)} style={inputStyle}>
-              <option value="private">非公開（自分だけ）</option>
-              <option value="friends">フレンドに公開</option>
-            </select>
-            <p style={{ color: '#aab2c0', fontSize: '0.8rem', lineHeight: 1.7, marginBottom: 0 }}>通常マップの「全員」には、非公開設定でも現在の領域が表示されます。住所の推測を完全に防ぐ設定ではありません。明示的に保存したコースと周回数は、この公開範囲に従います。生年月日や全走行の経路履歴は公開しません。</p>
-            {onViewTerritories && <button type="button" onClick={onViewTerritories} style={{ marginTop:12, minHeight:44, padding:10, width:'100%', borderRadius:10, border:'1px solid #326478', background:'#173342', color:'#85efff', cursor:'pointer' }}>自分の領域・履歴を見る</button>}
-          </div>
-          
           {/* Avatar Preview */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.6rem', marginBottom: '0.5rem' }}>
             <div style={{ position: 'relative' }}>
@@ -310,6 +293,21 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <input value={loginId} onChange={e => setLoginId(e.target.value)} style={inputStyle} placeholder="ログインID" />
           </div>
 
+          <div>
+            <label htmlFor="profile-age" style={labelStyle}>年齢</label>
+            <input id="profile-age" type="number" inputMode="numeric" min={1} max={120} value={age} onChange={e => setAge(e.target.value)} style={inputStyle} required />
+            <small style={{ color: '#aab2c0' }}>通常マップには「10代」などの年代のみ表示します。</small>
+          </div>
+          <div>
+            <label htmlFor="profile-map-visibility" style={labelStyle}>プロフィールの領域・履歴・保存コース</label>
+            <select id="profile-map-visibility" value={visibility} onChange={e => setVisibility(e.target.value as TerritoryMapVisibility)} style={inputStyle}>
+              <option value="private">非公開（自分だけ）</option>
+              <option value="friends">フレンドに公開</option>
+            </select>
+            <p style={{ color: '#aab2c0', fontSize: '0.8rem', lineHeight: 1.7, marginBottom: 0 }}>通常マップの「全員」には、非公開設定でも現在の領域が表示されます。住所の推測を完全に防ぐ設定ではありません。明示的に保存したコースと周回数は、この公開範囲に従います。生年月日や全走行の経路履歴は公開しません。</p>
+            {onViewTerritories && <button type="button" onClick={onViewTerritories} style={{ marginTop:12, minHeight:44, padding:10, width:'100%', borderRadius:10, border:'1px solid #326478', background:'#173342', color:'#85efff', cursor:'pointer' }}>自分の領域・履歴を見る</button>}
+          </div>
+
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '1rem', marginTop: '0.5rem' }}>
             <span style={{ display: 'block', fontSize: '0.75rem', color: '#ffcc00', fontWeight: 'bold', marginBottom: '0.8rem' }}>
               <AppIcon name="key" /> パスワードを変更する場合のみ入力してください
@@ -329,7 +327,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
           {/* Achievements (Cyber Badges) */}
           <div style={{ borderTop: '1px solid rgba(255,255,255,0.06)', paddingTop: '1rem', marginTop: '0.5rem' }}>
             <span style={{ display: 'block', fontSize: '0.8rem', color: '#00ff88', fontWeight: 'bold', marginBottom: '0.8rem', letterSpacing: '0.04em' }}>
-              <AppIcon name="award" /> 獲得実績（サイバーバッジ）
+              <AppIcon name="award" /> 獲得した実績
             </span>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '0.6rem' }}>
               {Object.values(ACHIEVEMENT_DEFINITIONS)
@@ -403,6 +401,8 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             </button>
           </div>
         </form>
+        <details className="pp-disclosure"><summary><AppIcon name="key"/>Googleアカウントとの連携</summary><GoogleAccountLink/></details>
+        <details className="pp-disclosure"><summary><AppIcon name="bell"/>端末への通知</summary>{notificationSettings}</details>
         </div>}
       </div>
     </div>, document.body
