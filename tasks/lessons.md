@@ -183,3 +183,7 @@
 - Failure mode: simplifying the interface hid the requested map scan effect while fixed-width HUD panels still occupied too much of a small map.
 - Detection signal: the user liked the controls but found the appearance too plain and the map cramped.
 - Prevention: separate decoration from layout; use content-sized map readouts and noninteractive effects. Preserve recognisable game accents and verify idle as well as live tracking at phone widths before removing established visual effects.
+
+## Map avatars should preserve asynchronous preview identity (2026-12-09)
+- Failure mode: serializing an outfit into a fresh Leaflet icon on every GPS/heading event would repeatedly replace the SVG, discard async asset loads and add work during runs.
+- Prevention: mount one React portal in a persistent marker element, move the existing marker and rotate only a direction badge. Verify SVG identity/marker count across a synthetic fix update. Public ranking enrichment must read only equipped outfits on the bounded returned page, check published asset revisions and omit private member lettering/drafts.

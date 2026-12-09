@@ -985,3 +985,13 @@ Acceptance: persist portable current requirements/restart instructions, relevant
 - [x] Verify package contents/hashes/sensitive-file exclusions, commit/push repository handoff docs and upload/read back Drive artifacts.
 
 Results: repository handoff65ecca0 pushed without app deployment. All190 available turns from5 relevant chats paginated,436 user/final records;41 credential-related message bodies excluded. Private archive only, no chat text in Git/public share links. Portable ZIP20,590,021bytes/573entries, source snapshot65ecca0;3 source files redacted and1 questionnaire document excluded. ZIP CRC and all manifest SHA256 checks passed; known credential-pattern/sensitive-path checks passed, current APK SHA256 matched. Uploaded ZIP, start guide, resumption prompt, manifest and checksum under private graduation-project Drive folder1IyaGnMQpA9EWwOU6xs3DXXz9MU6-UjLC. Remote ZIP size and MD5 10815347aa78959ffba1dffe27a9567f match local. Sharing unchanged. Signing secrets, local DB, actual GPS, auth sessions excluded. Future native same-signature releases require separate secure key transfer; Web/local development can proceed. No app code/data/billing changes.
+
+# Equipped uniforms in rankings and current-location pin (2026-12-09)
+
+Acceptance: individual rows show equipped personal outfits and team rows common team outfits alongside existing names/avatars. The actual current-location marker shows the active personal/team outfit, retaining exact anchor, heading, following and GPS behavior. Use existing renderer/thumbnails/caches; no remount/image fetch per GPS fix. Missing/corrupt/nonpublished designs fall back safely. Preserve ranking scores/search/filter/privacy, no migrations or extra polling.
+
+- [x] Shared ranking contract, bounded server enrichment and responsive thumbnails; persistent React portal for the map marker.
+- [x] Verify SQL selection/fallback/draft privacy and renderer/marker lifecycle, phone/desktop appearance, types/tests/build.
+- [ ] Commit/push/deploy, verify production and refresh the home-PC handoff pointers for this later change.
+
+Results: 72files/1400tests passed, actual Worker/D1/KV155checks passed; final root/frontend types and production-API build passed. Targeted final21 includes startup10, actual SQLite8 and badge3. Actual components320/1280px: personal/team, legacy/Studio and fallback outfits visible, large scores/long names fit; team Studio pin38x44 inside44x60 marker. Synthetic move kept SVG ID and marker count1 while transform changed; team switch, heading and live tracking checked. No real GPS/run/production writes. Existing MapLibre large-chunk warning remains.

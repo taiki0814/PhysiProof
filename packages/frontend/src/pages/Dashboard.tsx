@@ -34,7 +34,7 @@ import { TeamModal } from '../components/TeamModal';
 import { FriendSection } from '../components/FriendSection';
 import { TeamSection } from '../components/TeamSection';
 import UniformSection, { fetchUniformState } from '../components/UniformSection';
-import UniformPreview from '../components/UniformPreview';
+import {rankingResponseSchema,type RankingRow} from '@my-app/shared';
 import AppIcon, { LegacyIcon } from '../components/AppIcon';
 
 export const getUserAvatarSrc = (avatarId: string | null | undefined, avatarImage: string | null | undefined) => {
@@ -79,7 +79,7 @@ const Dashboard: React.FC = () => {
   }, [navigate]);
   const [rankingPeriod, setRankingPeriod] = useState<'morning' | 'afternoon' | 'night' | 'all'>('all');
   const [rankingDuration, setRankingDuration] = useState<'daily' | 'weekly' | 'yearly' | 'all'>('all');
-  const [ranking, setRanking] = useState<any[]>([]);
+  const [ranking, setRanking] = useState<RankingRow[]>([]);
   const [showTeamModal, setShowTeamModal] = useState(false);
   const [showMealMenu, setShowMealMenu] = useState(true);
   const [menuVisibility, setMenuVisibility] = useState<Record<string, boolean>>(() => dashboardMenuVisibility());
@@ -679,7 +679,7 @@ const Dashboard: React.FC = () => {
       const res = await client.api.ranking.$get({ query });
       if (res.ok) {
         const data = await res.json() as any;
-        setRanking(data.ranking || []);
+        setRanking(rankingResponseSchema.parse(data).ranking);
       }
     } catch (err) {
       console.error('Failed to fetch ranking:', err);
@@ -1162,14 +1162,10 @@ const Dashboard: React.FC = () => {
                 onChange={update => setUniformState(current => current ? update(current) : current)} />
             </div>
 
-            {activeTab === 'map' && isTracking && activeUniform && <div className="pp-uniform-display" style={{ marginBottom: '1rem' }}>
-              <UniformPreview design={activeUniform} compact label="計測中のユニフォーム" />
-              <div><strong>計測中 · {activityMode === 'team' ? 'チーム用' : '個人用'}</strong><small>{activeUniform.jersey_name}{activeUniform.number ? ` #${activeUniform.number}` : ''}</small></div>
-            </div>}
-
             {/* Map Tab */}
             {activeTab === 'map' && (
               <MapView
+                activeUniform={activeUniform}
                 proposalModel={routeProposal}
                 currentUser={currentUser}
                 activityMode={activityMode}

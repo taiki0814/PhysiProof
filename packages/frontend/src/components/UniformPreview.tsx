@@ -1,4 +1,4 @@
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import type { UniformDesign, LegacyUniformDesign } from '@my-app/shared';
 import { UNIFORM_BASES, UNIFORM_PATTERNS } from '@my-app/shared';
 import './UniformPreview.css';
@@ -10,6 +10,7 @@ export interface UniformPreviewProps {
   compact?: boolean;
   label?: string;
   className?: string;
+  placeholder?:ReactNode;
 }
 
 const FONT_STYLES = {

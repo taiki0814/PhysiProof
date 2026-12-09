@@ -1,9 +1,11 @@
 import React from 'react';
 import { getUserAvatarSrc } from '../pages/Dashboard';
 import AppIcon from './AppIcon';
+import {UniformBadge} from './UniformBadge';
+import type {RankingRow} from '@my-app/shared';
 
 interface RankingViewProps {
-  ranking: any[];
+  ranking: RankingRow[];
   period: string;
   setPeriod: (p: any) => void;
   duration: string;
@@ -279,7 +281,7 @@ export const RankingView: React.FC<RankingViewProps> = ({
       <div style={{ display: 'flex', flexDirection: 'column', marginTop: '0.2rem' }}>
         {ranking.length > 0 && ranking[0].name !== 'NO DATA' && ranking[0].name !== 'NOT FOUND' ? (
           ranking.map((row, i) => (
-            <div 
+            <div className="pp-ranking-card"
               key={i} 
               style={getRankCardStyle(row.rank)}
               onMouseEnter={e => {
@@ -291,11 +293,11 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 e.currentTarget.style.borderColor = row.rank === 1 ? 'rgba(255, 215, 0, 0.25)' : row.rank === 2 ? 'rgba(192, 192, 192, 0.18)' : row.rank === 3 ? 'rgba(205, 127, 50, 0.12)' : 'rgba(255,255,255,0.03)';
               }}
             >
-              <div style={{ display: 'flex', alignItems: 'center', minWidth: 0, flex: 1 }}>
                 {/* Badge */}
-                <div style={getRankBadgeStyle(row.rank)} aria-label={`${row.rank}位`}>
+                <div className="pp-ranking-place" style={getRankBadgeStyle(row.rank)} aria-label={`${row.rank}位`}>
                   {getRankBadge(row.rank)}
                 </div>
+              <div className="pp-ranking-person">
                 {/* Avatar */}
                 {row.avatar_id === 'team_shield' ? (
                   <div style={{
@@ -344,8 +346,10 @@ export const RankingView: React.FC<RankingViewProps> = ({
                 </span>
               </div>
 
+              <UniformBadge design={row.uniform} team={type==='team'} className="pp-ranking-uniform" label={`${row.name}の${type==='team'?'チーム':'個人'}ユニフォーム`}/>
+
               {/* Stats */}
-              <div style={{ textAlign: 'right', marginLeft: '0.8rem', flexShrink: 0 }}>
+              <div className="pp-ranking-stats" style={{ textAlign: 'right', marginLeft: '0.8rem', flexShrink: 0 }}>
                 <div style={{ 
                   color: row.rank === 1 ? '#00ff88' : '#00d4ff', 
                   fontWeight: '800', 

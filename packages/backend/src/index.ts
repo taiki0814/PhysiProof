@@ -11,6 +11,7 @@ import { IntegrityService } from './services/integrityService';
 import { performTerritoryMerge, NewTerritoryInput } from './services/territoryMerge';
 import { firebaseAuth, verifyUserOwnership, optionalAuth } from './middleware/auth';
 import { uniformRoutes } from './routes/uniforms';
+import { attachRankingUniforms } from './services/rankingUniforms';
 import { publishedUniformTemplateRoutes, adminUniformTemplateRoutes } from './routes/uniformTemplates';
 import { uniformAssetRoutes, adminUniformAssetRoutes } from './routes/uniformAssets';
 import { hashPassword, verifyPassword, tokenHash } from './services/authSession';
@@ -1214,14 +1215,15 @@ const routes = androidApp
           LIMIT 10
         `).bind(...(team_name ? [team_name] : [])).all<{ id: string, name: string, total_area_sqm: number, territories_count: number, rank: number }>();
 
-        const formattedRanking = ranking.results.map((row) => ({
+        const formattedRanking = await attachRankingUniforms(db,ranking.results.map((row) => ({
+          uniform_id: row.id,
           rank: row.rank,
           name: row.name,
           avatar_id: 'team_shield',
           avatar_image: null,
           territories: row.territories_count,
           points: Math.floor(row.total_area_sqm)
-        }));
+        })),true);
 
         return c.json({
           ranking: formattedRanking.length > 0 ? formattedRanking : [
@@ -1240,7 +1242,7 @@ const routes = androidApp
           }
 
           const matchingPlayers = await db.prepare(`
-            SELECT rank, name, avatar_id, avatar_image, territories_count, total_area_sqm
+            SELECT user_id AS uniform_id, rank, name, avatar_id, avatar_image, territories_count, total_area_sqm
             FROM (
               SELECT
                 u.id AS user_id,
@@ -1257,24 +1259,25 @@ const routes = androidApp
             WHERE ${nameConditions.join(' AND ')}
             ORDER BY rank
             LIMIT 10
-          `).bind(...nameParams).all<{ rank: number, name: string, avatar_id: string | null, avatar_image: string | null, territories_count: number, total_area_sqm: number }>();
+          `).bind(...nameParams).all<{ uniform_id:string, rank: number, name: string, avatar_id: string | null, avatar_image: string | null, territories_count: number, total_area_sqm: number }>();
 
           return c.json({
-            ranking: matchingPlayers.results.map((row) => ({
+            ranking: await attachRankingUniforms(db,matchingPlayers.results.map((row) => ({
+              uniform_id: row.uniform_id,
               rank: row.rank,
               name: row.name,
               avatar_id: row.avatar_id || 'default',
               avatar_image: row.avatar_image || null,
               territories: row.territories_count,
               points: Math.floor(row.total_area_sqm)
-            }))
+            })))
           });
         }
 
         if (player_id) {
           try {
             const row = await db.prepare(`
-              SELECT rank, name, avatar_id, avatar_image, territories_count, total_area_sqm
+              SELECT user_id AS uniform_id, rank, name, avatar_id, avatar_image, territories_count, total_area_sqm
               FROM (
                 SELECT 
                   u.id as user_id,
@@ -1289,21 +1292,22 @@ const routes = androidApp
                 GROUP BY u.id
               )
               WHERE user_id = ?
-            `).bind(player_id).first<{ rank: number, name: string, avatar_id: string | null, avatar_image: string | null, territories_count: number, total_area_sqm: number }>();
+            `).bind(player_id).first<{ uniform_id:string, rank: number, name: string, avatar_id: string | null, avatar_image: string | null, territories_count: number, total_area_sqm: number }>();
 
             if (!row) {
               return c.json({ ranking: [{ rank: 0, name: 'NOT FOUND', avatar_id: 'default', territories: 0, points: 0 }] });
             }
 
             return c.json({
-              ranking: [{
+              ranking: await attachRankingUniforms(db,[{
+                uniform_id: row.uniform_id,
                 rank: row.rank,
                 name: row.name,
                 avatar_id: row.avatar_id || 'default',
                 avatar_image: row.avatar_image || null,
                 territories: row.territories_count,
                 points: Math.floor(row.total_area_sqm)
-              }]
+              }])
             });
           } catch (err) {
             console.error('Failed to query single player ranking:', err);
@@ -1337,6 +1341,7 @@ const routes = androidApp
 
           const ranking = await db.prepare(`
             SELECT 
+              u.id AS uniform_id,
               u.name,
               u.avatar_id,
               u.avatar_image,
@@ -1348,16 +1353,17 @@ const routes = androidApp
             GROUP BY u.id
             ORDER BY total_area_sqm DESC
             LIMIT 10
-          `).bind(...bindParams).all<{ name: string, avatar_id: string, avatar_image: string | null, total_area_sqm: number, territories_count: number }>();
+          `).bind(...bindParams).all<{ uniform_id:string, name: string, avatar_id: string, avatar_image: string | null, total_area_sqm: number, territories_count: number }>();
 
-          const formattedRanking = ranking.results.map((row, i) => ({
+          const formattedRanking = await attachRankingUniforms(db,ranking.results.map((row, i) => ({
+            uniform_id: row.uniform_id,
             rank: i + 1,
             name: row.name,
             avatar_id: row.avatar_id || 'default',
             avatar_image: row.avatar_image || null,
             territories: row.territories_count,
             points: Math.floor(row.total_area_sqm)
-          }));
+          })));
 
           return c.json({
             ranking: formattedRanking.length > 0 ? formattedRanking : [

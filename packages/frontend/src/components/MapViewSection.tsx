@@ -1,4 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
+import {createPortal} from 'react-dom';
+import {UniformLocationPin} from './UniformBadge';
+import type {UniformDesign} from '@my-app/shared';
 import { area } from '@turf/area';
 import { polygon, lineString } from '@turf/helpers';
 import buffer from '@turf/buffer';
@@ -41,6 +44,7 @@ const toggleButtonStyle = (active: boolean): React.CSSProperties => ({
 });
 
 export interface MapViewProps {
+  activeUniform?:UniformDesign|null;
   proposalModel?:RouteProposalModel;
   currentUser: { uid: string; name: string; avatar_id: string; avatar_image?: string | null; level?: number; xp?: number; team_id?: string | null; team_name?: string | null };
   activityMode: ActivityMode;
@@ -76,6 +80,7 @@ export interface MapViewProps {
 }
 
 export const MapView: React.FC<MapViewProps> = ({
+  activeUniform,
   proposalModel,
   currentUser,
   activityMode,
@@ -113,7 +118,8 @@ export const MapView: React.FC<MapViewProps> = ({
   const [mapStatus, setMapStatus] = useState<'loading' | 'ready' | 'offline'>('loading');
   const [mapRetryKey, setMapRetryKey] = useState(0);
   const [routeLayer, setRouteLayer] = useState<any>(null);
-  const [markerLayer, setMarkerLayer] = useState<any>(null);
+  const markerLayer=useRef<L.Marker|null>(null);
+  const [markerElement]=useState(()=>document.createElement('div'));
   const [territories, setTerritories] = useState<any[]>([]);
   const [selectedBattleId, setSelectedBattleId] = useState(() => runningBattleId ?? (isTracking ? '' : new URLSearchParams(window.location.search).get('battle') ?? ''));
   const [battleMaps, setBattleMaps] = useState<TeamBattleSummary[]>([]);
@@ -300,7 +306,7 @@ export const MapView: React.FC<MapViewProps> = ({
     );
     map.attributionControl.setPrefix(false);
     setMapInstance(map);
-    setMarkerLayer(null);
+    markerLayer.current=null;
     setRouteLayer(null);
     hasSetInitialViewRef.current = false;
 
@@ -554,48 +560,21 @@ export const MapView: React.FC<MapViewProps> = ({
   };
 
   useEffect(() => {
-    if (!mapInstance || !currentPos) return;
-
-    const arrowHtml = `
-      <div style="position: relative; width: 24px; height: 24px;">
-        <div style="
-          position: absolute; top: 50%; left: 50%; 
-          width: 14px; height: 14px; 
-          background: #00d4ff; border: 2px solid #fff; 
-          border-radius: 50%; 
-          transform: translate(-50%, -50%);
-          box-shadow: 0 0 10px rgba(0,212,255,0.6);
-          z-index: 2;
-        "></div>
-        ${heading !== null ? `
-          <div style="
-            position: absolute; top: 50%; left: 50%; 
-            width: 0; height: 0; 
-            border-left: 8px solid transparent; 
-            border-right: 8px solid transparent; 
-            border-bottom: 12px solid rgba(0, 212, 255, 0.7); 
-            transform: translate(-50%, -100%) rotate(${heading}deg);
-            transform-origin: 50% 100%;
-            z-index: 1;
-          "></div>
-        ` : ''}
-      </div>
-    `;
+    if (!mapInstance) return;
     const icon = L.divIcon({
-      className: 'custom-location-icon',
-      html: arrowHtml,
-      iconSize: [24, 24],
-      iconAnchor: [12, 12]
+      className: 'uniform-location-icon', html: markerElement,
+      iconSize: [44, 60], iconAnchor: [22, 60], popupAnchor: [0, -56]
     });
+    const marker=L.marker([0,0],{icon,title:'現在地（着用ユニフォーム）',alt:'現在地のユニフォーム'}).bindPopup('現在地');
+    markerLayer.current=marker;
+    return()=>{marker.remove();if(markerLayer.current===marker)markerLayer.current=null;};
+  }, [mapInstance,markerElement]);
 
-    if (markerLayer) {
-      markerLayer.setLatLng(currentPos);
-      markerLayer.setIcon(icon);
-    } else {
-      const newMarker = L.marker(currentPos, { icon }).addTo(mapInstance).bindPopup("現在地");
-      setMarkerLayer(newMarker);
-    }
-  }, [currentPos, heading, mapInstance]);
+  useEffect(()=>{
+    if(!mapInstance||!currentPos||!markerLayer.current)return;
+    markerLayer.current.setLatLng(currentPos);
+    if(!mapInstance.hasLayer(markerLayer.current))markerLayer.current.addTo(mapInstance);
+  },[currentPos,mapInstance]);
 
   useEffect(() => {
     if (!mapInstance || !currentPos) return;
@@ -1154,6 +1133,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
   return (
     <div className="pp-map-layout" style={{ textAlign: 'center' }}>
+      {createPortal(<UniformLocationPin design={activeUniform} heading={heading} team={activityMode==='team'}/>,markerElement)}
       <section className="pp-map-mode" style={{ marginBottom: '0.8rem', padding: '0.85rem', display: 'grid', gap: '0.55rem', textAlign: 'left', borderRadius: '12px', border: '1px solid rgba(0,212,255,0.2)', background: 'rgba(0,0,0,0.2)' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', color: '#aeb8c5', fontSize: '0.76rem' }}>
           <span>活動モード · {activityMode === 'team' ? `チーム用（${currentUser.team_name || '所属チーム'}）` : '個人用'}</span>

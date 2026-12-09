@@ -6,7 +6,7 @@ import {studioRendererInput} from '../lib/uniformStudio/client';
 import {UniformImagePendingError,uniformAccountKey} from '../lib/uniformStudio/client';
 import './UniformStudio.css';
 
-export default function StudioUniformPreview({design,view='front',compact=false,label='ユニフォーム',className='',onReady}: Omit<UniformPreviewProps,'design'> & {design:StudioUniformDesign;onReady?:(ready:boolean)=>void}) {
+export default function StudioUniformPreview({design,view='front',compact=false,label='ユニフォーム',className='',onReady,placeholder}: Omit<UniformPreviewProps,'design'> & {design:StudioUniformDesign;onReady?:(ready:boolean)=>void}) {
   const id=useId().replace(/[^a-zA-Z0-9]/g,'');
   const [svg,setSvg]=useState(''),[error,setError]=useState(''),[retry,setRetry]=useState(0);
   const key=JSON.stringify(design);
@@ -19,6 +19,6 @@ export default function StudioUniformPreview({design,view='front',compact=false,
     load();return()=>{active=false;if(timer)clearTimeout(timer);};
   },[key,view,compact,id,retry,onReady,uniformAccountKey()]);
   return <div className={`pp-studio-preview ${compact?'is-compact':''} ${className}`} role="img" aria-label={label}>
-    {svg?<div dangerouslySetInnerHTML={{__html:svg}}/>:error?<div role="alert"><small>{error}</small><button type="button" onClick={()=>setRetry(n=>n+1)}>再読込</button></div>:<small>読み込み中…</small>}
+    {svg?<div dangerouslySetInnerHTML={{__html:svg}}/>:placeholder??(error?<div role="alert"><small>{error}</small><button type="button" onClick={()=>setRetry(n=>n+1)}>再読込</button></div>:<small>読み込み中…</small>)}
   </div>;
 }
