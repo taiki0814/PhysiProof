@@ -71,6 +71,23 @@ try{
   check(typeof adminToken==='string'&&adminToken.length===64,'Password login should issue administrator proof');
   check((await request('/admin/uniform-assets?kind=pattern',{proof:false})).status===403,'An admin UID alone must not authorize storage');
   const catalog=await(await request('/admin/uniform-assets?kind=pattern')).json();
+  const collectionQuery='?kind=pattern&category='+encodeURIComponent('foope コレクション')+'&limit=24';
+  const collection=await(await request('/admin/uniform-assets'+collectionQuery)).json();
+  check(collection.total===16&&collection.items.length===16&&collection.items.every(item=>
+    item.kind==='pattern'&&item.status==='published'&&item.color_mode==='tint'&&item.revision===1),
+  'Administrator pattern library includes the 16 published foope patterns');
+  const selectable=await(await request('/uniform-assets'+collectionQuery,{proof:false})).json();
+  check(JSON.stringify(selectable.items)===JSON.stringify(collection.items),'All 16 patterns are selectable without administrator proof');
+  for(const asset of collection.items) {
+    const full=await request(asset.image_path.slice(4),{proof:false,identity:false});
+    const thumbnail=await request(asset.thumbnail_path.slice(4),{proof:false,identity:false});
+    const dimensions=async response=>{
+      const bytes=new DataView(await response.arrayBuffer());
+      return response.ok&&response.headers.get('content-type')==='image/png'&&bytes.byteLength>24&&
+        bytes.getUint32(0)===0x89504e47 ? [bytes.getUint32(16),bytes.getUint32(20)].join('x') : '';
+    };
+    check(await dimensions(full)==='864x960'&&await dimensions(thumbnail)==='216x240',asset.name+' exposes both PNG sizes');
+  }
   check(catalog.storage_ready===true&&catalog.storage.provider===provider,'Runtime must have an actual '+provider+' binding');
   response=await request('/admin/uniform-assets',{method:'POST',body:payload});
   const body=await response.json();
