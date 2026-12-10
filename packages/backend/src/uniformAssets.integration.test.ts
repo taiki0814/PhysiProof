@@ -74,7 +74,7 @@ const readCatalog=(path:string,uid='admin')=>jsonBody<UniformAssetList>(request(
   afterEach(()=>native.close());
   it('lists reward-only uploads for admins and keeps them out of the ordinary studio catalogue', async () => {
     const asset = await create({ ...imagePayload, reward_only: true });
-    const normal = await request('/api/uniform-assets?kind=pattern', 'GET', undefined, 'user');
+    const normal = await request('/api/uniform-assets?kind=pattern&category=fixture', 'GET', undefined, 'user');
     expect((await jsonBody<UniformAssetList>(normal)).items).toEqual([]);
     const admin = await request('/api/admin/uniform-assets?kind=pattern&reward_only=true&status=published');
     expect((await jsonBody<UniformAssetList>(admin)).items).toMatchObject([{ id: asset.id, reward_only: true }]);
@@ -182,8 +182,9 @@ const readCatalog=(path:string,uid='admin')=>jsonBody<UniformAssetList>(request(
   });
   it('hides from new selections without breaking existing pinned references',async()=>{
     const a=await create(imagePayload);await request('/api/admin/uniform-assets/'+a.id+'/hide','POST');
-    const list=await readCatalog('/api/uniform-assets?kind=pattern','user');expect(list.total).toBe(0);
-    const admin=await readCatalog('/api/admin/uniform-assets?kind=pattern');expect(admin.items[0].status).toBe('hidden');
+    const list=await readCatalog('/api/uniform-assets?kind=pattern&category=fixture','user');expect(list.total).toBe(0);
+    const admin=await readCatalog('/api/admin/uniform-assets?kind=pattern&category=fixture');
+    expect(admin.items).toMatchObject([{id:a.id,status:'hidden'}]);
     expect((await request('/api/uniform-assets/'+a.id+'/versions/1/image/full','GET',undefined,null,false)).status).toBe(200);
     const design={...createStudioUniform(),front_pattern:{id:a.id,revision:1}};
     expect((await request('/api/uniforms/personal','PUT',{design,revision:0},'user')).status).toBe(200);
@@ -231,11 +232,12 @@ const readCatalog=(path:string,uid='admin')=>jsonBody<UniformAssetList>(request(
     expect((await request('/api/uniform-assets/'+a.id+'/versions/2/image/full','GET',undefined,null,false)).status).toBe(200);
   });
   it('does not write DB on unavailable/failed storage and cleans only its own uploads',async()=>{
+    const countBefore=native.prepare('SELECT COUNT(*) AS n FROM uniform_assets').get()!.n;
     expect((await request('/api/admin/uniform-assets','POST',imagePayload,'admin',true,false)).status).toBe(503);
     bucket.objects.set('existing.png',new Uint8Array([1]));bucket.failAt=2;
     expect((await request('/api/admin/uniform-assets','POST',imagePayload)).status).toBe(503);
     expect([...bucket.objects.keys()]).toEqual(['existing.png']);
-    expect(native.prepare('SELECT COUNT(*) AS n FROM uniform_assets').get()!.n).toBe(0);
+    expect(native.prepare('SELECT COUNT(*) AS n FROM uniform_assets').get()!.n).toBe(countBefore);
   });
   it('rejects malicious uploads and unknown body properties before any R2 writes',async()=>{
     for(const payload of [{...imagePayload,png_data_url:'data:image/svg+xml;base64,PHN2Zz4='},{...modelPayload,admin:true}])
@@ -280,10 +282,11 @@ const readCatalog=(path:string,uid='admin')=>jsonBody<UniformAssetList>(request(
     expect(catalog.storage?.writes_reserved_today).toBeLessThanOrEqual(UNIFORM_DAILY_OBJECT_WRITE_BUDGET);
   });
   it('retains failed write reservations conservatively and leaves no visible partial version',async()=>{
+    const countBefore=native.prepare('SELECT COUNT(*) AS n FROM uniform_assets').get()!.n;
     useKv=true;kv.failAt=2;kv.objects.set('other-fixture',new Uint8Array([42]));
     const res=await request('/api/admin/uniform-assets','POST',imagePayload);
     expect(res.status).toBe(503);expect([...kv.objects.keys()]).toEqual(['other-fixture']);
-    expect(native.prepare('SELECT COUNT(*) AS n FROM uniform_assets').get()!.n).toBe(0);
+    expect(native.prepare('SELECT COUNT(*) AS n FROM uniform_assets').get()!.n).toBe(countBefore);
     expect(native.prepare('SELECT state,object_writes FROM uniform_storage_reservations').get()).toMatchObject({state:'failed',object_writes:2});
   });
   it('reads earlier R2 references after KV is enabled and protects competing KV revisions',async()=>{
