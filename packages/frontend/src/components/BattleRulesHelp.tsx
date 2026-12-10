@@ -8,6 +8,10 @@ export default function BattleRulesHelp({ battle }: { battle?: TeamBattleSummary
   return <details style={{ textAlign: 'left', color: '#c3ccd8', fontSize: '.78rem', border: '1px solid rgba(66,223,229,.18)', borderRadius: 10, padding: '.65rem .8rem' }}>
     <summary style={{ cursor: 'pointer', color: '#42dfe5', fontWeight: 700 }}>対戦の遊び方・得点ルール</summary>
     <div style={{ display: 'grid', gap: '.7rem', marginTop: '.8rem' }}>
+      <div>{battle?`宝箱 ${battle.chest_rules?.count??0}箱`:'宝箱・バフ'}
+        <InfoHint label="対戦の宝箱・バフ" text="管理者だけが箱数・バフの種類・保持点の増加率（最大20%）・効果時間（最大30分）を設定します。主催リーダーはランダム配置の有無と採用するバフを選び、申し込み後は固定です。出発前に1箱選んでオンラインで囲み、走行を終了すると装飾報酬を獲得。チームごと・箱ごとに初回のみ、面積ランクと合う採用バフを抽選し即時発動。同じランクのバフがなければ装飾報酬のみです。保持点だけが増え、距離・最終領域点・過去の保持点は変わりません。複数バフとスポットが重なる部分は強い方だけを適用し、効果時間と対戦終了で止まります。元から持っていた領域と対戦外チームは対象外です。"/>
+        {!!battle?.chest_rules?.buffs.length&&<ul>{battle.chest_rules.buffs.map(item=><li key={item.id}>{item.name}：{item.tier==='small'?'小':item.tier==='medium'?'中':'大'}・保持+{item.buff?.boost_percent}%・{item.buff?.duration_minutes}分</li>)}</ul>}
+      </div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>途中終了と得点確定
         <InfoHint label="途中終了と締め切り" text="対戦中は主催チームの現リーダーが、確認画面から全参加チームの対戦を途中終了できます。締め切りはサーバーが確定した終了時刻です。終了時点で確定済みの走行・領域・保持得点を集計。計測中の未確定走行は後から加算しないため、走行を完了・保存してから終了してください。スポット得点も最終精算し、以後は固定します。保持得点の換算率は当初の予定期間を基準にします。オフライン記録の後送や終了後に保存した領域はさかのぼって対戦得点に追加できません。通常の個人・チーム活動には影響しません。" /></div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>新規メンバーの途中参加

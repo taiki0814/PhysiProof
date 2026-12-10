@@ -11,26 +11,32 @@ export function battleInvitationNotificationStatements(
   hostTeamName: string,
   opponentTeamIds: readonly string[],
 ): D1PreparedStatement[] {
-  return [...new Set(opponentTeamIds)].map(teamId => db.prepare(`
+  const teams=[...new Set(opponentTeamIds)],statements:D1PreparedStatement[]=[];
+  for(let offset=0;offset<teams.length;offset+=30){
+    const chunk=teams.slice(offset,offset+30);
+    statements.push(db.prepare(`
+    WITH invited(team_id,notice_id) AS (VALUES ${chunk.map(()=>'(?,?)').join(',')})
     INSERT INTO notifications (id, user_id, title, message, type, battle_id)
-    SELECT ?, leader.id, ?, ?, 'battle_invitation', battle.id
+    SELECT invited.notice_id, leader.id, ?, ?, 'battle_invitation', battle.id
     FROM team_battle_participants participant
     JOIN team_battles battle ON battle.id = participant.battle_id
     JOIN teams team ON team.id = participant.team_id
     JOIN users leader ON leader.id = team.owner_id AND leader.team_id = team.id
-    WHERE battle.id = ? AND participant.team_id = ?
+    JOIN invited ON invited.team_id=participant.team_id
+    WHERE battle.id = ?
       AND participant.role = 'opponent' AND participant.invitation_status = 'pending'
       AND battle.status = 'pending' AND battle.cancelled_at IS NULL
       AND julianday(battle.starts_at) > julianday(CURRENT_TIMESTAMP)
       AND team.id <> battle.team_a_id AND leader.id <> battle.created_by
     ON CONFLICT (battle_id, user_id) WHERE type = 'battle_invitation' DO NOTHING
   `).bind(
-    crypto.randomUUID(),
+    ...chunk.flatMap(teamId=>[teamId,crypto.randomUUID()]),
     'チーム対戦の申し込み',
     `「${hostTeamName}」からチーム対戦の申し込みが届きました。対戦内容を確認して、承認または辞退してください。`,
     battleId,
-    teamId,
   ));
+  }
+  return statements;
 }
 
 export type BattleEndedNotificationResult = { saved: number; failed: boolean };

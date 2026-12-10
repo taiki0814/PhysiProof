@@ -6,7 +6,7 @@ The coordinates come from real closed pedestrian ways and public running tracks.
 
 The initial catalogue comes from the [OpenStreetMap France Overpass instance](https://overpass.openstreetmap.fr/) with OSM data dated 2026-10-26 14:35 UTC. The source was retrieved in regional bounding boxes from Hokkaido through Okinawa, with smaller boxes for Kanto.
 
-The Worker draws up to 12 boxes from the bundled data per prefecture and week. It never contacts Overpass for personal treasure chest searches. Weekly placement is shared across players. The source is fetched only when rebuilding the catalogue.
+The Worker draws across occupied approximately 8km cells, prioritising cells with fewer placed chests. Personal maps default to64 boxes per prefecture/week; battles default to48 per match. An administrator can configure each count from1 to128. Distinct chests stay at least750m apart. Existing weekly IDs/claims survive supplementary placement; reductions apply the following week. Actual count can be lower if candidates are insufficient. Both chest modes use this bundled catalogue without Overpass requests. Personal weekly placement is shared across players; battle placement is shared only within that match. See `docs/battle-treasure-chests.md`. The source is fetched only when rebuilding the catalogue.
 
 To refresh the data, download Overpass JSON extracts with way IDs, tags and full geometry. Query regions separately rather than querying the whole country at once. This is the example for metropolitan Kanto:
 

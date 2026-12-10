@@ -162,6 +162,7 @@ export const MapView: React.FC<MapViewProps> = ({
   const chestPreviewTier = useChestPreview(isTracking && !isSaving && runningChest ? runningSessionId : null);
   const chestPreviewLabel = CHEST_TIERS.find(tier => tier.id === chestPreviewTier)?.label;
   const [selectedChest, setSelectedChest] = useState<MapChest | null>(null);
+  useEffect(()=>{if(!isTracking&&!isSaving)setSelectedChest(null);},[mapBattleId,activityMode]);
   const [claimedChestIds, setClaimedChestIds] = useState<string[]>([]);
   const [chestMessage, setChestMessage] = useState('');
   useEffect(() => { if (activityMode !== 'personal') setSelectedChest(null); }, [activityMode]);
@@ -807,6 +808,7 @@ export const MapView: React.FC<MapViewProps> = ({
             setSelectedChest(null);
             setChestMessage(reward ? `宝箱（${tier}）から「${reward.name}」を獲得。${reward.kind === 'title' ? 'ホームで称号を選べます。' : '個人ユニフォーム工房で使えます。'}`
               : `宝箱（${tier}）を開け、達成記念バッジを獲得しました。`);
+            if(result.data.battle_buff?.buff)setChestMessage(message=>`${message} チームに「${result.data.battle_buff!.name}」：保持得点+${result.data.battle_buff!.buff!.boost_percent}%、${result.data.battle_buff!.buff!.duration_minutes}分。重なる部分は強い効果のみ。`);
           } else {
             setChestMessage('今回は宝箱を獲得できませんでした。入れ替え時刻と、黄色い円を囲んで一周したかを確認してください。');
           }
@@ -979,7 +981,7 @@ export const MapView: React.FC<MapViewProps> = ({
         alert('この対戦では計測を開始できません。対戦期間と参加資格を確認してください。');
         return;
       }
-      const sessionId = await startOnlineRun(mapBattleId || undefined, activityMode === 'personal' ? selectedChest ?? undefined : undefined);
+      const sessionId = await startOnlineRun(mapBattleId || undefined, activityMode === 'personal' || mapBattleId ? selectedChest ?? undefined : undefined);
       if (!sessionId) return;
       setChestMessage('');
       setIsTracking(true);
@@ -1426,9 +1428,9 @@ export const MapView: React.FC<MapViewProps> = ({
       <details className="pp-disclosure pp-map-options"><summary><AppIcon name="settings"/>マップの設定・便利な機能</summary>
       {proposalModel&&<RouteProposalPanel key={`proposal-${currentUser.uid}`} map={mapInstance} model={proposalModel} tracking={isTracking||isSaving}/>}
       {activityMode === 'personal' && !mapBattleId && <ExternalRouteLayer key={`external-${currentUser.uid}`} map={mapInstance} userId={currentUser.uid} tracking={isTracking || isSaving}/>}
-      {activityMode === 'personal' && <>
-        <MapTreasureChests map={mapInstance} selected={isTracking || isSaving ? runningChest ?? null : selectedChest}
-          onSelect={setSelectedChest} disabled={isTracking || isSaving} claimedIds={claimedChestIds}
+      {(activityMode === 'personal' || !!mapBattleId) && <>
+        <MapTreasureChests key={mapBattleId||'personal'} battleId={mapBattleId||undefined} map={mapInstance} selected={isTracking || isSaving ? runningChest ?? null : selectedChest}
+          onSelect={setSelectedChest} disabled={isTracking || isSaving || (!!mapBattleId&&!battleMap?.can_run)} claimedIds={claimedChestIds}
           previewTier={chestPreviewTier} />
         {chestMessage && <p className="pp-map-chests" role="status">{chestMessage}</p>}
       </>}
@@ -1555,7 +1557,7 @@ export const MapView: React.FC<MapViewProps> = ({
       {mapBattleId && battleMap && <section style={{ marginTop: '1rem', padding: '1rem', borderRadius: 12, border: '1px solid #345', textAlign: 'left' }}>
         <h3 style={{ color: '#fff', fontSize: '.9rem' }}>対戦の領域・{battleMap.battle.display_status === 'completed' ? '確定得点' : '暫定得点'}</h3>
         {battleMap.battle.participants.map(p => <div key={p.team_id} style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: '.5rem', padding: '.6rem 0', borderBottom: '1px solid #26323f', fontSize: '.8rem', color: '#bac8da' }}>
-          <span>{p.team_name}</span><span>{p.score.toFixed(2)}pt · 領域{p.territory_delta_sqm.toFixed(0)}m² · 初回{p.captured_spots}個</span>
+          <span>{p.team_name}</span><span>{p.score.toFixed(2)}pt · 領域{p.territory_delta_sqm.toFixed(0)}m² · 初回{p.captured_spots}個 · 宝箱バフ{(p.chest_bonus_points??0).toFixed(2)}pt</span>
         </div>)}
         <small style={{ display: 'block', marginTop: '.6rem', color: '#8393a7' }}>地図のスポットをタップすると所有チームと初回獲得状態を確認できます。終了済みの得点は確定値です。</small>
       </section>}

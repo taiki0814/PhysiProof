@@ -11,6 +11,7 @@ import BattleMemberManagement, { finishTeamBattle } from './BattleMemberManageme
 import { readBattleLocation } from '../lib/battleLocation';
 import { battleInvitationIssue } from '../lib/battleInvitation';
 import './TeamBattlesPanel.css';
+import { battleChestOptionsSchema,opponentSearchResultSchema,type BattleChestOptions,type OpponentSearchResult } from '@my-app/shared';
 
 type TeamSummary = Pick<Team, 'id' | 'name' | 'owner_id'>;
 
@@ -51,7 +52,7 @@ const statusLabels: Record<TeamBattleSummary['display_status'], string> = {
   cancelled: '申込取消'
 };
 
-export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserId, currentTeam, teams, requestedBattleId }) => {
+export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserId, currentTeam, requestedBattleId }) => {
   const initialPeriod = useMemo(getDefaultPeriod, []);
   const [opponentTeamIds, setOpponentTeamIds] = useState<string[]>([]);
   const [startsAt, setStartsAt] = useState(initialPeriod.starts);
@@ -61,6 +62,13 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
   const [error, setError] = useState<string | null>(null);
   const [mapMode, setMapMode] = useState<'isolated' | 'shared'>('isolated');
   const [spotsEnabled, setSpotsEnabled] = useState(true);
+  const [chestsEnabled,setChestsEnabled]=useState(false),[buffIds,setBuffIds]=useState<string[]>([]);
+  const [chestOptions,setChestOptions]=useState<BattleChestOptions>();
+  const [optionsError,setOptionsError]=useState(''),[optionsRefresh,setOptionsRefresh]=useState(0);
+  const [search,setSearch]=useState(''),[friendsOnly,setFriendsOnly]=useState(false),[offset,setOffset]=useState(0);
+  const [opponentPage,setOpponentPage]=useState<OpponentSearchResult>({teams:[],has_more:false});
+  const [searching,setSearching]=useState(false),[searchError,setSearchError]=useState('');
+  const [selectedNames,setSelectedNames]=useState<Record<string,string>>({});
   const [region, setRegion] = useState<BattleRegionResponse | null>(null);
   const [preparingRegion, setPreparingRegion] = useState(false);
   const [progress, setProgress] = useState<string | null>(null);
@@ -87,8 +95,19 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
   const lifetimeForm=useForm<BattleLifetimeText>({resolver:zodResolver(battleLifetimeTextSchema),defaultValues:{hours:'5'}});
 
   const isLeader = currentTeam?.owner_id === currentUserId;
-  const opponents = teams.filter((team) => team.id !== currentTeam?.id);
-  const invitationIssue = () => battleInvitationIssue({ opponentCount: opponentTeamIds.length, startsAt, endsAt, spotsEnabled, regionReady: !!region });
+  const opponents = opponentPage.teams;
+  const invitationIssue = () => battleInvitationIssue({ opponentCount: opponentTeamIds.length, startsAt, endsAt, spotsEnabled,chestsEnabled, regionReady: !!region });
+  useEffect(()=>{
+    let active=true;setSearching(true);setSearchError('');
+    const timer=window.setTimeout(()=>{void client.api.teams.opponents.$get({query:{q:search,friends_only:friendsOnly?'true':'false',offset}}).then(async r=>{
+      const data=await r.json();if(!r.ok)throw new Error('対戦相手を検索できませんでした。');if(active)setOpponentPage(opponentSearchResultSchema.parse(data));
+    }).catch(e=>{if(active){setOpponentPage({teams:[],has_more:false});setSearchError(e.message);}}).finally(()=>{if(active)setSearching(false);});},250);
+    return()=>{active=false;window.clearTimeout(timer);};
+  },[search,friendsOnly,offset,currentTeam?.id,currentUserId]);
+  useEffect(()=>{let active=true;setChestOptions(undefined);setOptionsError('');void client.api.teams['battle-options'].$get().then(async r=>{
+    if(!r.ok)throw new Error('宝箱設定を取得できません。');const options=battleChestOptionsSchema.parse(await r.json());if(active)setChestOptions(options);
+  }).catch(()=>{if(active)setOptionsError('宝箱設定を取得できませんでした。');});return()=>{active=false;};},[currentUserId,currentTeam?.id,optionsRefresh]);
+  useEffect(()=>{setOpponentTeamIds([]);setSelectedNames({});setBuffIds([]);setOffset(0);},[currentTeam?.id,currentUserId]);
   const hasPendingOrLiveBattle = battles.some((battle) => (
     battle.display_status === 'pending' || battle.display_status === 'scheduled' || battle.display_status === 'active'
   ));
@@ -175,7 +194,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
     try {
       const location = await readBattleLocation();
       setProgress('都道府県の地図を確認しています…');
-      const response = await client.api.teams['battle-region'].$post({ json: location });
+      const response = spotsEnabled?await client.api.teams['battle-region'].$post({ json: location }):await client.api.teams['chest-region'].$post({json:location});
       const data: unknown = await response.json();
       if (!response.ok) {
         const message = data && typeof data === 'object' && 'error' in data && typeof data.error === 'string' ? data.error : '都道府県を確認できませんでした。';
@@ -199,7 +218,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
       // Reacquire at submission so moving after preparation cannot silently
       // create a battle in a different prefecture or reuse an old GPS fix.
       setProgress(spotsEnabled ? '申し込み用の現在地を確認しています…' : '対戦を申し込んでいます…');
-      const location = spotsEnabled ? await readBattleLocation() : null;
+      const location = spotsEnabled||chestsEnabled ? await readBattleLocation() : null;
       setProgress('対戦を申し込んでいます…');
       const response = await client.api.teams.battles.$post({
         json: {
@@ -209,6 +228,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
           map_mode: mapMode,
           territory_lifetime_hours:mapMode==='isolated'?parseBattleLifetimeHours(values.hours):null,
           spots_enabled: spotsEnabled,
+          chests_enabled:chestsEnabled,chest_buff_ids:chestsEnabled?buffIds:[],
           ...(location && region ? { spot_scope: 'prefecture' as const,
             map_latitude: location.latitude, map_longitude: location.longitude,
             location_recorded_at: location.located_at, expected_prefecture_code: region.prefecture_code } : {}),
@@ -318,7 +338,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
         通知の対戦を強調表示しています。一覧に見つからない場合は、所属の変更や履歴の非表示などで閲覧できなくなっている可能性があります。
       </p>}
 
-      {currentTeam && isLeader && opponents.length > 0 && (
+      {currentTeam && isLeader && (
         <form className="pp-team-battle-settings" noValidate onSubmit={handleCreateBattle} aria-busy={isLoading} style={{ display: 'grid', gap: '0.65rem' }}>
           <fieldset disabled={isLoading} style={{ display: 'grid', gap: '.65rem', margin: 0, padding: '.8rem', borderRadius: 10, border: '1px solid rgba(66,223,229,.25)' }}>
             <legend style={{ color: '#42dfe5', fontSize: '.8rem' }}>マップ・スポット</legend>
@@ -334,8 +354,14 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
               <InfoHint label="領域の消滅時間" text="数字を手入力します。0.5時間は30分、空欄は期限なしです。1分〜365日まで設定できます。取得した部分ごとに期限が付き、同じ場所を再び領域化するとその部分だけ更新します。失効すると支配・保持加点・スポット効果は止まりますが、それまでの保持得点と距離・個人実績は残ります。設定は申込後に変更できません。表示は約30秒ごとに更新します。"/>
             </label>:<small style={{color:'#ffd58a'}}>共有型では通常マップを消さないため、領域は期限なしです。</small>}
             {mapMode === 'shared' && <div role="note" style={{ color: '#ffd58a', fontSize: '.75rem' }}>対戦外チームの奪取も得点に影響します。古い領域はバフ対象外です。</div>}
-            <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', color: '#fff', fontSize: '.8rem' }}><input type="checkbox" checked={spotsEnabled} onChange={e => setSpotsEnabled(e.target.checked)} />スポットを配置する</label>
-            {spotsEnabled && <>
+            <label style={{ display: 'flex', alignItems: 'center', gap: '.5rem', color: '#fff', fontSize: '.8rem' }}><input type="checkbox" checked={spotsEnabled} onChange={e => {setSpotsEnabled(e.target.checked);setRegion(null);}} />スポットを配置する</label>
+            <label><input type="checkbox" checked={chestsEnabled} disabled={!chestOptions} onChange={e=>setChestsEnabled(e.target.checked)}/>宝箱をランダム配置する{chestOptions?`（最大${chestOptions.settings.battle_count}箱）`:'（設定の読込待ち）'}</label>
+            {optionsError&&<div role="alert">{optionsError}<button type="button" onClick={()=>setOptionsRefresh(v=>v+1)}>宝箱設定を再読み込み</button></div>}
+            {chestsEnabled&&<div className="pp-battle-chest-options"><strong>採用するバフ（管理者設定）</strong>
+              {chestOptions?.buffs.length?chestOptions.buffs.map(buff=><label key={buff.id}><input type="checkbox" checked={buffIds.includes(buff.id)} onChange={e=>setBuffIds(ids=>e.target.checked?[...ids,buff.id]:ids.filter(id=>id!==buff.id))}/><span>{buff.name} · {buff.tier==='small'?'小':buff.tier==='medium'?'中':'大'} · 保持+{buff.buff?.boost_percent}% / {buff.buff?.duration_minutes}分</span></label>):<p>管理者が公開中のバフはありません。装飾報酬だけの宝箱になります。</p>}
+              <small>未選択ならバフなし。箱数・効果は管理者のみ変更できます。配置・採用バフは申し込み時に固定します。</small>
+            </div>}
+            {(spotsEnabled||chestsEnabled) && <>
               <button type="button" onClick={() => void handlePrepareRegion()} style={{ padding: '.6rem', borderRadius: 8, color: '#42dfe5', background: 'transparent', border: '1px solid #445' }}>{preparingRegion ? progress : 'リーダーの現在地を確認'}</button>
               <div role="status" style={{ color: region ? '#9ff3d5' : '#9ba8b9', fontSize: '.8rem', overflowWrap: 'anywhere' }}>{region ? `配置する都道府県：${region.prefecture_name}` : '現在地を確認すると、配置する都道府県を表示します。'}</div>
               <small style={{ color: '#9ba8b9', lineHeight: 1.6 }}>県全域の公開歩行路に配置。県とスポットは申込時に固定されます。</small>
@@ -346,24 +372,30 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
             <legend style={{ padding: '0 0.25rem', color: '#c8c8d0', fontSize: '0.8rem', fontWeight: 700 }}>
               対戦相手（複数選択可）
             </legend>
+            <label>チーム名で検索<input type="search" maxLength={80} value={search} onChange={e=>{setSearch(e.target.value);setOffset(0);}} placeholder="チーム名の一部を入力"/></label>
+            <label><input type="checkbox" checked={friendsOnly} onChange={e=>{setFriendsOnly(e.target.checked);setOffset(0);}}/>フレンドが所属するチームのみ</label>
+            {searchError&&<p role="alert">{searchError}</p>}
+            {searching&&<p role="status">検索しています…</p>}
+            {!searching&&!searchError&&!opponents.length&&<p>一致するチームがありません。</p>}
             <div className="pp-team-battle-opponents" style={{ display: 'grid', gap: '0.35rem', maxHeight: '180px', overflowY: 'auto' }}>
               {opponents.map((team) => (
                 <label key={team.id} style={{ display: 'flex', alignItems: 'center', gap: '0.55rem', padding: '0.35rem', color: '#fff', fontSize: '0.82rem', cursor: 'pointer' }}>
                   <input
                     type="checkbox"
                     checked={opponentTeamIds.includes(team.id)}
-                    disabled={opponentTeamIds.length >= MAX_TEAM_BATTLE_OPPONENTS && !opponentTeamIds.includes(team.id)}
-                    onChange={(event) => setOpponentTeamIds((selected) => (
-                      event.target.checked
-                        ? [...selected, team.id]
-                        : selected.filter((id) => id !== team.id)
-                    ))}
+                    disabled={searching || (opponentTeamIds.length >= MAX_TEAM_BATTLE_OPPONENTS && !opponentTeamIds.includes(team.id))}
+                    onChange={(event) => {
+                      setSelectedNames(names=>({...names,[team.id]:team.name}));
+                      setOpponentTeamIds(selected=>event.target.checked?[...selected,team.id]:selected.filter(id=>id!==team.id));
+                    }}
                     style={{ accentColor: '#00d4ff', width: '1rem', height: '1rem' }}
                   />
                   <span>{team.name}</span>
                 </label>
               ))}
             </div>
+            <div className="pp-opponent-pagination"><button type="button" disabled={searching||offset===0} onClick={()=>setOffset(v=>Math.max(0,v-30))}>前の30件</button><button type="button" disabled={searching||!opponentPage.has_more} onClick={()=>setOffset(v=>v+30)}>次の30件</button></div>
+            {!!opponentTeamIds.length&&<div className="pp-opponent-selected" aria-label="選択済みチーム">{opponentTeamIds.map(id=><button type="button" key={id} onClick={()=>setOpponentTeamIds(ids=>ids.filter(value=>value!==id))}>{selectedNames[id]??'選択済み'} ×</button>)}</div>}
             <span style={{ color: '#8e8e98', fontSize: '0.72rem' }}>
               選択中: {opponentTeamIds.length}/{MAX_TEAM_BATTLE_OPPONENTS}チーム
             </span>
@@ -397,7 +429,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
         {success && <p role="status" className="pp-team-battle-success">{success}</p>}
       </div>
 
-      {currentTeam && isLeader && opponents.length === 0 && (
+      {currentTeam && isLeader && !searching && !searchError && !search && !friendsOnly && opponents.length === 0 && (
         <div style={{ color: '#8e8e98', fontSize: '0.78rem' }}>対戦相手に選べる他のチームがありません。</div>
       )}
 
@@ -450,7 +482,7 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
                 </div>
                 {battle.map_rules_version === 1 && <div style={{ display: 'grid', gap: '.5rem', marginTop: '.6rem' }}>
                   <div style={{color:'#c8d5df',fontSize:13}}>領域の消滅：{battle.territory_lifetime_hours==null?'期限なし':`取得から${battle.territory_lifetime_hours}時間（再取得した部分だけ更新）`}</div>
-                  <div style={{ color: battle.map_mode === 'shared' ? '#ffd58a' : '#42dfe5', fontSize: '.75rem', overflowWrap: 'anywhere' }}>{battle.map_mode === 'shared' ? '共有型 · 対戦外チームの干渉あり' : '専用型 · 参加チームのみ'} · {battle.spots_enabled ? `${battle.prefecture_name ? `${battle.prefecture_name} · ` : ''}スポット${battle.spot_count}個` : 'スポットなし'}</div>
+                  <div style={{ color: battle.map_mode === 'shared' ? '#ffd58a' : '#42dfe5', fontSize: '.75rem', overflowWrap: 'anywhere' }}>{battle.map_mode === 'shared' ? '共有型 · 対戦外チームの干渉あり' : '専用型 · 参加チームのみ'} · {battle.spots_enabled ? `${battle.prefecture_name ? `${battle.prefecture_name} · ` : ''}スポット${battle.spot_count}個` : 'スポットなし'} · 宝箱{battle.chest_rules?.count??0}箱・バフ{battle.chest_rules?.buffs.length??0}種</div>
                   <BattleRulesHelp battle={battle} />
                   <a href={`/dashboard?tab=map&battle=${encodeURIComponent(battle.id)}`} style={{ color: '#42dfe5', padding: '.55rem', border: '1px solid #345', borderRadius: 8, textAlign: 'center', fontSize: '.8rem' }}>対戦マップ・配置を確認</a>
                 </div>}
@@ -500,8 +532,9 @@ export const TeamBattlesPanel: React.FC<TeamBattlesPanelProps> = ({ currentUserI
                           {hasHolding ? `${Number(participant.holding_points || 0).toFixed(2)}pt` : '対象外（旧ルール）'}
                         </dd>
                       </dl>
-                      {battle.spots_enabled && <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: '.35rem', color: '#ffd58a', fontSize: '.7rem', margin: '.5rem 0 0' }}>
+                      {(battle.spots_enabled || !!battle.chest_rules?.count) && <dl style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) auto', gap: '.35rem', color: '#ffd58a', fontSize: '.7rem', margin: '.5rem 0 0' }}>
                         <dt>保持バフ（追加分）</dt><dd style={{ margin: 0 }}>{participant.holding_bonus_points.toFixed(2)}pt</dd>
+                        <dt>宝箱バフ（追加分）</dt><dd style={{ margin: 0 }}>{(participant.chest_bonus_points??0).toFixed(2)}pt</dd>
                         <dt>スポット初回 · {participant.captured_spots}個</dt><dd style={{ margin: 0 }}>{participant.spot_capture_points.toFixed(2)}pt</dd>
                       </dl>}
                     </div>

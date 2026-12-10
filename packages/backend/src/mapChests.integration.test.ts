@@ -73,7 +73,7 @@ sqlSuite('shared chest placement and private rewards on real SQL', () => {
   function addChest(prefecture = 'JP-13', end = expires) {
     const id = randomUUID();
     sql('INSERT OR IGNORE INTO map_chest_weeks(prefecture_code, expires_at, ready) VALUES(?,?,1)', prefecture, end);
-    sql('INSERT INTO map_chests VALUES(?,?,?,?,?)', id, prefecture, end, center.latitude, center.longitude);
+    sql('INSERT INTO map_chests(id,prefecture_code,expires_at,latitude,longitude) VALUES(?,?,?,?,?)', id, prefecture, end, center.latitude, center.longitude);
     return id;
   }
   async function start(chestId: string, user: number) {
@@ -176,15 +176,15 @@ sqlSuite('shared chest placement and private rewards on real SQL', () => {
       expect(response.headers.get('Cache-Control')).toContain('no-store');
       return await response.json() as { chests: Array<{ id: string; claimed: boolean }> };
     };
-    expect((await nearby(0)).chests).toMatchObject([{ id: target, claimed: false }]);
+    expect((await nearby(0)).chests).toEqual(expect.arrayContaining([expect.objectContaining({id:target,claimed:false})]));
     const run = await start(target, 0);
     await sendTrace(run, 0);
     const prize = await finish(run, 0);
     expect(prize).toMatchObject({ tier: 'medium', reward_id: expect.stringMatching(/^chest-/) });
     expect(await finish(run, 0)).toEqual(prize);
     expect(one('SELECT COUNT(*) n FROM running_chest_points')?.n).toBe(0);
-    expect((await nearby(0)).chests).toMatchObject([{ id: target, claimed: true }]);
-    expect((await nearby(1)).chests).toMatchObject([{ id: target, claimed: false }]);
+    expect((await nearby(0)).chests).toEqual(expect.arrayContaining([expect.objectContaining({id:target,claimed:true})]));
+    expect((await nearby(1)).chests).toEqual(expect.arrayContaining([expect.objectContaining({id:target,claimed:false})]));
     expect((await request('/running/sessions', 'POST', { activity_mode: 'personal', chest_id: target })).status).toBe(409);
 
     const design = createStudioUniform();

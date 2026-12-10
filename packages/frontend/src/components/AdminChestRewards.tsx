@@ -6,6 +6,7 @@ import type { ManagedChestReward, SaveChestReward } from '@my-app/shared';
 import client from '../lib/hc';
 import UniformAssetPicker from './UniformAssetPicker';
 import './AdminChestRewards.css';
+import AdminChestPlacement from './AdminChestPlacement';
 
 const labels = { emblem: 'エンブレム・ロゴ', pattern: '柄', title: '称号', buff: 'チーム戦用バフ' };
 const blank: SaveChestReward = {
@@ -81,6 +82,7 @@ export default function AdminChestRewards() {
   }
 
   return <section className="admin-card pp-chest-admin">
+    <AdminChestPlacement/>
     <p>個人の宝箱は、囲った面積のランクに合う報酬から抽選します。変更は以降の抽選から適用されます。</p>
     <div className="pp-chest-admin-actions">
       <button className="pp-admin-primary" type="button" disabled={busy || !items} onClick={() => open(null)}>報酬を追加</button>
@@ -108,7 +110,7 @@ export default function AdminChestRewards() {
               onSelect={ref => setValue('asset', ref, { shouldDirty: true, shouldValidate: true })} />
           </div>)}
         {kind === 'buff' && <>
-          <p>保持得点を一定時間増やす設定です。チーム戦での付与・使用は今後の対応です。</p>
+          <p>チーム戦で主催リーダーが採用したバフだけを、同じランクの宝箱から抽選します。取得後にチームの新しい領域の保持得点を増やします。重複部分はスポットを含め強い効果のみ。申込済み対戦の設定は変わりません。</p>
           <label>保持得点の増加率（1〜20%）<input type="number" min={1} max={20}
             {...register('buff.boost_percent', { valueAsNumber: true })} /></label>
           <label>効果時間（1〜30分）<input type="number" min={1} max={30}
@@ -127,7 +129,7 @@ export default function AdminChestRewards() {
         <div>
           <strong>{item.name}</strong>
           <small>{CHEST_TIERS.find(tier => tier.id === item.tier)?.label} · {labels[item.kind]}
-            {item.buff && ` · 保持得点 +${item.buff.boost_percent}%・${item.buff.duration_minutes}分（設定のみ）`}</small>
+            {item.buff && ` · 保持得点 +${item.buff.boost_percent}%・${item.buff.duration_minutes}分`}</small>
         </div>
         <div className="pp-chest-admin-actions">
           {deleting === item.id ? <>

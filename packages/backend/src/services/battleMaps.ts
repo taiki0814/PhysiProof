@@ -1,11 +1,13 @@
 import type { D1Database, D1PreparedStatement } from '@cloudflare/workers-types';
 import { area } from '@turf/area';
 import type { TeamBattleSummary } from '@my-app/shared';
-import { teamBattleSummarySchema } from '@my-app/shared';
+import { teamBattleSummarySchema,battleChestRulesSchema } from '@my-app/shared';
+import type { ChestBuffEvent } from './battleMapEngine';
 import { parseRegion, replayBattleMap, mergeRegions, subtractRegion, timestamp } from './battleMapEngine';
 import type { MapRow, MapEvent, MapRules } from './battleMapEngine';
 
 export type BattleRecord = MapRules & { id: string; status: string; cancelled_at: string | null; created_by: string;
+  chest_rules_json?:string;
   ended_early_at?:string|null;
   map_rules_version: number; map_revision: number; spots_enabled: number; map_latitude: number | null; map_longitude: number | null;
   map_radius_m: number; distance_points_per_km: number; territory_points_per_1000_sqm: number; scoring_version: 1 | 2;
@@ -35,7 +37,7 @@ export async function loadBattleMaps(db: D1Database, battles: BattleRecord[]) {
   const now = timestamp(clock!.now);
   for (let offset = 0; offset < battles.length; offset += 40) {
     const chunk = battles.slice(offset, offset + 40), ids = chunk.map(b => b.id), placeholders = ids.map(() => '?').join(',');
-    const [baseline, events, spots, roster, participants] = await Promise.all([
+    const [baseline, events, spots, roster, participants,buffs] = await Promise.all([
     db.prepare(`SELECT battle_id, territory_id, team_id, geometry_json, area_sqm FROM battle_shared_baselines WHERE battle_id IN (${placeholders})`).bind(...ids).all<Scoped<MapRow>>(),
     db.prepare(`SELECT battle_id, id, kind, territory_id, team_id, user_id, geometry_json, area_sqm, recorded_at FROM battle_map_events WHERE battle_id IN (${placeholders}) ORDER BY recorded_at, id`).bind(...ids).all<Scoped<MapEvent>>(),
     db.prepare(`SELECT battle_id, id, latitude, longitude FROM battle_spots WHERE battle_id IN (${placeholders}) ORDER BY id`).bind(...ids).all<Scoped<StoredSpot>>(),
@@ -44,10 +46,11 @@ export async function loadBattleMaps(db: D1Database, battles: BattleRecord[]) {
       COALESCE(SUM(s.distance_m), 0) AS distance_m FROM team_battle_participants p JOIN teams t ON t.id = p.team_id
       LEFT JOIN team_battle_run_scores s ON s.battle_id = p.battle_id AND s.team_id = p.team_id
       WHERE p.battle_id IN (${placeholders}) GROUP BY p.battle_id, p.team_id ORDER BY CASE p.role WHEN 'host' THEN 0 ELSE 1 END, t.name`).bind(...ids).all<Scoped<MapParticipant>>(),
+    db.prepare(`SELECT battle_id,team_id,starts_at,ends_at,json_extract(reward_json,'$.buff.boost_percent') AS boost_percent FROM battle_chest_buffs WHERE battle_id IN (${placeholders})`).bind(...ids).all<Scoped<ChestBuffEvent>>(),
   ]);
     for (const battle of chunk) {
       const select = <T>(rows: Scoped<T>[]) => rows.filter(r => r.battle_id === battle.id);
-      output.set(battle.id, buildBattleMap(battle, select(baseline.results), select(events.results), select(spots.results), select(roster.results), select(participants.results), now));
+      output.set(battle.id, buildBattleMap(battle, select(baseline.results), select(events.results), select(spots.results), select(roster.results), select(participants.results), now, select(buffs.results)));
     }
   }
   return output;
@@ -55,21 +58,22 @@ export async function loadBattleMaps(db: D1Database, battles: BattleRecord[]) {
 export async function loadBattleMap(db: D1Database, battle: BattleRecord) {
   return (await loadBattleMaps(db, [battle])).get(battle.id)!;
 }
-function buildBattleMap(battle: BattleRecord, baseline: MapRow[], events: MapEvent[], spots: StoredSpot[], roster: RosterRow[], participants: MapParticipant[], now: number) {
+function buildBattleMap(battle: BattleRecord, baseline: MapRow[], events: MapEvent[], spots: StoredSpot[], roster: RosterRow[], participants: MapParticipant[], now: number,buffs:ChestBuffEvent[]) {
   const eligible = participants.filter(p => p.invitation_status === 'accepted').map(p => p.team_id);
-  const result = replayBattleMap(battle, baseline, battle.status === 'accepted' ? events : [], spots, eligible, roster, now);
+  const result = replayBattleMap(battle, baseline, battle.status === 'accepted' ? events : [], spots, eligible, roster, now,battle.status==='accepted'?buffs:[]);
   const names = new Map(participants.map(p => [p.team_id, p.team_name]));
   let display_status = battle.cancelled_at ? 'cancelled' : battle.status;
   if (!battle.cancelled_at && battle.status === 'accepted') display_status = now >= timestamp(battle.ends_at) ? 'completed' : now >= timestamp(battle.starts_at) ? 'active' : 'scheduled';
   else if (battle.status === 'pending' && now >= timestamp(battle.starts_at)) display_status = 'expired';
   const summary: TeamBattleSummary = teamBattleSummarySchema.parse({ ...battle, display_status,
+    chest_rules:battleChestRulesSchema.parse(JSON.parse(battle.chest_rules_json??'{"count":0,"buffs":[]}')),
     spot_bounds: battle.spot_bounds_json ? JSON.parse(battle.spot_bounds_json) : null,
     spots_enabled: !!battle.spots_enabled, can_cancel: false, can_delete_history: true, spot_count: spots.length,
     participants: participants.map(p => {
-      const holding = result.scores.get(p.team_id) ?? { territory_delta_sqm: 0, holding_area_sqm_seconds: 0, holding_points: 0, holding_bonus_points: 0, spot_capture_points: 0, captured_spots: 0 };
+      const holding = result.scores.get(p.team_id) ?? { territory_delta_sqm: 0, holding_area_sqm_seconds: 0, holding_points: 0, holding_bonus_points: 0,chest_bonus_points:0, spot_capture_points: 0, captured_spots: 0 };
       const distance_points = p.distance_m / 1000 * battle.distance_points_per_km;
       const territory_points = holding.territory_delta_sqm / 1000 * battle.territory_points_per_1000_sqm;
-      return { ...p, ...holding, distance_points, territory_points, score: distance_points + territory_points + holding.holding_points + holding.holding_bonus_points + holding.spot_capture_points };
+      return { ...p, ...holding, distance_points, territory_points, score: distance_points + territory_points + holding.holding_points + holding.holding_bonus_points + holding.spot_capture_points+holding.chest_bonus_points };
     }),
   });
   return { battle: summary, territories: result.territories.map(t => ({ ...t, team_name: names.get(t.team_id) ?? '対戦外チーム' })), spots: result.spots };

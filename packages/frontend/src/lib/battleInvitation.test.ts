@@ -9,6 +9,8 @@ describe('battle invitation prerequisites', () => {
     expect(battleInvitationIssue({ ...valid, spotsEnabled: true }, now)).toContain('リーダーの現在地を確認');
     expect(battleInvitationIssue({ ...valid, spotsEnabled: true, regionReady: true }, now)).toBeNull();
     expect(battleInvitationIssue(valid, now)).toBeNull();
+    expect(battleInvitationIssue({...valid,chestsEnabled:true},now)).toContain('リーダーの現在地を確認');
+    expect(battleInvitationIssue({...valid,chestsEnabled:true,regionReady:true},now)).toBeNull();
   });
   it('reports blank, invalid, reversed and elapsed dates before GPS / submission', () => {
     for (const startsAt of ['', 'invalid']) expect(battleInvitationIssue({ ...valid, startsAt }, now)).toContain('入力');

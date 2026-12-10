@@ -13,9 +13,10 @@ type Props = {
   disabled: boolean;
   claimedIds: string[];
   previewTier: ChestTier | null;
+  battleId?: string;
 };
 
-export default function MapTreasureChests({ map, selected, onSelect, disabled, claimedIds, previewTier }: Props) {
+export default function MapTreasureChests({ map, selected, onSelect, disabled, claimedIds, previewTier,battleId }: Props) {
   const [catalog, setCatalog] = useState<ReturnType<typeof mapChestsSchema.parse>>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -24,17 +25,18 @@ export default function MapTreasureChests({ map, selected, onSelect, disabled, c
   const framedCatalog = useRef<{ map: L.Map; chests: MapChest[] }>();
 
   async function findChests() {
-    if (!navigator.geolocation) { setMessage('この端末では位置情報を取得できません。'); return; }
+    if (!battleId && !navigator.geolocation) { setMessage('この端末では位置情報を取得できません。'); return; }
     setBusy(true);
     setVisible(true);
     setMessage('');
     setCatalog(undefined);
     onSelect(null);
     try {
-      const { coords } = await new Promise<GeolocationPosition>((resolve, reject) =>
+      const coords = battleId ? null : (await new Promise<GeolocationPosition>((resolve, reject) =>
         navigator.geolocation.getCurrentPosition(resolve, () => reject(new Error('現在地を取得できません。位置情報の許可を確認してください。')),
-          { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }));
-      const response = await client.api['map-chests'].nearby.$post({ json: { latitude: coords.latitude, longitude: coords.longitude } },
+          { enableHighAccuracy: true, timeout: 12000, maximumAge: 10000 }))).coords;
+      const response = battleId ? await client.api['battle-maps'][':id'].chests.$get({param:{id:battleId}}, {init:{signal:AbortSignal.timeout(30000)}})
+        : await client.api['map-chests'].nearby.$post({ json: { latitude: coords!.latitude, longitude: coords!.longitude } },
         { init: { signal: AbortSignal.timeout(30000) } });
       const data = await response.json();
       if (!response.ok) throw new Error('error' in data ? data.error : '宝箱を読み込めませんでした。');
@@ -44,15 +46,17 @@ export default function MapTreasureChests({ map, selected, onSelect, disabled, c
     } finally { setBusy(false); }
   }
 
+  useEffect(()=>{if(battleId)void findChests();},[battleId]);
+
   useEffect(() => {
-    if (!catalog) return;
+    if (!catalog || battleId) return; // Battle availability follows the server's live status, including early finish.
     const timer = window.setTimeout(() => {
       setCatalog(undefined);
       if (!disabled) onSelect(null);
       setMessage('宝箱が入れ替わりました。現在地で探し直してください。');
     }, Math.max(0, catalog.expires_at - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [catalog, disabled, onSelect]);
+  }, [catalog, disabled, onSelect,battleId]);
 
   useEffect(() => {
     if (!map || !visible || !chests?.length || disabled) return;
@@ -88,19 +92,20 @@ export default function MapTreasureChests({ map, selected, onSelect, disabled, c
     return () => { group.remove(); };
   }, [map, chests, selected, disabled, claimedIds, onSelect, previewTier, visible]);
 
-  return <section className="pp-map-chests" aria-label="個人マップの宝箱">
+  return <section className="pp-map-chests" aria-label={battleId?'対戦マップの宝箱':'個人マップの宝箱'}>
     <div className="pp-map-chest-actions">
       <strong>宝箱</strong>
       <InfoHint label="宝箱の取り方" text={`出発前に１箱選び、地図の黄色い円が内側に入るようにオンラインで一周してください。面積の目安は ${CHEST_TIERS.map(tier => `${tier.label} ${tier.area.toLocaleString('ja-JP')} m²`).join('、')} です。獲得は箱ごとに自分だけ１回。ほかの人も同じ箱に挑戦できます。「非表示」は地図のピンと黄色い円だけを隠し、選択中・挑戦中の宝箱は解除しません。`} />
-      {!disabled && <button type="button" disabled={busy} onClick={() => void findChests()}>{busy ? '探しています…' : '現在地で宝箱を探す'}</button>}
+      {!disabled && <button type="button" disabled={busy} onClick={() => void findChests()}>{busy ? '探しています…' : battleId?'対戦の宝箱を読み直す':'現在地で宝箱を探す'}</button>}
       {(catalog || selected || busy) && <button type="button" aria-pressed={visible} onClick={() => setVisible(value => !value)}>
         {visible ? '宝箱を非表示' : '宝箱を表示'}
       </button>}
     </div>
     {!visible && <p role="status">宝箱のピンを非表示にしています。</p>}
     {message && <p role="status">{message}</p>}
-    {catalog && <p>{catalog.prefecture} · {catalog.chests.length}箱 · 入れ替え {new Date(catalog.expires_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>}
-    {catalog && !catalog.chests.length && <p>今週は、この都道府県に配置できる公開歩行ルートが見つかりませんでした。</p>}
+    {battleId&&<p>対戦専用の配置です。オンライン走行で選んだ箱を囲むと装飾報酬を獲得。同じランクの採用バフがあれば、チーム初回の取得時に自動発動します。各チーム・各箱で1回。終了・取消後は取得できません。</p>}
+    {catalog && <p>{catalog.prefecture} · {catalog.chests.length}箱 · {battleId?'対戦終了':'入れ替え'} {new Date(catalog.expires_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</p>}
+    {catalog && !catalog.chests.length && <p>{battleId?'この対戦には宝箱が配置されていません。':'配置できる公開歩行ルートが見つかりませんでした。'}</p>}
     {!!catalog?.chests.length && !disabled && <label>狙う宝箱
       <select value={selected?.id ?? ''} onChange={event => {
         const chest = catalog.chests.find(item => item.id === event.target.value) ?? null;

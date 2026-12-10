@@ -50,3 +50,4 @@ export * from './schemas/external-route.schema';
 export * from './logic/externalRoutes';
 export * from './schemas/route-proposal.schema';
 export * from './schemas/route-contribution.schema';
+export * from './schemas/battle-chest.schema';

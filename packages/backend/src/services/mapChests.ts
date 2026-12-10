@@ -1,8 +1,8 @@
-import type { D1Database } from '@cloudflare/workers-types';
+import type { D1Database,D1PreparedStatement } from '@cloudflare/workers-types';
 import { CHEST_MAX_TRACE_POINTS, CHEST_REWARDS, chestResultSchema, managedChestRewardSchema, runFixSchema } from '@my-app/shared';
 import type { ChestResult, ChestTier } from '@my-app/shared';
-import { chestCandidates } from '../data/chestCandidates';
-import { metresBetween, type SpotPosition } from './battleSpots';
+import { type SpotPosition } from './battleSpots';
+import { chestPlacementSettings, chooseChestPositions } from './chestPlacement';
 import { chestTierForTrace, type ChestPoint } from './mapChestGeometry';
 import type { Prefecture } from './prefectureSpots';
 
@@ -16,36 +16,29 @@ export function chestWeekEnd(now: number) {
 type ChestRow = SpotPosition & { id: string; expires_at: number };
 
 export async function populateChestWeek(db: D1Database, region: Prefecture, expiresAt: number) {
-  const placed = await db.prepare(`SELECT 1 FROM map_chest_weeks w
-    WHERE w.prefecture_code=? AND w.expires_at=? AND w.ready=1 AND EXISTS (
-      SELECT 1 FROM map_chests c WHERE c.prefecture_code=w.prefecture_code AND c.expires_at=w.expires_at
-    )`).bind(region.code, expiresAt).first();
-  if (placed) return;
-
-  const pool = chestCandidates[region.code];
-  if (!pool?.length) throw new Error('Missing bundled walking loops for ' + region.code);
-  const remaining = pool.map(([latitude, longitude]) => ({ latitude, longitude }));
-  const selected: SpotPosition[] = [];
-  while (remaining.length && selected.length < 12) {
-    const index = Math.floor(Math.random() * remaining.length);
-    const [candidate] = remaining.splice(index, 1);
-    if (selected.every(other => metresBetween(candidate, other) >= 750)) selected.push(candidate);
+  const settings = await chestPlacementSettings(db);
+  const week = await db.prepare('SELECT placement_revision,placement_generation FROM map_chest_weeks WHERE prefecture_code=? AND expires_at=?').bind(region.code, expiresAt).first<{placement_revision:number;placement_generation:number}>();
+  const existing = await db.prepare('SELECT latitude,longitude FROM map_chests WHERE prefecture_code=? AND expires_at=? AND battle_id IS NULL').bind(region.code, expiresAt).all<SpotPosition>();
+  if (week?.placement_revision === settings.revision && existing.results.length) return;
+  const selected = chooseChestPositions(region.code, settings.personal_count, existing.results);
+  if (!existing.results.length && !selected.length) throw new Error('No bundled walking loops');
+  const additions:D1PreparedStatement[]=[];
+  for(let offset=0;offset<selected.length;offset+=24){
+    const chunk=selected.slice(offset,offset+24);
+    additions.push(db.prepare(`WITH candidates(id,latitude,longitude) AS (VALUES ${chunk.map(()=>'(?,?,?)').join(',')})
+      INSERT INTO map_chests(id,prefecture_code,expires_at,latitude,longitude)
+      SELECT id,?,?,latitude,longitude FROM candidates WHERE EXISTS(
+        SELECT 1 FROM map_chest_weeks WHERE prefecture_code=? AND expires_at=? AND placement_generation=?)`)
+      .bind(...chunk.flatMap(p=>[crypto.randomUUID(),p.latitude,p.longitude]),region.code,expiresAt,region.code,expiresAt,week?.placement_generation??0));
   }
 
-  // D1 runs this batch as one transaction. A second request will see ready=1
-  // and leave the first draw alone. Empty weeks and old retry leases recover
-  // immediately, while weeks with existing chests retain their IDs and claims.
+  // A revision guard serializes the saved draw. Existing IDs/claims survive
+  // supplementary placement, and reductions wait until the following week.
   await db.batch([
     db.prepare('INSERT OR IGNORE INTO map_chest_weeks(prefecture_code, expires_at) VALUES (?, ?)').bind(region.code, expiresAt),
-    db.prepare(`UPDATE map_chest_weeks SET ready=0 WHERE prefecture_code=? AND expires_at=? AND ready=1
-      AND NOT EXISTS (SELECT 1 FROM map_chests WHERE prefecture_code=? AND expires_at=?)`)
-      .bind(region.code, expiresAt, region.code, expiresAt),
-    ...selected.map(point => db.prepare(`INSERT INTO map_chests (id, prefecture_code, expires_at, latitude, longitude)
-      SELECT ?, ?, ?, ?, ? WHERE EXISTS (
-        SELECT 1 FROM map_chest_weeks WHERE prefecture_code=? AND expires_at=? AND ready=0
-      )`).bind(crypto.randomUUID(), region.code, expiresAt, point.latitude, point.longitude, region.code, expiresAt)),
-    db.prepare(`UPDATE map_chest_weeks SET ready=1, retry_at=0 WHERE prefecture_code=? AND expires_at=? AND ready=0`)
-      .bind(region.code, expiresAt),
+    ...additions,
+    db.prepare(`UPDATE map_chest_weeks SET ready=1,retry_at=0,placement_revision=?,placement_generation=placement_generation+1 WHERE prefecture_code=? AND expires_at=? AND placement_generation=?`)
+      .bind(settings.revision,region.code, expiresAt,week?.placement_generation??0),
   ]);
 }
 
@@ -67,8 +60,10 @@ export async function readChestPreview(db: D1Database, sessionId: string, userId
   const active = await db.prepare(`SELECT c.latitude,c.longitude,c.expires_at,m.sequence,m.received_at_ms,m.last_fix_json
     FROM running_sessions s JOIN map_chests c ON c.id=s.chest_id
     JOIN running_motion m ON m.session_id=s.id
-    WHERE s.id=? AND s.user_id=? AND s.activity_mode='personal' AND s.status='active'
+    WHERE s.id=? AND s.user_id=? AND s.status='active' AND c.battle_id IS s.battle_id
       AND c.expires_at>? AND m.sequence BETWEEN 0 AND ?
+      AND (s.battle_id IS NULL OR EXISTS(SELECT 1 FROM team_battles b WHERE b.id=s.battle_id AND b.status='accepted'
+        AND b.cancelled_at IS NULL AND julianday('now')<julianday(b.ends_at)))
       AND julianday(s.last_heartbeat_at)>=julianday('now','-90 seconds')`)
     .bind(sessionId, userId, Date.now(), CHEST_MAX_TRACE_POINTS)
     .first<SpotPosition & { expires_at: number; sequence: number; received_at_ms: number; last_fix_json: string | null }>();
@@ -105,8 +100,31 @@ export function claimChest(db: D1Database, sessionId: string, userId: string, ti
     SELECT s.user_id, c.id, s.id, ?, prize.id, prize.reward_json
     FROM running_sessions s JOIN map_chests c ON c.id=s.chest_id
     LEFT JOIN prize ON 1=1
-    WHERE s.id=? AND s.user_id=? AND s.status='completed' AND s.activity_mode='personal' AND s.distance_m>0
+    WHERE s.id=? AND s.user_id=? AND s.status='completed' AND s.distance_m>0 AND c.battle_id IS s.battle_id
+      AND (s.activity_mode='personal' OR EXISTS(SELECT 1 FROM team_battles b
+        JOIN team_battle_participants p ON p.battle_id=b.id AND p.team_id=s.team_id AND p.invitation_status='accepted'
+        JOIN team_battle_members m ON m.battle_id=b.id AND m.user_id=s.user_id AND m.team_id=s.team_id
+        WHERE b.id=s.battle_id AND b.status='accepted' AND b.cancelled_at IS NULL
+          AND julianday(s.started_at)>=julianday(b.starts_at) AND julianday(s.started_at)>=julianday(m.admitted_at)
+          AND julianday(s.completed_at)<julianday(b.ends_at)))
       AND (julianday(s.completed_at)-2440587.5)*86400000<c.expires_at`).bind(tier, userId, tier, sessionId, userId);
+}
+
+export function claimBattleChestBuff(db:D1Database,sessionId:string,userId:string,tier:ChestTier){
+  return db.prepare(`WITH prize AS MATERIALIZED (
+      SELECT j.value AS reward FROM running_sessions s JOIN team_battles b ON b.id=s.battle_id,
+        json_each(b.chest_rules_json,'$.buffs') j
+      WHERE s.id=? AND json_extract(j.value,'$.tier')=? ORDER BY random() LIMIT 1
+    ) INSERT OR IGNORE INTO battle_chest_buffs(battle_id,team_id,chest_id,session_id,reward_json,starts_at,ends_at)
+    SELECT s.battle_id,s.team_id,s.chest_id,s.id,
+      prize.reward,
+      s.completed_at,
+      strftime('%Y-%m-%dT%H:%M:%fZ',s.completed_at,'+'||json_extract(prize.reward,'$.buff.duration_minutes')||' minutes')
+    FROM running_sessions s JOIN team_battles b ON b.id=s.battle_id
+    JOIN map_chest_claims c ON c.session_id=s.id AND c.user_id=s.user_id JOIN prize ON 1=1
+    WHERE s.id=? AND s.user_id=? AND s.status='completed' AND s.activity_mode='team'
+      AND b.status='accepted' AND b.cancelled_at IS NULL AND julianday(s.completed_at)<julianday(b.ends_at)
+      AND julianday('now')<julianday(b.ends_at)`).bind(sessionId,tier,sessionId,userId);
 }
 
 export function acquiredChestReward(row: { reward_id: string | null; reward_json: string | null }) {
@@ -122,5 +140,6 @@ export async function chestResult(db: D1Database, userId: string, sessionId: str
     .bind(userId, sessionId).first<{ tier: string; reward_id: string | null; reward_json: string | null }>();
   if (!row) return null;
   const reward = acquiredChestReward(row);
-  return chestResultSchema.parse({ tier: row.tier, reward_id: row.reward_id, ...(reward ? { reward } : {}) });
+  const buff=await db.prepare('SELECT reward_json FROM battle_chest_buffs WHERE session_id=?').bind(sessionId).first<{reward_json:string}>();
+  return chestResultSchema.parse({ tier: row.tier, reward_id: row.reward_id, ...(reward ? { reward } : {}),...(buff?{battle_buff:JSON.parse(buff.reward_json)}:{}) });
 }

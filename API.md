@@ -957,3 +957,6 @@ GPSによるトラッキングデータに基づき、新規の支配領域（�
 素材一覧レスポンスの `storage_ready` に加え、`storage` に `provider`（kv/r2/unconfigured）、`used_bytes`（未完了・失敗予約を含む）、`capacity_bytes`、`writes_reserved_today`、`daily_object_write_budget`、`retry_after_seconds` を返します。本アプリの安全上限は900MB／1日900オブジェクト書込です。画像は2書込、図形原稿付きは3書込を保存前に原子的に予約し、容量・回数不足では413を返します。回数はUTC 00:00にリセットします。失敗分は応答不明の書込を過小評価しないため保守的に予約を保持します。
 
 保存済みKVキーの反映待ちは503、`Retry-After: 30`、`Cache-Control: no-store`を返します。公開前下書きや未知のバージョンの404と区別します。正常な公開PNGは不変URLで長期キャッシュ、管理者画像・原稿は `private, no-store` です。
+# 2026-12-10 宝箱・対戦設定の追加
+
+`GET/PUT /api/admin/chest-placement`、`GET /api/teams/battle-options`、`POST /api/teams/chest-region`、`GET /api/teams/opponents`、`GET /api/battle-maps/:id/chests`を追加。申込の`chests_enabled`・`chest_buff_ids`、概要の`chest_rules`、得点の`chest_bonus_points`、終了結果の`battle_buff`に対応。認証・権限・制限・設定固定・互換性は [宝箱と対戦の仕様](docs/battle-treasure-chests.md) を参照。

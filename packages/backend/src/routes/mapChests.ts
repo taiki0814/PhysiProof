@@ -28,7 +28,7 @@ export const mapChestRoutes = new Hono<Env>()
     }
     const rows = await db.prepare(`SELECT c.id, c.latitude, c.longitude, (r.user_id IS NOT NULL) AS claimed
       FROM map_chests c LEFT JOIN map_chest_claims r ON r.chest_id=c.id AND r.user_id=?
-      WHERE c.prefecture_code=? AND c.expires_at=? ORDER BY c.id`)
+      WHERE c.prefecture_code=? AND c.expires_at=? AND c.battle_id IS NULL ORDER BY c.id`)
       .bind(c.get('firebaseUser').sub, region.code, expiresAt)
       .all<{ id: string; latitude: number; longitude: number; claimed: number }>();
     return c.json(mapChestsSchema.parse({ prefecture: region.name, expires_at: expiresAt,

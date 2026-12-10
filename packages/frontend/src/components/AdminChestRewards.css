@@ -9,6 +9,7 @@
   border-radius: 10px;
 }
 .pp-chest-admin-form label { display: grid; gap: .3rem; }
+.pp-chest-admin-form :is(input,select) { box-sizing:border-box; width:100%; min-width:0; max-width:100%; padding:.6rem; border:1px solid #465d78; border-radius:8px; background:#111c29; color:#edf4fa; }
 .pp-chest-admin :is(button, input, select) { min-height: 44px; font-size: 1rem; }
 .pp-chest-admin-actions { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem; }
 .pp-chest-admin-list { list-style: none; padding: 0; }

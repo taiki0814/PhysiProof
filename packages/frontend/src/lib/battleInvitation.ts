@@ -3,6 +3,7 @@ type InvitationSettings = {
   startsAt: string;
   endsAt: string;
   spotsEnabled: boolean;
+  chestsEnabled?: boolean;
   regionReady: boolean;
 };
 
@@ -13,6 +14,6 @@ export function battleInvitationIssue(settings: InvitationSettings, now = Date.n
   if (!Number.isFinite(start) || !Number.isFinite(end)) return '開始日時と終了日時を入力してください。';
   if (start <= now) return '開始日時を過ぎています。未来の日時に変更してください。';
   if (end <= start) return '終了日時は開始日時より後にしてください。';
-  if (settings.spotsEnabled && !settings.regionReady) return '「リーダーの現在地を確認」を押して配置する都道府県を確認するか、スポットをOFFにしてください。';
+  if ((settings.spotsEnabled||settings.chestsEnabled) && !settings.regionReady) return '「リーダーの現在地を確認」を押して配置する都道府県を確認してください。配置しない場合はスポットと宝箱をOFFにできます。';
   return null;
 }

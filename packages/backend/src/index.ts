@@ -33,7 +33,9 @@ import {routeContributionRoutes,adminRouteContributionRoutes} from './routes/rou
 import {routeProposalRoutes} from './routes/routeProposals';
 import { mapChestRoutes } from './routes/mapChests';
 import { adminChestRewardRoutes } from './routes/adminChestRewards';
-import { chestResult, claimChest, readChestTier } from './services/mapChests';
+import { adminChestPlacementRoutes, battleSetupRoutes, availableBattleBuffs } from './routes/battleSetup';
+import { chestPlacementSettings, chooseChestPositions } from './services/chestPlacement';
+import { chestResult, claimChest, claimBattleChestBuff, readChestTier } from './services/mapChests';
 import { ageBand, territoryMapQuerySchema } from '@my-app/shared';
 import type { R2Bucket, KVNamespace } from '@cloudflare/workers-types';
 import { battleMapRoutes } from './routes/battleMaps';
@@ -134,6 +136,8 @@ const routes = androidApp
   .route('/notifications/devices', notificationDeviceRoutes)
   .route('/map-chests', mapChestRoutes)
   .route('/admin/chest-rewards', adminChestRewardRoutes)
+  .route('/admin/chest-placement', adminChestPlacementRoutes)
+  .route('/teams', battleSetupRoutes)
   .route('/running/external',externalRunningRoutes)
   .route('/running/route-proposal',routeProposalRoutes)
   .route('/running/courses',runningCourseRoutes)
@@ -456,10 +460,10 @@ const routes = androidApp
           SELECT ?, ?, ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?, ?
           WHERE (? IS NULL OR EXISTS(SELECT 1 FROM running_courses WHERE id=? AND user_id=? AND archived=0))
             AND (? IS NULL OR EXISTS(SELECT 1 FROM map_chests c
-              WHERE c.id=? AND c.expires_at>? AND NOT EXISTS (
+              WHERE c.id=? AND c.expires_at>? AND c.battle_id IS ? AND NOT EXISTS (
                 SELECT 1 FROM map_chest_claims r WHERE r.user_id=? AND r.chest_id=c.id)))
         `).bind(sessionId, user.sub, activity_mode, teamId, battle_id ?? null, course_id ?? null, chest_id ?? null,
-          course_id ?? null, course_id ?? null, user.sub, chest_id ?? null, chest_id ?? null, Date.now(), user.sub).run();
+          course_id ?? null, course_id ?? null, user.sub, chest_id ?? null, chest_id ?? null, Date.now(), battle_id ?? null, user.sub).run();
         if (!started.meta.changes) return c.json({ error: 'コースまたは宝箱が利用できません。選び直してください。' }, 409);
 
         return c.json({ success: true, session_id: sessionId, activity_mode, team_id: teamId }, 201);
@@ -544,7 +548,7 @@ const routes = androidApp
               AND ((b.map_rules_version = 0 AND s.battle_id IS NULL) OR b.id = s.battle_id)
           `).bind(sessionId),
           ...(session.course_id?courseRewardStatements(db,user.sub):[]),
-          ...(chestTier ? [claimChest(db, sessionId, user.sub, chestTier)] : []),
+          ...(chestTier ? [claimChest(db, sessionId, user.sub, chestTier),claimBattleChestBuff(db,sessionId,user.sub,chestTier)] : []),
         ]);
 
         if (!results[0].meta.changes) {
@@ -3125,6 +3129,15 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
         const distancePointsPerKm = rate('battle_distance_points_per_km');
         const territoryPointsPer1000Sqm = rate('battle_territory_points_per_1000_sqm');
         const holdingPointsPer1000SqmFullPeriod = rate('battle_holding_points_per_1000_sqm_full_period');
+        const chestRegion=data.chests_enabled?locatePrefecture(data.map_latitude!,data.map_longitude!,data.location_recorded_at!):null;
+        if(chestRegion&&data.expected_prefecture_code&&chestRegion.code!==data.expected_prefecture_code)return c.json({error:'現在地の都道府県が変わりました。もう一度確認してください。'},400);
+        const chestSettings=data.chests_enabled?await chestPlacementSettings(db):null;
+        const availableBuffs=data.chest_buff_ids?.length?await availableBattleBuffs(db):[];
+        const selectedBuffs=availableBuffs.filter(buff=>data.chest_buff_ids?.includes(buff.id));
+        if(selectedBuffs.length!==(data.chest_buff_ids?.length??0))return c.json({error:'選択したバフは変更または削除されています。設定を読み直してください。'},409);
+        const chestPositions=chestRegion?chooseChestPositions(chestRegion.code,chestSettings!.battle_count):[];
+        if(data.chests_enabled&&!chestPositions.length)return c.json({error:'この都道府県には宝箱の配置候補がありません。'},409);
+        const chestRules={count:chestPositions.length,buffs:selectedBuffs};
         const prefecturePlacement = data.spots_enabled && data.spot_scope === 'prefecture'
           ? await createPrefecturePlacement(db, data.map_latitude!, data.map_longitude!, data.location_recorded_at!, data.expected_prefecture_code!) : null;
         const spotPositions = prefecturePlacement?.spots ?? (data.spots_enabled
@@ -3136,14 +3149,14 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
             (id, team_a_id, team_b_id, created_by, starts_at, ends_at,
              distance_points_per_km, territory_points_per_1000_sqm, scoring_version, holding_points_per_1000_sqm_full_period,
              map_mode, map_rules_version, spots_enabled, spot_holding_multiplier, spot_capture_points, map_latitude, map_longitude, map_radius_m,
-             spot_scope, prefecture_code, prefecture_name, spot_bounds_json,territory_lifetime_hours)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             spot_scope, prefecture_code, prefecture_name, spot_bounds_json,territory_lifetime_hours,chest_rules_json)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 2, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
           `).bind(battleId, myTeam.id, data.opponent_team_ids[0], user.sub, data.starts_at, data.ends_at, distancePointsPerKm, territoryPointsPer1000Sqm, holdingPointsPer1000SqmFullPeriod,
             data.map_mode ?? 'shared', data.map_mode ? 1 : 0, Number(data.spots_enabled), BATTLE_SPOT_MULTIPLIER,
             data.spots_enabled ? distancePointsPerKm * BATTLE_SPOT_DISTANCE_EQUIVALENT_KM : 0,
-            prefecturePlacement ? null : data.map_latitude ?? null, prefecturePlacement ? null : data.map_longitude ?? null, data.map_radius_m,
-            prefecturePlacement ? 'prefecture' : 'radius', prefecturePlacement?.region.code ?? null,
-            prefecturePlacement?.region.name ?? null, prefecturePlacement ? JSON.stringify(prefecturePlacement.bounds) : null,data.territory_lifetime_hours??null),
+            prefecturePlacement||chestRegion ? null : data.map_latitude ?? null, prefecturePlacement||chestRegion ? null : data.map_longitude ?? null, data.map_radius_m,
+            prefecturePlacement||chestRegion ? 'prefecture' : 'radius', prefecturePlacement?.region.code ?? chestRegion?.code ?? null,
+            prefecturePlacement?.region.name ?? chestRegion?.name ?? null, prefecturePlacement ? JSON.stringify(prefecturePlacement.bounds) : null,data.territory_lifetime_hours??null,JSON.stringify(chestRules)),
           db.prepare(`
             INSERT INTO team_battle_participants
               (battle_id, team_id, role, invitation_status, invited_at, responded_at)
@@ -3153,12 +3166,21 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
             INSERT OR IGNORE INTO team_battle_members (battle_id, user_id, team_id)
             SELECT ?, id, team_id FROM users WHERE team_id = ?
           `).bind(battleId, myTeam.id),
-          db.prepare(`
-            INSERT INTO team_battle_participants
-              (battle_id, team_id, role, invitation_status, invited_at)
-            VALUES ${data.opponent_team_ids.map(() => "(?, ?, 'opponent', 'pending', CURRENT_TIMESTAMP)").join(',')}
-          `).bind(...data.opponent_team_ids.flatMap(teamId => [battleId, teamId])),
         ];
+        for(let offset=0;offset<data.opponent_team_ids.length;offset+=25){
+          const chunk=data.opponent_team_ids.slice(offset,offset+25);
+          statements.push(db.prepare(`INSERT INTO team_battle_participants(battle_id,team_id,role,invitation_status,invited_at)
+            VALUES ${chunk.map(()=>"(?,?,'opponent','pending',CURRENT_TIMESTAMP)").join(',')}`).bind(...chunk.flatMap(team=>[battleId,team])));
+        }
+        if(chestRegion){
+          const expiresAt=Date.parse(data.ends_at);
+          statements.push(db.prepare('INSERT OR IGNORE INTO map_chest_weeks(prefecture_code,expires_at,ready) VALUES(?,?,1)').bind(chestRegion.code,expiresAt));
+          for(let offset=0;offset<chestPositions.length;offset+=16){
+            const chunk=chestPositions.slice(offset,offset+16);
+            statements.push(db.prepare(`INSERT INTO map_chests(id,prefecture_code,expires_at,latitude,longitude,battle_id) VALUES ${chunk.map(()=>'(?,?,?,?,?,?)').join(',')}`)
+              .bind(...chunk.flatMap(point=>[crypto.randomUUID(),chestRegion.code,expiresAt,point.latitude,point.longitude,battleId])));
+          }
+        }
         if (data.map_mode === 'shared') statements.push(db.prepare(`INSERT INTO battle_shared_baselines (battle_id, territory_id, team_id, geometry_json, area_sqm)
           SELECT ?, id, team_id, COALESCE(geometry_json, area_polygon), area_sqm FROM territories WHERE team_id IS NOT NULL`).bind(battleId));
         // Keep each statement under D1's 100-bind limit and avoid one network
@@ -3436,7 +3458,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
             b.scoring_version, b.holding_points_per_1000_sqm_full_period,
             b.status, b.map_mode, b.map_rules_version, b.map_revision, b.spots_enabled, b.spot_holding_multiplier,
             b.spot_capture_points, b.map_latitude, b.map_longitude, b.map_radius_m,
-            b.spot_scope, b.prefecture_code, b.prefecture_name, b.spot_bounds_json,b.territory_lifetime_hours,
+            b.spot_scope, b.prefecture_code, b.prefecture_name, b.spot_bounds_json,b.territory_lifetime_hours,b.chest_rules_json,
             CASE
               WHEN b.cancelled_at IS NOT NULL THEN 'cancelled'
               WHEN b.ended_early_at IS NOT NULL THEN 'completed'
@@ -3536,7 +3558,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
               territory_points_per_1000_sqm: row.territory_points_per_1000_sqm,
               scoring_version: row.scoring_version,
               holding_points_per_1000_sqm_full_period: row.holding_points_per_1000_sqm_full_period,
-              map_mode: 'shared', map_rules_version: 0,territory_lifetime_hours:null, spots_enabled: false, spot_holding_multiplier: 1.2,
+              map_mode: 'shared', map_rules_version: 0,chest_rules:{count:0,buffs:[]},territory_lifetime_hours:null, spots_enabled: false, spot_holding_multiplier: 1.2,
               spot_capture_points: 0, map_latitude: null, map_longitude: null, map_radius_m: 2000, spot_count: 0,
               spot_scope: 'radius', prefecture_code: null, prefecture_name: null, spot_bounds: null,
             };
@@ -3566,7 +3588,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
               territory_points: territoryPoints,
               holding_area_sqm_seconds: holding.holding_area_sqm_seconds,
               holding_points: holding.holding_points,
-              holding_bonus_points: 0, spot_capture_points: 0, captured_spots: 0,
+              holding_bonus_points: 0,chest_bonus_points:0, spot_capture_points: 0, captured_spots: 0,
               score: row.distance_points + territoryPoints + holding.holding_points,
             });
           }

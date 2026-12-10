@@ -17,6 +17,28 @@ const replay = (events: MapEvent[], baseline: MapRow[] = [], spots = [spot], now
 const base = (shape: Region, id = 'one'): MapRow => ({ territory_id: id, team_id: 'a', geometry_json: JSON.stringify(shape.geometry), area_sqm: area(shape) });
 
 describe('battle map immutable scoring and geometry', () => {
+  it('integrates chest boosts only from acquisition until expiry and uses the strongest overlapping boost',()=>{
+    const buffs=[{team_id:'a',boost_percent:10,starts_at:new Date(start+600000).toISOString(),ends_at:new Date(start+1800000).toISOString()},
+      {team_id:'a',boost_percent:20,starts_at:new Date(start+1200000).toISOString(),ends_at:new Date(start+2400000).toISOString()}];
+    const result=replayBattleMap(rules,[],[event('territory',a,start)],[],['a'],[],end,buffs);
+    expect(result.scores.get('a')!.holding_points).toBeCloseTo(area(a)/1000);
+    expect(result.scores.get('a')!.chest_bonus_points).toBeCloseTo(area(a)/1000*(600*.1+1200*.2)/3600);
+    const later=replayBattleMap(rules,[],[event('territory',a,start)],[],['a'],[],end+86400000,buffs);
+    expect(later.scores).toEqual(result.scores);
+  });
+  it('does not stack chest and spot boosts or buff historical area, and stops at early termination',()=>{
+    const buffs=[{team_id:'a',boost_percent:20,starts_at:rules.starts_at,ends_at:new Date(end+3600000).toISOString()}];
+    const events=[event('territory',a,start),event('capture',a,start)];
+    const result=replayBattleMap(rules,[],events,[spot],['a'],[{user_id:'u',team_id:'a'}],end,buffs);
+    expect(result.scores.get('a')!.chest_bonus_points).toBeCloseTo(0);
+    const old=replayBattleMap(rules,[base(a)],[],[],['a'],[],end,buffs);
+    expect(old.scores.get('a')!.chest_bonus_points).toBe(0);
+    const early={...rules,ends_at:new Date(start+1800000).toISOString(),planned_ends_at:rules.ends_at};
+    const terminated=replayBattleMap(early,[],[event('territory',a,start)],[],['a'],[],end,buffs);
+    expect(terminated.scores.get('a')!.chest_bonus_points).toBeCloseTo(area(a)/1000*.1);
+    const lost=replayBattleMap(rules,[],[event('territory',a,start),event('territory',null,start+900000)],[],['a'],[],end,buffs);
+    expect(lost.scores.get('a')!.chest_bonus_points).toBeCloseTo(area(a)/1000*.05);
+  });
   it('awards first capture and only 20% holding extra from confirmation onwards', () => {
     const result = replay([event('territory', a, start), event('capture', a, start + 1800000)]);
     expect(result.scores.get('a')!.holding_points).toBeCloseTo(area(a) / 1000);

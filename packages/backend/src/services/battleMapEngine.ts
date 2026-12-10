@@ -11,6 +11,7 @@ export type MapRow = { territory_id: string; team_id: string; geometry_json: str
 export type MapEvent = { id: number; kind: 'territory' | 'capture'; territory_id: string | null; team_id: string | null; user_id: string | null; geometry_json: string | null; area_sqm: number; recorded_at: string; expiry?:boolean };
 export type MapRules = { starts_at: string; ends_at: string; planned_ends_at?: string|null; map_mode: 'shared' | 'isolated'; spot_holding_multiplier: number; spot_capture_points: number; holding_points_per_1000_sqm_full_period: number; territory_lifetime_hours?:number|null };
 export type MapRosterMember = {user_id:string;team_id:string;admitted_at?:string};
+export type ChestBuffEvent = {team_id:string;boost_percent:number;starts_at:string;ends_at:string};
 function eligibleAt(roster:MapRosterMember[], teamId:string, userId:string|null, at:number) {
   return roster.some(member=>member.team_id===teamId&&member.user_id===userId&&(!member.admitted_at||timestamp(member.admitted_at)<=at));
 }
@@ -93,7 +94,7 @@ function expiringEvents(rules:MapRules,events:MapEvent[],participants:string[],r
 /** Read-only, immutable event replay. Captures and holding stop exactly at ends_at. */
 export function replayBattleMap(
   rules: MapRules, baseline: MapRow[], events: MapEvent[], spots: Pick<BattleSpot, 'id' | 'latitude' | 'longitude'>[],
-  participants: string[], roster: MapRosterMember[], nowMs: number,
+  participants: string[], roster: MapRosterMember[], nowMs: number, chestBuffs:ChestBuffEvent[] = [],
 ) {
   const start = timestamp(rules.starts_at), end = timestamp(rules.ends_at);
   const until = Math.max(start, Math.min(end, nowMs));
@@ -111,7 +112,7 @@ export function replayBattleMap(
   }
   for (const [team, regions] of originals) baselineGeometry.set(team, mergeRegions(regions));
   const liveSpots: BattleSpot[] = spots.map(s => ({ ...s, owner_team_id: null, first_capture_team_ids: [] }));
-  const integrals = new Map(participants.map(team => [team, { base: 0, bonus: 0 }]));
+  const integrals = new Map(participants.map(team => [team, { base: 0, bonus: 0, chest:0 }]));
   let cursor = start;
   let teamRegions = new Map<string, Region | null>();
   let teamAreas = new Map<string, number>();
@@ -136,14 +137,36 @@ export function replayBattleMap(
     // and buffed area can never exceed positive team-wide net growth.
     return Math.min(sqm, Math.max(0, (teamAreas.get(team) ?? 0) - (baselineArea.get(team) ?? 0)));
   }
+  // Merge buff starts/expiries into the immutable replay clock once, rather
+  // than scanning every earned buff for every territory event and every team.
+  const buffChanges=chestBuffs.flatMap(buff=>{
+    const from=Math.max(start,timestamp(buff.starts_at)),to=Math.min(end,timestamp(buff.ends_at));
+    if(!participants.includes(buff.team_id)||!Number.isFinite(from)||!Number.isFinite(to)||to<=from||!Number.isInteger(buff.boost_percent)||buff.boost_percent<1||buff.boost_percent>20)return [];
+    return [{at:from,team:buff.team_id,percent:buff.boost_percent,delta:1},{at:to,team:buff.team_id,percent:buff.boost_percent,delta:-1}];
+  }).sort((a,b)=>a.at-b.at);
+  const counts=new Map(participants.map(team=>[team,new Array<number>(21).fill(0)]));
+  const boosts=new Map(participants.map(team=>[team,0]));
+  let buffIndex=0;
   function advance(time: number) {
-    const seconds = Math.max(0, time - cursor) / 1000;
-    for (const team of participants) {
-      const integral = integrals.get(team)!;
-      integral.base += Math.max(0, (teamAreas.get(team) ?? 0) - (baselineArea.get(team) ?? 0)) * seconds;
-      integral.bonus += buffArea(team) * seconds * (rules.spot_holding_multiplier - 1);
+    const metrics=participants.map(team=>({team,net:Math.max(0,(teamAreas.get(team)??0)-(baselineArea.get(team)??0)),spotted:buffArea(team)}));
+    const spotBoost=rules.spot_holding_multiplier-1;
+    const integrate=(to:number)=>{
+      const seconds=Math.max(0,to-cursor)/1000;
+      for(const {team,net,spotted} of metrics){
+        const integral=integrals.get(team)!,boost=boosts.get(team)!;
+        integral.base+=net*seconds;
+        integral.bonus+=spotted*seconds*spotBoost;
+        integral.chest+=Math.max(0,net*boost-spotted*Math.min(spotBoost,boost))*seconds;
+      }
+      cursor=to;
+    };
+    while(buffIndex<buffChanges.length&&buffChanges[buffIndex].at<=time){
+      const change=buffChanges[buffIndex++];integrate(change.at);
+      const teamCounts=counts.get(change.team)!;teamCounts[change.percent]+=change.delta;
+      let strongest=20;while(strongest>0&&!teamCounts[strongest])strongest--;
+      boosts.set(change.team,strongest/100);
     }
-    cursor = time;
+    integrate(time);
   }
   refresh();
   for (const event of [...events].sort((a, b) => timestamp(a.recorded_at) - timestamp(b.recorded_at) || a.id - b.id)) {
@@ -180,7 +203,7 @@ export function replayBattleMap(
   const scores = new Map(participants.map(team => {
     const integral = integrals.get(team)!;
     const captures = liveSpots.filter(s => s.first_capture_team_ids.includes(team)).length;
-    return [team, { territory_delta_sqm: (teamAreas.get(team) ?? 0) - (baselineArea.get(team) ?? 0), holding_area_sqm_seconds: integral.base, holding_points: integral.base * coefficient, holding_bonus_points: integral.bonus * coefficient, spot_capture_points: captures * rules.spot_capture_points, captured_spots: captures }];
+    return [team, { territory_delta_sqm: (teamAreas.get(team) ?? 0) - (baselineArea.get(team) ?? 0), holding_area_sqm_seconds: integral.base, holding_points: integral.base * coefficient, holding_bonus_points: integral.bonus * coefficient, chest_bonus_points:integral.chest*coefficient, spot_capture_points: captures * rules.spot_capture_points, captured_spots: captures }];
   }));
   const territories = [...teamRegions].flatMap(([team, shape]) => shape ? components(shape).map((part, i) => ({
     id: `${team}:${i}`, team_id: team, geometry: part.geometry, area_sqm: area(part),

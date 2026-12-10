@@ -74,7 +74,7 @@ export const mapChestSchema = chestLocationSchema.extend({
 export const mapChestsSchema = z.object({
   prefecture: z.string(),
   expires_at: z.number().int(),
-  chests: z.array(mapChestSchema).max(12),
+  chests: z.array(mapChestSchema).max(128),
 });
 export const chestInventorySchema = z.object({
   rewards: z.array(chestRewardIdSchema),
@@ -86,6 +86,7 @@ export const chestResultSchema = z.object({
   tier: chestTierSchema,
   reward_id: chestRewardIdSchema.nullable(),
   reward: managedChestRewardSchema.nullable().optional(),
+  battle_buff: managedChestRewardSchema.nullable().optional(),
 });
 export type ChestTier = z.infer<typeof chestTierSchema>;
 export type MapChest = z.infer<typeof mapChestSchema>;

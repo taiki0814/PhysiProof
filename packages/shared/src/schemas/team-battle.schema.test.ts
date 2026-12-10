@@ -174,14 +174,14 @@ describe('teamBattleParticipantSummarySchema holding fields', () => {
       ...legacyParticipant,
       holding_area_sqm_seconds: 0,
       holding_points: 0,
-      holding_bonus_points: 0, spot_capture_points: 0, captured_spots: 0,
+      holding_bonus_points: 0,chest_bonus_points:0, spot_capture_points: 0, captured_spots: 0,
     });
   });
 
   it('also applies defaults when holding fields are explicitly undefined', () => {
     expect(teamBattleParticipantSummarySchema.parse({
       ...legacyParticipant, holding_area_sqm_seconds: undefined, holding_points: undefined,
-    })).toEqual({ ...legacyParticipant, holding_area_sqm_seconds: 0, holding_points: 0, holding_bonus_points: 0, spot_capture_points: 0, captured_spots: 0 });
+    })).toEqual({ ...legacyParticipant, holding_area_sqm_seconds: 0, holding_points: 0, holding_bonus_points: 0,chest_bonus_points:0, spot_capture_points: 0, captured_spots: 0 });
   });
 
   it.each([0, 0.25, Number.MAX_VALUE])('preserves finite nonnegative holding values (%s)', (value) => {
@@ -208,6 +208,7 @@ describe('teamBattleSummarySchema holding scoring compatibility', () => {
     const result = teamBattleSummarySchema.parse(legacySummary);
     expect(result).toEqual({
       ...legacySummary,
+      chest_rules:{count:0,buffs:[]},
       territory_lifetime_hours:null,
       can_finish:false,can_manage_late_members:false,planned_ends_at:null,ended_early_at:null,
       scoring_version: 1,
@@ -216,7 +217,7 @@ describe('teamBattleSummarySchema holding scoring compatibility', () => {
       spot_capture_points: 0, map_latitude: null, map_longitude: null, map_radius_m: 2000, spot_count: 0,
       spot_scope: 'radius', prefecture_code: null, prefecture_name: null, spot_bounds: null,
       participants: legacySummary.participants.map((participant) => ({
-        ...participant, holding_area_sqm_seconds: 0, holding_points: 0, holding_bonus_points: 0, spot_capture_points: 0, captured_spots: 0,
+        ...participant, holding_area_sqm_seconds: 0, holding_points: 0, holding_bonus_points: 0,chest_bonus_points:0, spot_capture_points: 0, captured_spots: 0,
       })),
     });
   });

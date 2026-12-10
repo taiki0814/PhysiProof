@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { battleChestRulesSchema } from './battle-chest.schema';
 
 export const MAX_TEAM_BATTLE_OPPONENTS = 50;
 export const battleMapModeSchema = z.enum(['isolated', 'shared']);
@@ -36,6 +37,8 @@ export const createTeamBattleSchema = z.object({
   map_mode: battleMapModeSchema.optional(),
   territory_lifetime_hours: battleLifetimeHoursSchema.nullable().optional(),
   spots_enabled: z.boolean().default(false),
+  chests_enabled: z.boolean().optional(),
+  chest_buff_ids: z.array(z.string().uuid()).max(200).optional(),
   map_latitude: z.number().finite().min(-80).max(80).optional(),
   map_longitude: z.number().finite().min(-180).max(180).optional(),
   map_radius_m: z.number().int().min(1000).max(3000).default(2000),
@@ -43,6 +46,8 @@ export const createTeamBattleSchema = z.object({
   location_recorded_at: z.string().datetime().optional(),
   expected_prefecture_code: prefectureCodeSchema.optional(),
 }).superRefine((battle, context) => {
+  if (battle.chests_enabled && (!battle.map_mode || battle.map_latitude === undefined || battle.map_longitude === undefined || !battle.location_recorded_at)) context.addIssue({code:z.ZodIssueCode.custom,path:['chests_enabled'],message:'宝箱の配置には主催リーダーの現在地が必要です。'});
+  if (battle.chest_buff_ids?.length && (!battle.chests_enabled || new Set(battle.chest_buff_ids).size !== battle.chest_buff_ids.length)) context.addIssue({code:z.ZodIssueCode.custom,path:['chest_buff_ids'],message:'宝箱を有効にし、バフを重複せず選んでください。'});
   if (battle.territory_lifetime_hours != null && battle.map_mode !== 'isolated') context.addIssue({code:z.ZodIssueCode.custom,path:['territory_lifetime_hours'],message:'時間で消える領域は対戦専用マップで利用できます。'});
   if (battle.spots_enabled && (!battle.map_mode || battle.map_latitude === undefined || battle.map_longitude === undefined)) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ['map_latitude'], message: 'スポット配置の中心位置と対戦マップ形式を指定してください。' });
@@ -88,6 +93,7 @@ export const teamBattleParticipantSummarySchema = z.object({
   holding_area_sqm_seconds: z.number().finite().nonnegative().default(0),
   holding_points: z.number().finite().nonnegative().default(0),
   holding_bonus_points: z.number().finite().nonnegative().default(0),
+  chest_bonus_points: z.number().finite().nonnegative().default(0),
   spot_capture_points: z.number().finite().nonnegative().default(0),
   captured_spots: z.number().int().nonnegative().default(0),
   score: z.number(),
@@ -102,6 +108,7 @@ export const teamBattleSummarySchema = z.object({
   ends_at: z.string().datetime(),
   display_status: teamBattleStatusSchema,
   can_cancel: z.boolean(),
+  chest_rules: battleChestRulesSchema.default({ count: 0, buffs: [] }),
   can_finish: z.boolean().default(false),
   can_manage_late_members: z.boolean().default(false),
   planned_ends_at: z.string().nullable().default(null),

@@ -183,6 +183,35 @@ try {
   const teamId = value => value?.team_id ?? value?.teamId ?? value?.id ?? value?.team?.id;
   assert.ok(teamId(hostTeam) && teamId(blueTeam) && teamId(yellowTeam), 'Team creation must return IDs');
   {
+    const settings=await verify('chest placement settings admin read','/admin/chest-placement',admin);
+    await verify('chest placement non-admin denied','/admin/chest-placement',runner,403,'PUT',settings);
+    const options=await verify('battle chest options','/teams/battle-options',runner,200,'GET',undefined,data=>data.settings.battle_count===48&&data.buffs.length>=3);
+    await verify('opponent name search','/teams/opponents?q=Blue',runner,200,'GET',undefined,data=>data.teams.length===1&&data.teams[0].id===teamId(blueTeam));
+    await verify('mutual friend opponent filter','/teams/opponents?friends_only=true',runner,200,'GET',undefined,data=>data.teams.some(team=>team.id===teamId(blueTeam)&&team.has_friend));
+    const selected=options.buffs.find(item=>item.tier==='medium');
+    const battle=await verify('battle chests invitation without map provider','/teams/battles',runner,200,'POST',{
+      opponent_team_ids:[teamId(blueTeam)],starts_at:new Date(Date.now()+3600000).toISOString(),ends_at:new Date(Date.now()+7200000).toISOString(),
+      map_mode:'isolated',spots_enabled:false,chests_enabled:true,chest_buff_ids:[selected.id],map_latitude:35.68,map_longitude:139.75,location_recorded_at:new Date().toISOString(),
+    });
+    const id=battle.battle_id;
+    const catalog=await verify('battle chest pins for host','/battle-maps/'+id+'/chests',runner,200,'GET',undefined,data=>data.chests.length===48);
+    await verify('battle chest private to participants','/battle-maps/'+id+'/chests',outsider,404);
+    await verify('personal cannot claim battle chest','/running/sessions',runner,409,'POST',{activity_mode:'personal',chest_id:catalog.chests[0].id});
+    await verify('battle chest invitation accepted','/teams/battles/'+id+'/accept',friend,200,'POST',{});
+    await db.prepare("UPDATE team_battles SET starts_at=strftime('%Y-%m-%dT%H:%M:%fZ','now','-1 minute') WHERE id=?").bind(id).run();
+    const run=await verify('battle chest run starts','/running/sessions',runner,201,'POST',{activity_mode:'team',battle_id:id,chest_id:catalog.chests[0].id});
+    const point=catalog.chests[0],at=Date.now()-240000;
+    await db.batch(Array.from({length:25},(_,index)=>{
+      const angle=(index===24?0:index)*Math.PI/12;
+      return db.prepare('INSERT INTO running_chest_points(session_id,sequence,latitude,longitude,captured_at) VALUES(?,?,?,?,?)')
+        .bind(run.session_id,index,point.latitude+Math.sin(angle)*85/111195,point.longitude+Math.cos(angle)*85/(111195*Math.cos(point.latitude*Math.PI/180)),at+index*10000);
+    }));
+    const completion=await verify('battle chest cosmetic and buff atomic award','/running/sessions/'+run.session_id+'/complete',runner,200,'POST',{distance_m:650,duration_sec:240},data=>data.chest?.battle_buff?.id===selected.id);
+    await verify('battle chest retry returns same reward','/running/sessions/'+run.session_id+'/complete',runner,200,'POST',{distance_m:650,duration_sec:240},data=>JSON.stringify(data.chest)===JSON.stringify(completion.chest));
+    await verify('battle chest score read','/battle-maps/'+id,runner,200,'GET',undefined,data=>data.battle.chest_rules.count===48&&data.battle.participants.every(p=>p.chest_bonus_points===0));
+    await verify('finish chest fixture battle','/teams/battles/'+id+'/finish',runner,200,'POST');
+  }
+  {
     const battle = await verify('multi-opponent invitation', '/teams/battles', runner, 200, 'POST', {
       opponent_team_ids: [teamId(blueTeam), teamId(yellowTeam)], starts_at: new Date(Date.now() + 3600000).toISOString(),
       ends_at: new Date(Date.now() + 7200000).toISOString(), map_mode: 'isolated', spots_enabled: false, territory_lifetime_hours: 5,

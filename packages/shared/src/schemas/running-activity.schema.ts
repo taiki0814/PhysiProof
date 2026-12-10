@@ -11,7 +11,7 @@ export const startRunningSessionSchema = z.object({
   chest_id: z.string().uuid().optional(),
 }).superRefine((value, context) => {
   if (value.battle_id && value.activity_mode !== 'team') context.addIssue({ code: z.ZodIssueCode.custom, path: ['battle_id'], message: '対戦マップはチーム活動で利用してください。' });
-  if (value.chest_id && value.activity_mode !== 'personal') context.addIssue({ code: z.ZodIssueCode.custom, path: ['chest_id'], message: '宝箱は個人活動で選んでください。' });
+  if (value.chest_id && value.activity_mode !== 'personal' && !value.battle_id) context.addIssue({ code: z.ZodIssueCode.custom, path: ['chest_id'], message: 'チームの宝箱は対戦マップで選んでください。' });
 });
 export type StartRunningSession = z.infer<typeof startRunningSessionSchema>;
 
