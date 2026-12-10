@@ -1061,3 +1061,9 @@ Private Drive receipt: source95fe97060e0279d6c68b42bcc6b7f5515ac537e7 (applicati
 - [x] Register the same 16 patterns as published assets in D1 migration 0055. Serve immutable revision-1 PNGs from the Worker bundle and keep the existing KV path for later administrator revisions.
 - [x] Verify 36 integration cases and 95 real Worker/D1/KV checks. In production, all 16 records resolve to full and thumbnail images, and all 32 image SHA256 values match. Deployment 48582425027 passed. Authenticated administrator screen was not inspected on production.
 - [x] Refresh all six existing Drive files and verify MD5 and size. Source 5b98a5899d5900f273f32f7990a82ed4b7a74fe5, 621 entries, 21,313,809 bytes. All prior sanitized notes and the signed APK remain in the package. ZIP MD5 92a19eb2ca94342e6e1d25fe1ab8fccb, SHA256 3175e7dcb2bd8b70a5ef457b4e02e936c3333b82d9c8f4c8e48f514a426f8c77.
+
+# Football-inspired pattern assets (2026-12-11)
+
+- [x] Add 32 original recolorable pattern assets to the football category via migration 0056. Existing template and image revisions remain intact.
+- [x] Verify integration, type checks, 134 isolated Worker/D1/KV checks, deployment 48585781960 and full verification 48585782039. Production served 64 matching PNGs. The signed-in studio showed 12/12/8 choices and rendered distinct front/back textures and a second accent color. Restored the saved outfit without writing a preview design.
+- [x] Refresh and verify all six existing private Drive files. Source e01a3c448b0d31d5a4a86874afc5b5d496adf525, 625 entries, 21,648,435 bytes. Prior sanitized notes and signed APK preserved. Remote MD5 and size matched all six. ZIP MD5 b6e56214bc9c70722cf64b97ad15fab0, SHA256 db38a1b03dbbcb0af436b74eba57139bf5e415ef24aa8e27e9f9ac285043cfa1.
