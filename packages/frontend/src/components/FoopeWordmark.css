@@ -1,0 +1,9 @@
+.pp-wordmark { display:block; width:124px; height:auto; overflow:visible; flex-shrink:0; }
+.pp-wordmark-letters { fill:#f5f5ff; stroke:#17213e; stroke-width:4; filter:drop-shadow(2px 3px 0 #7475ff) drop-shadow(-1px 1px 0 #54deef); }
+.pp-app-shell .pp-top-bar h1.pp-brand-title { position:static; width:auto; height:auto; overflow:visible; clip-path:none; margin:0; line-height:1; text-shadow:none!important; }
+.pp-login-card h1.pp-wordmark-title { display:flex; justify-content:center; margin:12px 0 8px; }
+.pp-wordmark-title .pp-wordmark { width:180px; }
+.pp-admin-header h1.pp-admin-brand-title { display:flex; align-items:center; gap:12px; line-height:1; }
+.pp-admin-header h1.pp-admin-brand-title > span { margin-left:0; }
+@media(max-width:420px){.pp-app-shell .pp-top-bar .pp-wordmark{width:96px}.pp-admin-brand-title .pp-wordmark{width:110px}.pp-admin-header h1.pp-admin-brand-title{flex-direction:column;align-items:flex-start;gap:4px}.pp-admin-header h1.pp-admin-brand-title>span{font-size:10px;white-space:nowrap}}
+@media(max-width:359px){.pp-app-shell .pp-top-bar .pp-wordmark{width:82px}.pp-admin-header h1.pp-admin-brand-title{gap:8px}.pp-admin-brand-title .pp-wordmark{width:94px}}

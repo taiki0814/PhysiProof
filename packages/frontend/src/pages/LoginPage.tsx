@@ -108,20 +108,7 @@ const LoginPage: React.FC = () => {
         boxSizing: 'border-box'
       }}>
         <div style={{display:'flex',justifyContent:'center'}}><FoopeMark size={80}/></div>
-        <h1 style={{ 
-          fontSize: '2.2rem',
-          fontWeight: '900',
-          marginBottom: '0.3rem',
-          textAlign: 'center',
-          background: 'linear-gradient(45deg, #00ff88, #00d4ff)',
-          WebkitBackgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
-          fontFamily: "'Outfit', sans-serif",
-          letterSpacing: '-0.03em',
-          filter: 'drop-shadow(0 0 10px rgba(0,255,136,0.25))'
-        }}>
-          foope
-        </h1>
+        <h1 className="pp-wordmark-title"><FoopeWordmark/></h1>
         <p className="pp-login-subtitle" style={{ color: '#8a8a93', textAlign: 'center', marginBottom: '2rem', fontSize: '0.85rem', fontWeight: 500 }}>
           {isSignup ? 'アカウントを作成して、走り出そう。' : '走って、囲んで、街を自分の色に。'}
         </p>
@@ -230,3 +217,4 @@ const inputStyle: React.CSSProperties = { width: '100%', backgroundColor: 'rgba(
 const errorStyle: React.CSSProperties = { color: '#ff4444', fontSize: '0.75rem', marginTop: '0.3rem', display: 'block', fontWeight: '500' };
  
 export default LoginPage;
+import FoopeWordmark from '../components/FoopeWordmark';

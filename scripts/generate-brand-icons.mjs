@@ -1,34 +1,47 @@
-// The supplied SVG is the source of truth. Preserve its colors and proportions.
+// Preserve the supplied Illustrator source; remove only its outer artboard and
+// editor metadata in shipped assets. Raster launcher layers retain gradients.
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 import sharp from 'sharp';
+
 const root=path.resolve(path.dirname(fileURLToPath(import.meta.url)),'..');
 const brand=path.join(root,'packages/frontend/public/brand');
 const res=path.join(root,'packages/mobile-native/android/runner/src/main/res');
-const source=await readFile(path.join(brand,'foope-mark.svg'),'utf8');
-if(/<(?:script|image|foreignObject|use)\b|(?:href|onload)\s*=/i.test(source))throw Error('Brand artwork must be self-contained.');
-const box=/viewBox="0 0 ([\d.]+) ([\d.]+)"/.exec(source);
-if(!box)throw Error('Expected origin-based SVG viewBox.');
-const width=Number(box[1]),height=Number(box[2]),body=source.replace(/^[\s\S]*?<svg\b[^>]*>/,'').replace(/<\/svg>\s*$/,'');
-const scale=430/Math.max(width,height),x=(512-width*scale)/2,y=(512-height*scale)/2;
-const square=`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" fill="#ffffff"/><g transform="translate(${x} ${y}) scale(${scale})">${body}</g></svg>\n`;
+const original=await readFile(path.join(root,'assets/brand/foope-icon-source.svg'),'utf8');
+const source=original.replace(/<metadata\b[\s\S]*?<\/metadata>/g,'');
+if(/<(?:script|image|foreignObject|use)\b|\bon\w+\s*=|(?:href\s*=\s*["'](?!#))|url\(\s*[^#]/i.test(source))throw Error('Brand artwork must be self-contained.');
+const background=/<rect\b[^>]+\/>/.exec(source)?.[0];
+if(!background)throw Error('Expected the supplied rounded-square background.');
+const attributes=Object.fromEntries([...background.matchAll(/([\w-]+)="([^"]*)"/g)].map(m=>[m[1],m[2]]));
+const x=Number(attributes.x),y=Number(attributes.y),width=Number(attributes.width),height=Number(attributes.height);
+if(!Number.isFinite(x+y+width+height)||width!==400||height!==400)throw Error('Unexpected artwork bounds; inspect source before cropping.');
+const body=source.replace(/^[\s\S]*?<svg\b[^>]*>/,'').replace(/<\/svg>\s*$/,'').split('\n').map(line=>line.trimEnd()).join('\n').trim();
+const svg=content=>`<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="${x} ${y} ${width} ${height}">${content}</svg>\n`;
+const square=svg(body);
+await writeFile(path.join(brand,'foope-mark.svg'),square);
 await writeFile(path.join(brand,'foope-icon.svg'),square);
 for(const size of [32,180,192,512])await sharp(Buffer.from(square)).resize(size,size).png().toFile(path.join(brand,`foope-icon-${size}.png`));
-// Android's adaptive mask may be a circle or rounded square. The entire artwork
-// fits inside the central 66dp safe circle of a 108dp foreground, without crop.
-const foregroundScale=56/Math.max(width,height),tx=(108-width*foregroundScale)/2,ty=(108-height*foregroundScale)/2;
-const fills=Object.fromEntries([...source.matchAll(/\.([\w-]+)\s*\{\s*fill:\s*(#[a-f\d]{6});\s*\}/gi)].map(m=>[m[1],m[2]]));
-const paths=[];
-for(const m of source.matchAll(/<(path|circle)\b([^>]*)\/>/g)){
- const a=Object.fromEntries([...m[2].matchAll(/([\w-]+)="([^"]*)"/g)].map(v=>[v[1],v[2]]));
- const fill=fills[a.class];if(!fill)throw Error('Unsupported artwork fill.');
- let d=a.d;if(m[1]==='circle'){const cx=Number(a.cx),cy=Number(a.cy),r=Number(a.r);d=`M${cx-r},${cy} a${r},${r} 0,1 0 ${2*r},0 a${r},${r} 0,1 0 ${-2*r},0 Z`;}
- if(!d||a.transform)throw Error('Unsupported artwork geometry.');
- paths.push(`    <path android:fillColor="${fill}" android:pathData="${d}" />`);
+
+const foreground=body.replace(background,'');
+const {data,info}=await sharp(Buffer.from(svg(foreground))).resize(400,400).ensureAlpha().raw().toBuffer({resolveWithObject:true});
+let radius=0;
+for(let py=0;py<info.height;py++)for(let px=0;px<info.width;px++){
+  if(data[(py*info.width+px)*info.channels+3]>0)radius=Math.max(radius,Math.hypot(px+.5-200,py+.5-200));
 }
-if(paths.length!==[...source.matchAll(/<(?:path|circle)\b/g)].length||/<(?:rect|ellipse|polygon|polyline|line)\b|\btransform=/i.test(body)||!paths.length)throw Error('Unsupported SVG primitives; update converter rather than dropping artwork.');
-await writeFile(path.join(res,'drawable/ic_launcher_foreground.xml'),`<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">\n  <!-- Generated from public/brand/foope-mark.svg; do not edit by hand. -->\n  <group android:scaleX="${foregroundScale}" android:scaleY="${foregroundScale}" android:translateX="${tx}" android:translateY="${ty}">\n${paths.join('\n')}\n  </group>\n</vector>\n`);
-await mkdir(path.join(res,'mipmap-anydpi-v33'),{recursive:true});
-await writeFile(path.join(res,'mipmap-anydpi-v33/ic_launcher.xml'),`<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@color/launcher_background" />\n  <foreground android:drawable="@drawable/ic_launcher_foreground" />\n  <monochrome android:drawable="@drawable/ic_launcher_foreground" />\n</adaptive-icon>\n`);
-console.log('Generated Web SVG/PNG and Android adaptive/themed launcher artwork.');
+if(radius===0)throw Error('Empty launcher foreground.');
+// Fit every visible point inside Android's central 66dp safe circle.
+const scale=Math.min(1,32/radius*400/108),cx=x+width/2,cy=y+height/2;
+const safe=svg(`<g transform="translate(${cx} ${cy}) scale(${scale}) translate(${-cx} ${-cy})">${foreground}</g>`);
+const defs=/<defs\b[\s\S]*?<\/defs>/.exec(body)?.[0];
+const flatBackground=svg(`${defs}${background.replace(/\s(?:rx|ry)="[^"]*"/g,'')}`);
+const raster=path.join(res,'drawable-nodpi');
+await mkdir(raster,{recursive:true});
+await sharp(Buffer.from(safe)).resize(432,432).png().toFile(path.join(raster,'foope_launcher_foreground.png'));
+await sharp(Buffer.from(flatBackground)).resize(432,432).png().toFile(path.join(raster,'foope_launcher_background.png'));
+for(const layer of ['foreground','background'])await writeFile(path.join(res,`drawable/ic_launcher_${layer}.xml`),`<bitmap xmlns:android="http://schemas.android.com/apk/res/android" android:src="@drawable/foope_launcher_${layer}" android:gravity="fill" android:filter="true" />\n`);
+for(const version of [26,33]){
+  const directory=path.join(res,`mipmap-anydpi-v${version}`);await mkdir(directory,{recursive:true});
+  await writeFile(path.join(directory,'ic_launcher.xml'),`<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">\n  <background android:drawable="@drawable/ic_launcher_background" />\n  <foreground android:drawable="@drawable/ic_launcher_foreground" />\n${version===33?'  <monochrome android:drawable="@drawable/ic_launcher_foreground" />\n':''}</adaptive-icon>\n`);
+}
+console.log(JSON.stringify({generated:'Web SVG/PNG and Android gradient/adaptive/themed icon',servedSvgBytes:Buffer.byteLength(square),nativeSafeRadiusDp:32}));

@@ -897,7 +897,7 @@ const AdminDashboard: React.FC = () => {
         <div>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <FoopeMark size={40}/>
-            <h1>foope <span>管理画面</span></h1>
+            <h1 className="pp-admin-brand-title"><FoopeWordmark/> <span>管理画面</span></h1>
           </div>
           <div className="pp-admin-header-description">運用管理・不正検知・システム統計</div>
         </div>
@@ -2615,3 +2615,4 @@ const AdminDashboard: React.FC = () => {
 };
 
 export default AdminDashboard;
+import FoopeWordmark from '../components/FoopeWordmark';

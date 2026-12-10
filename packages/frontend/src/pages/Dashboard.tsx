@@ -1023,9 +1023,7 @@ const Dashboard: React.FC = () => {
       <div className="pp-top-bar">
         <div style={{display:'flex',alignItems:'center',gap:8,flexShrink:0}}>
         <FoopeMark size={36}/>
-        <h1 className="pp-brand-title" style={{ fontSize: '1.25rem', fontWeight: '900', margin: 0, background: 'linear-gradient(45deg, #00ff88, #00d4ff)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', letterSpacing: '-0.02em' }}>
-          foope
-        </h1>
+        <h1 className="pp-brand-title"><FoopeWordmark/></h1>
         </div>
 
         {/* Desktop-only tabs */}
@@ -1304,3 +1302,4 @@ const Dashboard: React.FC = () => {
 };
 
 export default Dashboard;
+import FoopeWordmark from '../components/FoopeWordmark';
