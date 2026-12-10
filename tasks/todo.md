@@ -1055,3 +1055,9 @@ Private Drive receipt: source95fe97060e0279d6c68b42bcc6b7f5515ac537e7 (applicati
 - [x] Add 24 Studio templates and 16 recolorable built-in patterns, with migration 0054 preserving existing edits.
 - [x] Verify production deployment 48578771287 and functional workflow 48578771189. Production catalog API returned 24 templates, 16 patterns and zero emblems. The production browser displayed all 48 front/back previews at 380px without horizontal overflow.
 - [x] Refresh all six existing private Drive artifacts. Package source 38f6d2d3538466c63e6d569994292ee50e520fce, 617 entries, 20,929,894 bytes. ZIP CRC and entry SHA256s verified. Preserved all 12 prior chat archive files byte-for-byte and reused the signed 0.3.7 APK. All six remote sizes and MD5 checksums matched, and the parent folder was retained. ZIP MD5 f2fa52dde996b45f4daf2a50837af5c6, SHA256 2c1a1ba0039fe374d11a847ee7cca9c3c266cf494fec9e33ddf7427108ba575a.
+
+# Existing 16 patterns in the material library (2026-12-11)
+
+- [x] Register the same 16 patterns as published assets in D1 migration 0055. Serve immutable revision-1 PNGs from the Worker bundle and keep the existing KV path for later administrator revisions.
+- [x] Verify 36 integration cases and 95 real Worker/D1/KV checks. In production, all 16 records resolve to full and thumbnail images, and all 32 image SHA256 values match. Deployment 48582425027 passed. Authenticated administrator screen was not inspected on production.
+- [x] Refresh all six existing Drive files and verify MD5 and size. Source 5b98a5899d5900f273f32f7990a82ed4b7a74fe5, 621 entries, 21,313,809 bytes. All prior sanitized notes and the signed APK remain in the package. ZIP MD5 92a19eb2ca94342e6e1d25fe1ab8fccb, SHA256 3175e7dcb2bd8b70a5ef457b4e02e936c3333b82d9c8f4c8e48f514a426f8c77.
