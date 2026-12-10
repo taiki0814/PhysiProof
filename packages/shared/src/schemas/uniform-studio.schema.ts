@@ -24,16 +24,36 @@ export const uniformModelDefinitionSchema = z.object({
 export type UniformModelDefinition = z.infer<typeof uniformModelDefinitionSchema>;
 export const uniformAssetRefSchema = z.object({ id, revision: z.number().int().min(1).max(1000000) }).strict();
 export type UniformAssetRef = z.infer<typeof uniformAssetRefSchema>;
+const NEW_STUDIO_PATTERN_CHOICES = [
+  ['apex', 'エイペックス'],
+  ['canal', '運河ライン'],
+  ['rain', '斜め雨'],
+  ['split-court', 'ツートーン分割'],
+  ['dune', '砂丘の帯'],
+  ['rally', 'ラリー市松'],
+  ['arch', 'アーチライン'],
+  ['relay', 'リレーライン'],
+  ['track-loops', 'トラックレーン'],
+  ['mosaic', 'モザイク'],
+  ['foam', 'フォームドット'],
+  ['weave', '格子織り'],
+  ['glacier', '氷河ストローク'],
+  ['grove', '木漏れ日ライン'],
+  ['gate', 'ゲートパネル'],
+  ['sunbeam', 'サンバースト'],
+] as const;
+
 export const STUDIO_PATTERN_CHOICES = [
   ['none', 'なし'], ['stripe', 'ストライプ'], ['block', 'ブロック'], ['shoulder', '肩切替'],
   ['velocity', 'スピードエッジ'], ['tidal', 'タイダルウェーブ'], ['horizon', 'サンセット'],
   ['contour', '等高線'], ['pinstripe', 'ピンストライプ'], ['pixel', 'ピクセルラッシュ'],
+  ...NEW_STUDIO_PATTERN_CHOICES,
 ] as const;
 export const STUDIO_EMBLEM_CHOICES = [
   ['none', 'なし'], ['shield', 'シールド'], ['star', 'スター'], ['monogram', 'モノグラム'], ['circle', 'サークル'],
   ['comet', 'コメット'], ['summit', 'サミット'], ['orbit', 'オービット'], ['spark', 'スパーク'],
 ] as const;
-export const studioPatternSchema = z.union([z.enum(['none', 'stripe', 'block', 'shoulder', 'velocity', 'tidal', 'horizon', 'contour', 'pinstripe', 'pixel', 'chest-ripple', 'chest-switchback', 'chest-aurora']), uniformAssetRefSchema]);
+export const studioPatternSchema = z.union([z.enum(['none', 'stripe', 'block', 'shoulder', 'velocity', 'tidal', 'horizon', 'contour', 'pinstripe', 'pixel', 'chest-ripple', 'chest-switchback', 'chest-aurora', ...NEW_STUDIO_PATTERN_CHOICES.map(([id]) => id)]), uniformAssetRefSchema]);
 export const studioEmblemSchema = z.union([z.enum(['none', 'shield', 'star', 'monogram', 'circle', 'comet', 'summit', 'orbit', 'spark', 'chest-sprout', 'chest-compass', 'chest-crown']), uniformAssetRefSchema]);
 export const studioFontSchema = z.enum(['athletic', 'serif', 'sans', 'mono']);
 export const studioUniformDesignSchema = z.object({

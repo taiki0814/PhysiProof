@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {createHash} from 'node:crypto';
 import renderer from './renderer';
 import type {RendererInput} from './renderer';
-import {BUILTIN_UNIFORM_MODELS,STUDIO_UNIFORM_COLLECTION,STUDIO_EMBLEM_CHOICES} from '@my-app/shared';
+import {BUILTIN_UNIFORM_MODELS,STUDIO_UNIFORM_COLLECTION,STUDIO_EMBLEM_CHOICES,STUDIO_PATTERN_CHOICES} from '@my-app/shared';
 const input:RendererInput={view:'front',modelProfile:BUILTIN_UNIFORM_MODELS[0].model_definition!.front,
   base:'#ffffff',accent:'#00ff00',line:'#112233',fabric:'mesh',frontDesign:'stripe',backDesign:'block',emblem:'shield',position:'left',
   playerName:'<script>alert(1)</script>',playerNumber:'123',nameFont:'sans',numberFont:'athletic',namePosition:'high',numberPosition:'middle',nameSize:20,numberSize:110};
@@ -58,5 +58,17 @@ describe('versioned studio renderer',()=>{
     const svg=renderer.render({...input,emblem},{prefix:'new-emblem'});
     expect(svg).toContain(`data-studio-emblem="${emblem}"`);
     expect(svg).not.toMatch(/<script|<image|NaN|undefined/);
+  });
+  it('renders every selectable pattern on either side with independent SVG definitions',()=>{
+    for(const [pattern] of STUDIO_PATTERN_CHOICES){
+      if(pattern==='none')continue;
+      const front=renderer.render({...input,frontDesign:pattern,emblem:'none'},{prefix:'pattern-front'});
+      const back=renderer.render({...input,view:'back',backDesign:pattern,emblem:'none'},{prefix:'pattern-back'});
+      expect(front).not.toBe(renderer.render({...input,frontDesign:'none',emblem:'none'},{prefix:'pattern-front'}));
+      expect(back).not.toBe(renderer.render({...input,view:'back',backDesign:'none',emblem:'none'},{prefix:'pattern-back'}));
+      const ids=[...(front+back).matchAll(/\bid="([^"]+)"/g)].map(match=>match[1]);
+      expect(new Set(ids).size).toBe(ids.length);
+      for(const match of (front+back).matchAll(/url\(#([^\)]+)\)/g))expect(ids).toContain(match[1]);
+    }
   });
 });

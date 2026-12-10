@@ -46,6 +46,21 @@ export const publishedUniformTemplateRoutes = new Hono<TemplateEnv>()
     return c.json(await list(c.env.DB, c.req.valid('query'), false));
   });
 
+export const uniformCatalogRoutes = new Hono<TemplateEnv>().get('/', async c => {
+  const { results } = await c.env.DB.prepare(`
+    SELECT * FROM uniform_templates
+    WHERE status = 'published' AND id GLOB 'studio-catalog-*'
+    ORDER BY sort_order, id LIMIT 24
+  `).all<Row>();
+  const templates = results.map(toTemplate).flatMap(({ id, name, description, category, design }) => {
+    if (design.version !== 2 || !design.model.id.startsWith('builtin-model-') ||
+      typeof design.front_pattern !== 'string' || typeof design.back_pattern !== 'string' ||
+      design.emblem !== 'none') return [];
+    return [{ id, name, description, category, design: { ...design, jersey_name: '', number: '' } }];
+  });
+  return c.json({ templates });
+});
+
 export const adminUniformTemplateRoutes = new Hono<TemplateEnv>()
   .use('*', firebaseAuth)
   .use('*', async (c, next) => {

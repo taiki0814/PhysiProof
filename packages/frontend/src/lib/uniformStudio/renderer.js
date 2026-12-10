@@ -1,3 +1,5 @@
+import { renderCatalogPattern } from './catalogPatterns.js';
+
 /* Reusable, self-contained SVG garment artwork for the studio and its previews. */
 const UniformStudioRenderer = (() => {
   'use strict';
@@ -302,7 +304,7 @@ const UniformStudioRenderer = (() => {
       }).join('')).join('');
       return `<g data-studio-pattern="pixel" fill="${accent}">${cells}<path d="M112 152h26v26h-26zM139 178h22v22h-22z" opacity=".6"/></g>`;
     }
-    return '';
+    return renderCatalogPattern(kind, accent, id);
   }
 
   // Original neutral seam/detail treatment; no brand marks or signature tapes.

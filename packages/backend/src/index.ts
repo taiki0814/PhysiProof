@@ -12,7 +12,7 @@ import { performTerritoryMerge, NewTerritoryInput } from './services/territoryMe
 import { firebaseAuth, verifyUserOwnership, optionalAuth } from './middleware/auth';
 import { uniformRoutes } from './routes/uniforms';
 import { attachRankingUniforms } from './services/rankingUniforms';
-import { publishedUniformTemplateRoutes, adminUniformTemplateRoutes } from './routes/uniformTemplates';
+import { publishedUniformTemplateRoutes, adminUniformTemplateRoutes, uniformCatalogRoutes } from './routes/uniformTemplates';
 import { uniformAssetRoutes, adminUniformAssetRoutes } from './routes/uniformAssets';
 import { hashPassword, verifyPassword, tokenHash } from './services/authSession';
 import { readLoginProfile, createLoginResponse } from './services/loginProfile';
@@ -150,6 +150,7 @@ const routes = androidApp
   .route('/running/trends', runningTrendRoutes)
   .route('/profiles', profileMapRoutes)
   .route('/uniforms/templates', publishedUniformTemplateRoutes)
+  .route('/uniforms/catalog', uniformCatalogRoutes)
   .route('/admin/uniform-templates', adminUniformTemplateRoutes)
   .route('/uniforms', uniformRoutes)
   .route('/uniform-assets', uniformAssetRoutes)
