@@ -31,6 +31,7 @@ export const nativeRunStateSchema = z.object({
   summary: runStepSummarySchema.nullable(), error: z.string().nullable(),
   route:z.array(z.tuple([z.number().min(-90).max(90),z.number().min(-180).max(180)])).max(20000),
   distance_m:z.number().finite().nonnegative(),
+  elapsed_seconds:z.number().int().nonnegative().optional(),
   started_at_ms:z.number().int().positive().nullable().optional(),
   background_supported:z.boolean().optional(),
 });

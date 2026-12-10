@@ -25,6 +25,8 @@ import { AGE_BANDS } from '@my-app/shared';
 import { loadWorldTerritories } from '../lib/territoryCache';
 import { escapeMapText } from '../lib/mapText';
 import { useChestPreview } from '../lib/useChestPreview';
+import { runCompletionMetrics } from '../lib/runCompletion';
+import type { NativeRunState } from '@my-app/shared';
 
 const toggleButtonStyle = (active: boolean): React.CSSProperties => ({
   backgroundColor: active ? 'rgba(0, 255, 136, 0.15)' : 'transparent',
@@ -53,7 +55,7 @@ export interface MapViewProps {
   runningBattleId: string | null;
   runningChest?: MapChest | null;
   startOnlineRun: (battleId?: string, chest?: MapChest) => Promise<string | null>;
-  finishMotionTelemetry?: () => Promise<[number,number][] | null>;
+  finishMotionTelemetry?: () => Promise<NativeRunState | null>;
   stepSummary?: RunStepSummary | null;
   nativeStepsAvailable?: boolean;
   courses?:RunningCourse[];selectedCourse?:string;onSelectCourse?:(id:string)=>void;courseDraft?:CompletedCourseDraft|null;
@@ -762,20 +764,22 @@ export const MapView: React.FC<MapViewProps> = ({
     if (isTracking) {
       setIsSaving(true);
       let route = recordedRoute;
-      try { route = await finishMotionTelemetry?.() ?? recordedRoute; }
+      let totalDist=0,durationSec=0;
+      try {
+        const native=await finishMotionTelemetry?.()??null;
+        route=native?.route??recordedRoute;
+        let browserDistance=0;
+        if(!native)for(let i=1;i<route.length;i++)browserDistance+=getDistanceMeters(route[i-1],route[i]);
+        const metrics=runCompletionMetrics(native,runningSessionId,{distance_m:browserDistance,duration_sec:trackingStartTime?Math.max(0,(Date.now()-trackingStartTime)/1000):0});
+        totalDist=metrics.distance_m;durationSec=metrics.duration_sec;
+      }
       catch(error){
         if(runningSessionId)await client.api.running.sessions[':id'].$delete({param:{id:runningSessionId}}).catch(()=>undefined);
         clearTrackingData();setIsSaving(false);alert(error instanceof Error?error.message:'歩数のオンライン計測を完了できませんでした。');return;
       }
       setIsTracking(false);
 
-      const durationSec = trackingStartTime ? (Date.now() - trackingStartTime) / 1000 : 0;
       setTrackingStartTime(null);
-
-      let totalDist = 0;
-      for (let i = 0; i < route.length - 1; i++) {
-        totalDist += getDistanceMeters(route[i], route[i + 1]);
-      }
       const avgSpeed = durationSec > 0 ? (totalDist / 1000) / (durationSec / 3600) : 0;
 
       if (avgSpeed > 40) {
@@ -1252,7 +1256,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
         {/* HUD 中央下: TRACKING DATA (トラッキング時のみ出現) */}
         {isTracking && (
-          <div className="hud-panel pp-map-live" role="group" aria-label="計測中の走行情報" style={{ bottom: '15px', left: '50%', transform: 'translateX(-50%)', width: '280px', display: 'flex', justifyContent: 'space-between', gap: '10px' }}>
+          <div className="hud-panel pp-map-live" role="group" aria-label="計測中の走行情報">
             <div style={{ flex: 1, textAlign: 'center' }}>
               <div style={{ fontSize: '0.5rem', color: 'rgba(0, 229, 255, 0.5)', letterSpacing: '0.5px' }}>ペース</div>
               <div style={{ fontSize: '0.85rem', fontWeight: 'bold', color: '#00ff88', fontFamily: 'monospace', marginTop: '2px' }}>{displayedPace}</div>

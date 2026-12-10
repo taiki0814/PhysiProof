@@ -252,6 +252,7 @@ const Dashboard: React.FC = () => {
   const [trackingStartTime, setTrackingStartTime] = useState<number | null>(null);
   const [currentDistance, setCurrentDistance] = useState<number>(0);
   const [elapsedTime, setElapsedTime] = useState<number>(0);
+  const nativeElapsed=useRef<{seconds:number;receivedAt:number}|null>(null);
   const [currentSpeed, setCurrentSpeed] = useState<number>(0);
   const [currentPos, setCurrentPos] = useState<[number, number] | null>(null);
   const [heading, setHeading] = useState<number | null>(null);
@@ -269,6 +270,9 @@ const Dashboard: React.FC = () => {
   useEffect(()=>{void reloadCourses();},[currentUser?.uid,isTracking]);
   const motion = useRunTelemetry(runningSessionId,isTracking,state=>{
     setRoute(state.route);setCurrentDistance(state.distance_m);
+    setCurrentSpeed(0); // Native snapshots currently expose average pace, not an instantaneous GPS speed.
+    nativeElapsed.current=state.elapsed_seconds===undefined?null:{seconds:state.elapsed_seconds,receivedAt:performance.now()};
+    if(state.elapsed_seconds!==undefined)setElapsedTime(state.elapsed_seconds);
     const last=state.route[state.route.length-1];if(last)setCurrentPos(last);
   },message=>{
     setIsTracking(false);setRoute([]);setTrackingStartTime(null);setCurrentDistance(0);setElapsedTime(0);
@@ -792,7 +796,8 @@ const Dashboard: React.FC = () => {
     let intervalId: any;
     if (isTracking && trackingStartTime) {
       intervalId = setInterval(() => {
-        setElapsedTime(Math.floor((Date.now() - trackingStartTime) / 1000));
+        const clock=motion.nativeActive?nativeElapsed.current:null;
+        setElapsedTime(Math.max(0,Math.floor(clock?clock.seconds+(performance.now()-clock.receivedAt)/1000:(Date.now()-trackingStartTime)/1000)));
       }, 1000);
     } else {
       setElapsedTime(0);
@@ -800,7 +805,7 @@ const Dashboard: React.FC = () => {
     return () => {
       if (intervalId) clearInterval(intervalId);
     };
-  }, [isTracking, trackingStartTime]);
+  }, [isTracking, trackingStartTime,motion.nativeActive]);
 
   const handleLogout = async () => {
     motion.cancel();

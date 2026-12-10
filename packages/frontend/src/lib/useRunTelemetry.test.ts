@@ -44,6 +44,14 @@ afterEach(() => {
 });
 
 describe('run telemetry lifecycle', () => {
+  it('returns the complete final native distance and time, rather than only drawing points', async () => {
+    const final={...state,session_id:id,route:[[35,139],[35.1,139]],distance_m:12,elapsed_seconds:120};
+    fixture(command => ({data:command.command==='finish'?final:
+      command.command==='snapshot'?{...final,active:true}:state}));
+    const motion=useRunTelemetry(null,false,vi.fn(),vi.fn());
+    await motion.start(id);
+    expect(await motion.finish()).toEqual(final);
+  });
   it('disarms the permission-gated attempt when the hook unmounts', async () => {
     const { sent, reply } = fixture(command => command.command === 'start' ? undefined : { data: state });
     const motion = useRunTelemetry(null, false, vi.fn(), vi.fn());

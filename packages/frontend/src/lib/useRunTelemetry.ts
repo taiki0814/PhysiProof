@@ -96,7 +96,7 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
       if(runGeneration.current!==generation)throw new Error(cancelled);
       setState(current);active.current=false;setNativeActive(false);
       if(current.error)throw new Error(current.error);
-      return current.route;
+      return current;
     }finally{if(runGeneration.current===generation){completed.current=true;finishing.current=false;}}
   }
   function cancel(){

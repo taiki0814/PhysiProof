@@ -65,6 +65,9 @@ public class RunServiceLifecycleTest {
             start(scenario);
             main(()->{environment.service.recordSteps(1000);environment.service.recordSteps(1017);});
             scenario.moveToState(Lifecycle.State.CREATED); // app switch/hidden activity
+            addRunningDistance();
+            assertEquals(11.1,snapshot().optDouble("distance_m"),0.5);
+            assertEquals(2,snapshot().optJSONArray("route").length());
             // The real service Handler continues telemetry and heartbeat with the WebView stopped.
             await(()->environment.paths.contains("heartbeat"));
             await(()->notification().extras.getString(Notification.EXTRA_TEXT).contains("17歩"));
@@ -83,9 +86,19 @@ public class RunServiceLifecycleTest {
             assertEquals(SESSION,snapshot().optString("session_id"));
             assertEquals(17,snapshot().optLong("measured_steps"));
             assertEquals(1,environment.starts);
+            assertEquals(11.1,snapshot().optDouble("distance_m"),0.5);
         }
         // Destruction of the host document must not stop an already-claimed run.
         assertTrue(snapshot().optBoolean("active"));
+        double beforeFinish=snapshot().optDouble("distance_m");
+        AtomicReference<JSONObject> finished=new AtomicReference<>();
+        main(()->RunService.finish(true,finished::set));
+        await(()->finished.get()!=null);
+        assertFalse(finished.get().optBoolean("active"));
+        assertEquals(beforeFinish,finished.get().optDouble("distance_m"),0);
+        assertEquals(2,finished.get().optJSONArray("route").length());
+        assertTrue(finished.get().optLong("elapsed_seconds")>0);
+        assertTrue(finished.get().isNull("error"));
     }
 
     @Test public void screenOffContinuesOnlineHeartbeatAndStopActionIsTerminal()throws Exception{
@@ -93,7 +106,10 @@ public class RunServiceLifecycleTest {
             start(scenario);
             shell("input keyevent KEYCODE_SLEEP");
             try{
+                addRunningDistance();
+                assertEquals(11.1,snapshot().optDouble("distance_m"),0.5);
                 await(()->environment.paths.contains("heartbeat"));
+                await(()->notification().extras.getString(Notification.EXTRA_TEXT).contains("0.01 km"));
                 assertTrue(snapshot().optBoolean("active"));
                 Notification notification=notification();
                 main(()->{try{notification.actions[0].actionIntent.send();}catch(Exception e){throw new AssertionError(e);}});
@@ -199,6 +215,14 @@ public class RunServiceLifecycleTest {
     private static Location fix(double latitude,double longitude,long elapsed){
         Location value=new Location("gps");value.setLatitude(latitude);value.setLongitude(longitude);value.setAccuracy(5);
         value.setElapsedRealtimeNanos(elapsed);value.setTime(System.currentTimeMillis());return value;
+    }
+    private void addRunningDistance(){
+        // Real service processing while WebView is hidden/screen asleep; no actual GPS or network.
+        main(()->{
+            long now=SystemClock.elapsedRealtimeNanos();
+            environment.service.onLocationChanged(fix(35,139,now-4_000_000_000L));
+            environment.service.onLocationChanged(fix(35.0001,139,now));
+        });
     }
     private static void loadFixture(WebView web){
         WebViewClient original=web.getWebViewClient();
