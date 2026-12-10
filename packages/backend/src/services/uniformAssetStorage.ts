@@ -8,6 +8,9 @@ export {UniformAssetError} from './uniformAssetError';
 import {getStorageBody} from './uniformStorage';
 import type {UniformStorageBindings} from './uniformStorage';
 import {uniformCatalogImages} from '../data/uniformCatalogImages';
+import {uniformFootballImages} from '../data/uniformFootballImages';
+
+const bundledUniformImages = {...uniformCatalogImages, ...uniformFootballImages};
 export type UniformAssetVersionRow = { metadata_json: string; image_key: string | null; thumbnail_key: string | null; source_key: string | null };
 export async function assetVersion(db: D1Database, ref: UniformAssetRef): Promise<{ asset: UniformAsset; row?: UniformAssetVersionRow } | null> {
   if (!uniformAssetRefSchema.safeParse(ref).success) return null;
@@ -112,7 +115,7 @@ export async function validateUniformPng(dataUrl: string, maxDimension: number, 
 }
 export async function storageObject(env: UniformStorageBindings, key: string | null, type: string) {
   if (!key) throw new UniformAssetError('素材画像が見つかりません。', 404);
-  const bundledImage = type === 'image/png' && Object.hasOwn(uniformCatalogImages, key) ? uniformCatalogImages[key] : undefined;
+  const bundledImage = type === 'image/png' && Object.hasOwn(bundledUniformImages, key) ? bundledUniformImages[key] : undefined;
   const body = bundledImage
     ? Uint8Array.from(atob(bundledImage), character => character.charCodeAt(0))
     : await getStorageBody(env,key);
