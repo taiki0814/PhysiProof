@@ -296,6 +296,39 @@ try {
     await db.prepare("UPDATE running_sessions SET last_heartbeat_at=datetime('now','-91 seconds') WHERE id=?").bind(expired.session_id).run();
     await verify('expired heartbeat cannot revive a session', '/running/sessions/' + expired.session_id + '/heartbeat', runner, 409, 'POST', {});
     await verify('expired run cannot save distance', '/running/sessions/' + expired.session_id + '/complete', runner, 409, 'POST', metrics);
+    const starters = '/admin/starter-territories';
+    await verify('ordinary users cannot manage starter territories', starters, runner, 403);
+    await verify('anonymous callers cannot preview starter areas', starters+'/preview', null, 401, 'POST', {prefecture:'JP-13',count:2});
+    await verify('admin can preview geographically dispersed starter areas', starters+'/preview', admin, 200, 'POST', {prefecture:'JP-13',count:2}, data=>data.outlines?.length===2);
+    await verify('preview does not publish starter areas', starters, admin, 200, 'GET', undefined, data=>data.territories?.length===0);
+    const outline = [[35.685,139.752],[35.685,139.7526],[35.6856,139.7526],[35.6856,139.752]];
+    await verify('crossing starter outlines are rejected',starters,admin,400,'POST',{outlines:[[outline[0],outline[2],outline[1],outline[3]]]});
+    const newStarter = await verify('manual starter area is published',starters,admin,201,'POST',{outlines:[outline]},data=>data.territories?.length===1);
+    const starterId = newStarter.territories[0].id;
+    await verify('starter area is labeled in personal public map', '/territories?scope=all', runner, 200, 'GET', undefined,
+      data=>data.territories.some(entry=>entry.id===starterId&&entry.is_starter&&entry.user_id===null));
+    await verify('starter area is absent from the owner-only view', '/territories?scope=mine', runner, 200, 'GET', undefined,
+      data=>data.territories.every(entry=>entry.id!==starterId));
+    await verify('overlapping starter publication is rejected',starters,admin,409,'POST',{outlines:[outline]});
+    await verify('ordinary user cannot delete a starter area',starters+'/'+starterId,runner,403,'DELETE');
+    const beforeCapture = await db.prepare("SELECT area_sqm FROM starter_territories WHERE id=?").bind(starterId).first();
+    const captureStarter = async (name, boundary) => {
+      const activity = await verify(name+' starts an online personal run', '/running/sessions', runner, 201, 'POST', {activity_mode:'personal'});
+      await verify(name+' completes normally', '/running/sessions/'+activity.session_id+'/complete', runner, 200, 'POST', metrics);
+      await verify(name+' uses the standard territory claim', '/territories', runner, 200, 'POST', {
+        ...territory, latitude:boundary[0][0],longitude:boundary[0][1],area_polygon:JSON.stringify(boundary),
+        activity_session_id:activity.session_id,
+      });
+    };
+    await captureStarter('partial starter capture',[outline[0],[35.685,139.7523],[35.6856,139.7523],outline[3]]);
+    const afterCapture = await db.prepare("SELECT area_sqm FROM starter_territories WHERE id=?").bind(starterId).first();
+    cases.push({name:'partial claim subtracts captured area',passed:afterCapture?.area_sqm>0&&afterCapture?.area_sqm<beforeCapture.area_sqm});
+    await captureStarter('remaining starter capture',outline);
+    await verify('fully captured starter area disappears from public map', '/territories?scope=all', runner, 200, 'GET', undefined,
+      data=>data.territories.every(entry=>entry.id!==starterId));
+    const secondOutline=outline.map(([lat,lng])=>[lat+0.015,lng+0.01]);
+    const removable=await verify('admin publishes a removable starter',starters,admin,201,'POST',{outlines:[secondOutline]});
+    await verify('admin deletes only the published starter',starters+'/'+removable.territories[0].id,admin,200,'DELETE');
   }
   await verify('future/stale telemetry denied', '/running/sessions/' + randomUUID() + '/telemetry', runner, 409, 'POST', {
     sequence: 0, recorded_at_ms: Date.now() - 60000, source: 'unavailable', steps: null, fix: null,

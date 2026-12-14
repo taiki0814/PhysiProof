@@ -34,6 +34,8 @@ import {routeProposalRoutes} from './routes/routeProposals';
 import { mapChestRoutes } from './routes/mapChests';
 import { adminChestRewardRoutes } from './routes/adminChestRewards';
 import { adminChestPlacementRoutes, battleSetupRoutes, availableBattleBuffs } from './routes/battleSetup';
+import { adminStarterTerritoryRoutes } from './routes/starterTerritories';
+import { listStarterTerritories, starterCaptureStatements } from './services/starterTerritories';
 import { chestPlacementSettings, chooseChestPositions } from './services/chestPlacement';
 import { chestResult, claimChest, claimBattleChestBuff, readChestTier } from './services/mapChests';
 import { ageBand, territoryMapQuerySchema } from '@my-app/shared';
@@ -138,6 +140,7 @@ const routes = androidApp
   .route('/map-chests', mapChestRoutes)
   .route('/admin/chest-rewards', adminChestRewardRoutes)
   .route('/admin/chest-placement', adminChestPlacementRoutes)
+  .route('/admin/starter-territories', adminStarterTerritoryRoutes)
   .route('/teams', battleSetupRoutes)
   .route('/running/external',externalRunningRoutes)
   .route('/running/route-proposal',routeProposalRoutes)
@@ -918,9 +921,12 @@ const routes = androidApp
         }
         batchStatements.push(...updateStatements);
         batchStatements.push(...insertStatements);
-        if (!myTeamId) batchStatements.push(db.prepare(`INSERT INTO personal_territory_history
-          (user_id,claim_key,area_polygon,geometry_json,source) VALUES(?,?,?,?,'capture')`)
-          .bind(user.sub, 'run:' + data.activity_session_id, data.area_polygon, null));
+        if (!myTeamId) {
+          batchStatements.push(...await starterCaptureStatements(db,parseRegion(data.area_polygon)));
+          batchStatements.push(db.prepare(`INSERT INTO personal_territory_history
+            (user_id,claim_key,area_polygon,geometry_json,source) VALUES(?,?,?,?,'capture')`)
+            .bind(user.sub, 'run:' + data.activity_session_id, data.area_polygon, null));
+        }
         if (myTeamId) batchStatements.push(sharedCaptureStatement(db, myTeamId, user.sub, data.area_polygon, data.activity_session_id));
 
         if (batchStatements.length > 0) {
@@ -1043,7 +1049,11 @@ const routes = androidApp
         `).bind(...(scope === 'mine' ? [viewer.sub] : scope === 'friends' ? [viewer.sub,viewer.sub,viewer.sub] : [])).all<{[key:string]:unknown;owner_age:number|null;team_id:string|null}>();
         const display = territories.results.map(({owner_age,...t}) => ({...t,age_band:ageBand(owner_age)}))
           .filter(t => !age_band || (t.team_id == null && t.age_band === age_band));
-        return c.json({ territories: display });
+        const starter = scope === 'all' && !age_band ? (await listStarterTerritories(db)).map(t => ({
+          id:t.id, team_id:null, user_id:null, user_name:'運営', area_sqm:t.area_sqm, age_band:null,
+          geometry_json:JSON.stringify(t.geometry), captured_at:t.created_at, is_starter:true,
+        })) : [];
+        return c.json({ territories: [...starter, ...display] });
       } catch (e: any) {
         console.error('Fetch territories error:', e);
         return c.json({ error: '領域データの取得に失敗しました' }, 500);

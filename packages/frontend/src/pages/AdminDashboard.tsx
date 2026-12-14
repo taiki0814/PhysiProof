@@ -14,6 +14,7 @@ import AdminTableScroll from '../components/AdminTableScroll';
 import RunningPlaceAdmin from '../components/RunningPlaceAdmin';
 import AdminRouteContributions from '../components/AdminRouteContributions';
 import AdminBatteryBenchmark from '../components/AdminBatteryBenchmark';
+import AdminStarterTerritories from '../components/AdminStarterTerritories';
 import AppIcon, { LegacyIcon, type AppIconName } from '../components/AppIcon';
 import './AdminDashboard.css';
 import { ADMIN_MAP_ATTRIBUTION, mountAdminBasemap, type AdminBasemapStatus } from '../lib/adminBasemap';
@@ -1412,7 +1413,10 @@ const AdminDashboard: React.FC = () => {
 
         {/* MAP TAB */}
         {activeTab === 'map' && (
-          <AdminMapView territories={territories} users={users} />
+          <>
+            <AdminStarterTerritories />
+            <AdminMapView territories={territories} users={users} />
+          </>
         )}
 
         {/* NOTIFICATIONS TAB */}

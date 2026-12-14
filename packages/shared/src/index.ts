@@ -51,3 +51,4 @@ export * from './logic/externalRoutes';
 export * from './schemas/route-proposal.schema';
 export * from './schemas/route-contribution.schema';
 export * from './schemas/battle-chest.schema';
+export * from './schemas/starter-territory.schema';

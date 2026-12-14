@@ -429,6 +429,20 @@ export const MapView: React.FC<MapViewProps> = ({
 
     filteredTerritories.forEach((t) => {
       try {
+        if (t.is_starter) {
+          const style = {color:'#fbc453',fillColor:'#fbc453',fillOpacity:.26,weight:2,dashArray:'6 4'};
+          const popup = document.createElement('div');
+          popup.textContent = '運営の初期領域 · '+Math.round(t.area_sqm).toLocaleString('ja-JP')+'㎡。個人走行で獲得できます。';
+          const layer = L.geoJSON(JSON.parse(t.geometry_json),{style}).bindPopup(popup).addTo(mapInstance);
+          const first = (layer.getLayers()[0] as L.Polygon | undefined)?.getLatLngs().flat(3)[0] as L.LatLng | undefined;
+          if(first) {
+            const marker=L.circleMarker(first,{radius:5,weight:1,color:'#fff3c4',fillColor:style.color,fillOpacity:1})
+              .bindTooltip('運営の初期領域').bindPopup(popup.cloneNode(true) as HTMLElement).addTo(mapInstance);
+            territoryLayers.push(marker);
+          }
+          territoryLayers.push(layer);
+          return;
+        }
         const coords: [number, number][] = JSON.parse(t.area_polygon);
         if (!Array.isArray(coords) || coords.length < 2) return;
 
