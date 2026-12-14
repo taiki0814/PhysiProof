@@ -275,6 +275,27 @@ try {
     await verify('own run heartbeat', '/running/sessions/' + run.session_id + '/heartbeat', runner, 200, 'POST', {});
     await verify('run cancellation', '/running/sessions/' + run.session_id, runner, 200, 'DELETE');
     await verify('cancelled run cannot heartbeat', '/running/sessions/' + run.session_id + '/heartbeat', runner, 409, 'POST', {});
+    const recovered = await verify('start run for connection recovery', '/running/sessions', runner, 201, 'POST', { activity_mode: 'personal' });
+    const recoveredPath = '/running/sessions/' + recovered.session_id;
+    await db.prepare("UPDATE running_sessions SET last_heartbeat_at=datetime('now','-30 seconds') WHERE id=?").bind(recovered.session_id).run();
+    await verify('brief interruption keeps online session recoverable', recoveredPath + '/heartbeat', runner, 200, 'POST', {});
+    const metrics = { distance_m: 200, duration_sec: 120 };
+    await verify('complete after reconnect', recoveredPath + '/complete', runner, 200, 'POST', metrics);
+    await verify('same completion can recover a lost response', recoveredPath + '/complete', runner, 200, 'POST', metrics);
+    await verify('completion retry cannot replace distance', recoveredPath + '/complete', runner, 409, 'POST', { ...metrics, distance_m: 250 });
+    const territory = {
+      user_id: runner.userId, latitude: 35, longitude: 139, time_period: 'morning', area_sqm: 100,
+      area_polygon: JSON.stringify([[35,139],[35.0001,139],[35.0001,139.0001],[35,139.0001]]),
+      activity_session_id: recovered.session_id,
+    };
+    await verify('territory saves after distance confirmation', '/territories', runner, 200, 'POST', territory);
+    await verify('lost territory response is recoverable without a duplicate', '/territories', runner, 200, 'POST', territory);
+    const claims = await db.prepare('SELECT COUNT(*) AS n FROM running_territory_claims WHERE running_session_id=?').bind(recovered.session_id).first();
+    cases.push({ name: 'territory retry records exactly one claim', passed: claims.n === 1 });
+    const expired = await verify('start run for expiry check', '/running/sessions', runner, 201, 'POST', { activity_mode: 'personal' });
+    await db.prepare("UPDATE running_sessions SET last_heartbeat_at=datetime('now','-91 seconds') WHERE id=?").bind(expired.session_id).run();
+    await verify('expired heartbeat cannot revive a session', '/running/sessions/' + expired.session_id + '/heartbeat', runner, 409, 'POST', {});
+    await verify('expired run cannot save distance', '/running/sessions/' + expired.session_id + '/complete', runner, 409, 'POST', metrics);
   }
   await verify('future/stale telemetry denied', '/running/sessions/' + randomUUID() + '/telemetry', runner, 409, 'POST', {
     sequence: 0, recorded_at_ms: Date.now() - 60000, source: 'unavailable', steps: null, fix: null,

@@ -26,6 +26,8 @@ import { loadWorldTerritories } from '../lib/territoryCache';
 import { escapeMapText } from '../lib/mapText';
 import { useChestPreview } from '../lib/useChestPreview';
 import { runCompletionMetrics } from '../lib/runCompletion';
+import { canRecordRunFix, getPendingRun, requireRunSave, retryRunRequest, RunSaveError, savePendingRun,
+  splitRunRoute, summarizeRunRoute, type PendingRun } from '../lib/onlineRunRecovery';
 import type { NativeRunState } from '@my-app/shared';
 
 const toggleButtonStyle = (active: boolean): React.CSSProperties => ({
@@ -44,6 +46,7 @@ const toggleButtonStyle = (active: boolean): React.CSSProperties => ({
   outline: 'none',
   textShadow: active ? '0 0 10px rgba(0,255,136,0.4)' : 'none'
 });
+const noRouteBreaks: number[] = [];
 
 export interface MapViewProps {
   activeUniform?:UniformDesign|null;
@@ -52,12 +55,15 @@ export interface MapViewProps {
   activityMode: ActivityMode;
   setActivityMode: (mode: ActivityMode) => void;
   runningSessionId: string | null;
+  routeBreaks?: number[];
+  runPaused?: boolean;
   runningBattleId: string | null;
   runningChest?: MapChest | null;
   startOnlineRun: (battleId?: string, chest?: MapChest) => Promise<string | null>;
   finishMotionTelemetry?: () => Promise<NativeRunState | null>;
   stepSummary?: RunStepSummary | null;
   nativeStepsAvailable?: boolean;
+  nativeRunActive?: boolean;
   courses?:RunningCourse[];selectedCourse?:string;onSelectCourse?:(id:string)=>void;courseDraft?:CompletedCourseDraft|null;
   onCompletedCourseRoute?:(sessionId:string,route:[number,number][])=>void;onOpenCourses?:()=>void;
   onClearRunningSession: () => void;
@@ -88,12 +94,15 @@ export const MapView: React.FC<MapViewProps> = ({
   activityMode,
   setActivityMode,
   runningSessionId,
+  routeBreaks = noRouteBreaks,
+  runPaused = false,
   runningBattleId,
   runningChest,
   startOnlineRun,
   finishMotionTelemetry,
   stepSummary,
   nativeStepsAvailable,
+  nativeRunActive = false,
   courses=[],selectedCourse='',onSelectCourse,courseDraft,onCompletedCourseRoute,onOpenCourses,
   onClearRunningSession,
   onRunSaved,
@@ -161,6 +170,11 @@ export const MapView: React.FC<MapViewProps> = ({
     return () => { active = false; window.clearInterval(interval); };
   }, [mapBattleId, battleRefresh]);
   const [isSaving, setIsSaving] = useState(false);
+  const savingRef = useRef(false);
+  const [pendingRun, setPendingRun] = useState<PendingRun | null>(null);
+  useEffect(() => {
+    setPendingRun(getPendingRun(currentUser.uid, runningSessionId));
+  }, [currentUser.uid, runningSessionId]);
   const chestPreviewTier = useChestPreview(isTracking && !isSaving && runningChest ? runningSessionId : null);
   const chestPreviewLabel = CHEST_TIERS.find(tier => tier.id === chestPreviewTier)?.label;
   const [selectedChest, setSelectedChest] = useState<MapChest | null>(null);
@@ -600,7 +614,7 @@ export const MapView: React.FC<MapViewProps> = ({
     }
 
     if (route.length > 0) {
-      const newLayer = L.polyline(route, {
+      const newLayer = L.polyline(splitRunRoute(route, routeBreaks), {
         color: '#00ff88',
         weight: 15,
         opacity: 0.6,
@@ -610,20 +624,20 @@ export const MapView: React.FC<MapViewProps> = ({
 
       setRouteLayer(newLayer);
     }
-  }, [route, mapInstance]);
+  }, [route, routeBreaks, mapInstance]);
 
   useEffect(() => {
-    if (route.length > 2) {
+    const continuous = summarizeRunRoute(route, routeBreaks, getDistanceMeters).longest;
+    if (continuous.length > 2) {
       try {
-        const coordinates = [...route.map(pos => [pos[1], pos[0]]), [route[0][1], route[0][0]]];
+        const coordinates = [...continuous.map(pos => [pos[1], pos[0]]), [continuous[0][1], continuous[0][0]]];
         const poly = polygon([coordinates]);
         setCurrentArea(area(poly));
-      } catch (e) {
-      }
+      } catch { setCurrentArea(0); }
     } else {
       setCurrentArea(0);
     }
-  }, [route]);
+  }, [route, routeBreaks]);
 
   const applyMovingAverage = (coords: [number, number][], windowSize = 3): [number, number][] => {
     if (coords.length < windowSize) return coords;
@@ -709,19 +723,19 @@ export const MapView: React.FC<MapViewProps> = ({
     const coordsParam = sampledRoute.map(pos => `${pos[1]},${pos[0]}`).join(';');
     const url = `https://router.project-osrm.org/match/v1/driving/${coordsParam}?overview=full&geometries=geojson`;
 
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(4500) });
     if (!response.ok) {
       throw new Error(`OSRM Match API failed with status ${response.status}`);
     }
     const data = await response.json();
-    if (data.code === 'Ok' && data.matchings && data.matchings.length > 0) {
+    if (data.code === 'Ok' && data.matchings?.length === 1 &&
+      data.tracepoints?.length === sampledRoute.length && data.tracepoints.every(Boolean)) {
       const matchedCoords = data.matchings[0].geometry.coordinates.map(
         (c: any) => [c[1], c[0]]
       );
-      return matchedCoords;
-    } else {
-      throw new Error(`OSRM Match API returned invalid code: ${data.code}`);
+      if (matchedCoords.length >= 2 && matchedCoords.every((point: number[]) => point.every(Number.isFinite))) return matchedCoords;
     }
+    throw new Error('道路補正で走行ルート全体を確認できませんでした。');
   };
 
   const getDistanceMeters = (p1: [number, number], p2: [number, number]): number => {
@@ -736,14 +750,16 @@ export const MapView: React.FC<MapViewProps> = ({
     return R * c;
   };
 
-  const getTimePeriod = (): 'morning' | 'afternoon' | 'night' => {
-    const hr = new Date().getHours();
+  const getTimePeriod = (timestamp: number): 'morning' | 'afternoon' | 'night' => {
+    const hr = new Date(timestamp).getHours();
     if (hr >= 4 && hr < 11) return 'morning';
     if (hr >= 11 && hr < 18) return 'afternoon';
     return 'night';
   };
 
   const clearTrackingData = () => {
+    savePendingRun(currentUser.uid, null);
+    setPendingRun(null);
     setIsTracking(false);
     setRoute([]);
     setTrackingStartTime(null);
@@ -761,219 +777,240 @@ export const MapView: React.FC<MapViewProps> = ({
   const toggleTracking = async () => {
     const uid = currentUser.uid;
     const recordedRoute = route;
-    if (isTracking) {
-      setIsSaving(true);
-      let route = recordedRoute;
-      let totalDist=0,durationSec=0;
+    if (savingRef.current) return;
+    if (runPaused || !canRecordRunFix()) {
+      alert('オンライン接続が回復してから操作してください。');
+      return;
+    }
+    if (isTracking || pendingRun) {
+      savingRef.current = true;
       try {
-        const native=await finishMotionTelemetry?.()??null;
-        route=native?.route??recordedRoute;
-        let browserDistance=0;
-        if(!native)for(let i=1;i<route.length;i++)browserDistance+=getDistanceMeters(route[i-1],route[i]);
-        const metrics=runCompletionMetrics(native,runningSessionId,{distance_m:browserDistance,duration_sec:trackingStartTime?Math.max(0,(Date.now()-trackingStartTime)/1000):0});
-        totalDist=metrics.distance_m;durationSec=metrics.duration_sec;
-      }
-      catch(error){
-        if(runningSessionId)await client.api.running.sessions[':id'].$delete({param:{id:runningSessionId}}).catch(()=>undefined);
-        clearTrackingData();setIsSaving(false);alert(error instanceof Error?error.message:'歩数のオンライン計測を完了できませんでした。');return;
-      }
-      setIsTracking(false);
-
-      setTrackingStartTime(null);
-      const avgSpeed = durationSec > 0 ? (totalDist / 1000) / (durationSec / 3600) : 0;
-
-      if (avgSpeed > 40) {
-        alert(`移動速度が速すぎます（平均速度: ${avgSpeed.toFixed(1)} km/h）。\n自転車や乗り物での移動は禁止されています。徒歩またはランニングで行ってください。`);
-        if (runningSessionId) await client.api.running.sessions[':id'].$delete({ param: { id: runningSessionId } }).catch(() => undefined);
-        clearTrackingData();
-        setIsSaving(false);
-        return;
-      }
-
-      if (!runningSessionId) {
-        alert('オンライン走行セッションが見つかりません。この走行は保存されませんでした。');
-        clearTrackingData();
-        setIsSaving(false);
-        return;
-      }
-      try {
-        const completion = await client.api.running.sessions[':id'].complete.$post({
-          param: { id: runningSessionId },
-          json: { distance_m: totalDist, duration_sec: durationSec }
-        });
-        if (!completion.ok) throw new Error('Could not save the online run');
-        if (runningChest) {
-          const data = await completion.json();
-          const result = chestResultSchema.safeParse('chest' in data ? data.chest : null);
-          if (result.success) {
-            const tier = CHEST_TIERS.find(item => item.id === result.data.tier)?.label;
-            const reward = result.data.reward ?? CHEST_REWARDS.find(item => item.id === result.data.reward_id);
-            setClaimedChestIds(ids => [...ids, runningChest.id]);
-            setSelectedChest(null);
-            setChestMessage(reward ? `宝箱（${tier}）から「${reward.name}」を獲得。${reward.kind === 'title' ? 'ホームで称号を選べます。' : '個人ユニフォーム工房で使えます。'}`
-              : `宝箱（${tier}）を開け、達成記念バッジを獲得しました。`);
-            if(result.data.battle_buff?.buff)setChestMessage(message=>`${message} チームに「${result.data.battle_buff!.name}」：保持得点+${result.data.battle_buff!.buff!.boost_percent}%、${result.data.battle_buff!.buff!.duration_minutes}分。重なる部分は強い効果のみ。`);
-          } else {
-            setChestMessage('今回は宝箱を獲得できませんでした。入れ替え時刻と、黄色い円を囲んで一周したかを確認してください。');
-          }
+        setIsSaving(true);
+        if (!runningSessionId) {
+          alert('オンライン走行セッションが見つかりません。この走行は保存されませんでした。');
+          clearTrackingData();
+          return;
         }
-        onCompletedCourseRoute?.(runningSessionId,route);
-      } catch (error) {
-        console.error('Failed to save online running session:', error);
-        alert('走行記録をサーバーへ保存できませんでした。オフライン記録としては保存されません。');
-        clearTrackingData();
-        setIsSaving(false);
-        return;
-      }
-
-      if (route.length >= 2) {
-        try {
-          let isLoopDetected = false;
-          if (route.length >= 3) {
-            const rawStart = route[0];
-            const rawEnd = route[route.length - 1];
-            const rawDistMeters = getDistanceMeters(rawStart, rawEnd);
-            if (rawDistMeters < 25) {
-              isLoopDetected = true;
-            }
-          }
-
-          let finalRoute: [number, number][] = [];
-          let isSnapped = false;
+        let draft = pendingRun;
+        if (!draft) {
           try {
-            finalRoute = await snapRouteToRoads(route);
-            isSnapped = true;
-          } catch (apiErr) {
-            console.error('Failed to snap route to roads:', apiErr);
-            alert('道路補正APIへの接続に失敗したため、ローカルの平滑化フォールバックを適用して領域を生成します。');
-            
-            const smoothed = applyMovingAverage(route, 3);
-            finalRoute = douglasPeucker(smoothed, 0.00003);
-          }
-
-          if (isSnapped && finalRoute.length >= 3) {
-            const smoothed = applyMovingAverage(finalRoute, 3);
-            finalRoute = douglasPeucker(smoothed, 0.00001);
-          }
-
-          let calculatedArea = 0;
-          let finalCoords: [number, number][] = [];
-
-          if (isLoopDetected && finalRoute.length >= 3) {
-            try {
-              const turfPolyCoords = finalRoute.map(([lat, lng]) => [lng, lat] as [number, number]);
-              const first = turfPolyCoords[0];
-              const last = turfPolyCoords[turfPolyCoords.length - 1];
-              if (first[0] !== last[0] || first[1] !== last[1]) {
-                turfPolyCoords.push(first);
-              }
-              const poly = polygon([turfPolyCoords]);
-              calculatedArea = area(poly);
-              
-              if (calculatedArea > 0.1) {
-                finalCoords = finalRoute;
-              } else {
-                isLoopDetected = false;
-              }
-            } catch (e) {
-              console.error('Failed to calculate closed polygon area:', e);
-              isLoopDetected = false;
+            const native = await finishMotionTelemetry?.() ?? null;
+            const { distance, longest } = summarizeRunRoute(recordedRoute, routeBreaks, getDistanceMeters);
+            const metrics = runCompletionMetrics(native,runningSessionId,{
+              distance_m: distance,
+              duration_sec: trackingStartTime ? Math.max(0,(Date.now()-trackingStartTime)/1000) : 0,
+            });
+            draft = {...metrics, sessionId: runningSessionId, route: native?.route ?? longest, stoppedAt: Date.now()};
+            setPendingRun(draft);
+            savePendingRun(uid, draft);
+            localStorage.removeItem(`physiproof_run_is_tracking_${uid}`);
+          } catch (error) {
+            if (nativeRunActive) {
+              void client.api.running.sessions[':id'].$delete({param:{id:runningSessionId}}).catch(() => {});
+              clearTrackingData();
             }
-          }
-
-          if (!isLoopDetected || finalCoords.length === 0) {
-            try {
-              const lineCoords = finalRoute.map(([lat, lng]) => [lng, lat] as [number, number]);
-              const line = lineString(lineCoords);
-              const buffered = buffer(line, 6, { units: 'meters' });
-              
-              if (buffered && buffered.geometry) {
-                calculatedArea = area(buffered);
-                
-                if (buffered.geometry.type === 'Polygon') {
-                  finalCoords = buffered.geometry.coordinates[0].map(([lng, lat]) => [lat, lng] as [number, number]);
-                } else if (buffered.geometry.type === 'MultiPolygon') {
-                  const parts = buffered.geometry.coordinates;
-                  let maxPartArea = 0;
-                  let maxPartIndex = 0;
-                  for (let i = 0; i < parts.length; i++) {
-                    try {
-                      const partPoly = polygon(parts[i]);
-                      const partArea = area(partPoly);
-                      if (partArea > maxPartArea) {
-                        maxPartArea = partArea;
-                        maxPartIndex = i;
-                      }
-                    } catch {
-                      // skip
-                    }
-                  }
-                  finalCoords = parts[maxPartIndex][0].map(([lng, lat]) => [lat, lng] as [number, number]);
-                }
-              }
-            } catch (e) {
-              console.error('Failed to generate buffered path area:', e);
-            }
-          }
-
-          if (calculatedArea <= 0.1 || finalCoords.length < 3) {
-            alert('走行距離は記録しましたが、領域を生成できませんでした。距離記録は残ります。');
-            clearTrackingData();
-            onRunSaved();
-            setIsSaving(false);
+            alert(error instanceof Error ? error.message : 'オンライン計測を完了できませんでした。接続を確認して再試行してください。');
             return;
           }
+        }
+        const { route, distance_m: totalDist, duration_sec: durationSec, stoppedAt } = draft;
+        setIsTracking(false);
 
-          const timePeriod = getTimePeriod();
+        setTrackingStartTime(null);
+        const avgSpeed = durationSec > 0 ? (totalDist / 1000) / (durationSec / 3600) : 0;
 
-          const payload = {
-            user_id: localStorage.getItem('physiproof_test_uid') || '',
-            latitude: finalRoute[0][0],
-            longitude: finalRoute[0][1],
-            area_sqm: calculatedArea,
-            time_period: timePeriod,
-            area_polygon: JSON.stringify(finalCoords),
-            activity_session_id: runningSessionId,
-            distance_m: totalDist,
-            duration_sec: durationSec,
-            avg_speed_kmh: avgSpeed
-          };
+        if (avgSpeed > 40) {
+          alert(`移動速度が速すぎます（平均速度: ${avgSpeed.toFixed(1)} km/h）。\n自転車や乗り物での移動は禁止されています。徒歩またはランニングで行ってください。`);
+          if (runningSessionId) await client.api.running.sessions[':id'].$delete({ param: { id: runningSessionId } }).catch(() => undefined);
+          clearTrackingData();
+          return;
+        }
 
-          const res = await client.api.territories.$post({ json: payload as any });
-          if (res.ok) {
-            const dataJson = await res.json() as any;
-            if (dataJson.newAchievements) triggerAchievementUnlock(dataJson.newAchievements);
-            if (dataJson.id) {
-              setJustClaimedId(dataJson.id);
-              setTimeout(() => setJustClaimedId(null), 5000);
+        if (Date.now() - stoppedAt >= 300_000) {
+          alert('保存を再試行できる時間を過ぎました。保存済みの距離は走行記録で確認してください。');
+          clearTrackingData();
+          return;
+        }
+        try {
+          const completion = await retryRunRequest(() => client.api.running.sessions[':id'].complete.$post({
+            param: { id: runningSessionId },
+            json: { distance_m: totalDist, duration_sec: durationSec }
+          }, {init:{signal:AbortSignal.timeout(8000)}}));
+          await requireRunSave(completion, '走行記録を保存できませんでした。');
+          if (runningChest) {
+            const data = await completion.json();
+            const result = chestResultSchema.safeParse('chest' in data ? data.chest : null);
+            if (result.success) {
+              const tier = CHEST_TIERS.find(item => item.id === result.data.tier)?.label;
+              const reward = result.data.reward ?? CHEST_REWARDS.find(item => item.id === result.data.reward_id);
+              setClaimedChestIds(ids => ids.includes(runningChest.id) ? ids : [...ids, runningChest.id]);
+              setSelectedChest(null);
+              setChestMessage(reward ? `宝箱（${tier}）から「${reward.name}」を獲得。${reward.kind === 'title' ? 'ホームで称号を選べます。' : '個人ユニフォーム工房で使えます。'}`
+                : `宝箱（${tier}）を開け、達成記念バッジを獲得しました。`);
+              if(result.data.battle_buff?.buff)setChestMessage(message=>`${message} チームに「${result.data.battle_buff!.name}」：保持得点+${result.data.battle_buff!.buff!.boost_percent}%、${result.data.battle_buff!.buff!.duration_minutes}分。重なる部分は強い効果のみ。`);
+            } else {
+              setChestMessage('今回は宝箱を獲得できませんでした。入れ替え時刻と、黄色い円を囲んで一周したかを確認してください。');
             }
-            const timeLabel = timePeriod === 'morning' ? '朝' : timePeriod === 'afternoon' ? '昼' : '夜';
-            const modeLabel = isLoopDetected ? '囲まれた範囲' : '通り道（幅12m）の周辺';
-            alert(`ルートの記録を終了し、${modeLabel}を支配領域として保存しました！\n面積: ${calculatedArea.toFixed(2)} ㎡\n時間帯: ${timeLabel}`);
-            fetchTerritories();
-            setBattleRefresh(v => v + 1);
-            clearTrackingData();
-            onRunSaved();
-          } else {
-            alert('距離記録は保存されましたが、領域の保存に失敗しました。オフライン記録は後送されません。');
-            clearTrackingData();
+          }
+          onCompletedCourseRoute?.(runningSessionId,route);
+        } catch (error) {
+          console.error('Failed to save online running session:', error);
+          const retryable = !(error instanceof RunSaveError) || error.retryable;
+          alert((error instanceof RunSaveError ? error.message : '走行記録の保存結果を確認できませんでした。') +
+            (retryable ? '\n接続が回復したら「保存を再試行」を押してください。' : ''));
+          if (!retryable) clearTrackingData();
+          return;
+        }
+
+        if (route.length >= 2) {
+          try {
+            let isLoopDetected = false;
+            if (route.length >= 3) {
+              const rawStart = route[0];
+              const rawEnd = route[route.length - 1];
+              const rawDistMeters = getDistanceMeters(rawStart, rawEnd);
+              if (rawDistMeters < 25) {
+                isLoopDetected = true;
+              }
+            }
+
+            let finalRoute: [number, number][] = [];
+            let isSnapped = false;
+            try {
+              finalRoute = await snapRouteToRoads(route);
+              isSnapped = true;
+            } catch (apiErr) {
+              console.error('Failed to snap route to roads:', apiErr);
+              const smoothed = applyMovingAverage(route, 3);
+              finalRoute = douglasPeucker(smoothed, 0.00003);
+            }
+
+            if (isSnapped && finalRoute.length >= 3) {
+              const smoothed = applyMovingAverage(finalRoute, 3);
+              finalRoute = douglasPeucker(smoothed, 0.00001);
+            }
+            if (finalRoute.length < 2 || finalRoute.every(point => getDistanceMeters(finalRoute[0], point) < 0.1)
+              || (isLoopDetected && finalRoute.length < 3)) finalRoute = route;
+
+            let calculatedArea = 0;
+            let finalCoords: [number, number][] = [];
+
+            if (isLoopDetected && finalRoute.length >= 3) {
+              try {
+                const turfPolyCoords = finalRoute.map(([lat, lng]) => [lng, lat] as [number, number]);
+                const first = turfPolyCoords[0];
+                const last = turfPolyCoords[turfPolyCoords.length - 1];
+                if (first[0] !== last[0] || first[1] !== last[1]) {
+                  turfPolyCoords.push(first);
+                }
+                const poly = polygon([turfPolyCoords]);
+                calculatedArea = area(poly);
+
+                if (calculatedArea > 0.1) {
+                  finalCoords = finalRoute;
+                } else {
+                  isLoopDetected = false;
+                }
+              } catch (e) {
+                console.error('Failed to calculate closed polygon area:', e);
+                isLoopDetected = false;
+              }
+            }
+
+            if (!isLoopDetected || finalCoords.length === 0) {
+              try {
+                const lineCoords = finalRoute.map(([lat, lng]) => [lng, lat] as [number, number]);
+                const line = lineString(lineCoords);
+                const buffered = buffer(line, 6, { units: 'meters' });
+
+                if (buffered && buffered.geometry) {
+                  calculatedArea = area(buffered);
+
+                  if (buffered.geometry.type === 'Polygon') {
+                    finalCoords = buffered.geometry.coordinates[0].map(([lng, lat]) => [lat, lng] as [number, number]);
+                  } else if (buffered.geometry.type === 'MultiPolygon') {
+                    const parts = buffered.geometry.coordinates;
+                    let maxPartArea = 0;
+                    let maxPartIndex = 0;
+                    for (let i = 0; i < parts.length; i++) {
+                      try {
+                        const partPoly = polygon(parts[i]);
+                        const partArea = area(partPoly);
+                        if (partArea > maxPartArea) {
+                          maxPartArea = partArea;
+                          maxPartIndex = i;
+                        }
+                      } catch {
+                        // skip
+                      }
+                    }
+                    finalCoords = parts[maxPartIndex][0].map(([lng, lat]) => [lat, lng] as [number, number]);
+                  }
+                }
+              } catch (e) {
+                console.error('Failed to generate buffered path area:', e);
+              }
+            }
+
+            if (calculatedArea <= 0.1 || finalCoords.length < 3) {
+              alert('走行距離は記録しましたが、領域を生成できませんでした。距離記録は残ります。');
+              clearTrackingData();
+              onRunSaved();
+                  return;
+            }
+
+            const timePeriod = getTimePeriod(stoppedAt);
+
+            const payload = {
+              user_id: currentUser.uid,
+              latitude: finalRoute[0][0],
+              longitude: finalRoute[0][1],
+              area_sqm: calculatedArea,
+              time_period: timePeriod,
+              area_polygon: JSON.stringify(finalCoords),
+              activity_session_id: runningSessionId,
+              distance_m: totalDist,
+              duration_sec: durationSec,
+              avg_speed_kmh: avgSpeed
+            };
+
+            const res = await retryRunRequest(() => client.api.territories.$post({ json: payload },
+              {init:{signal:AbortSignal.timeout(20000)}}));
+            if (res.ok) {
+              const dataJson = await res.json() as any;
+              if (dataJson.newAchievements) triggerAchievementUnlock(dataJson.newAchievements);
+              if (dataJson.id) {
+                setJustClaimedId(dataJson.id);
+                setTimeout(() => setJustClaimedId(null), 5000);
+              }
+              const timeLabel = timePeriod === 'morning' ? '朝' : timePeriod === 'afternoon' ? '昼' : '夜';
+              const modeLabel = isLoopDetected ? '囲まれた範囲' : '通り道（幅12m）の周辺';
+              alert(`ルートの記録を終了し、${modeLabel}を支配領域として保存しました！\n面積: ${calculatedArea.toFixed(2)} ㎡\n時間帯: ${timeLabel}`);
+              fetchTerritories();
+              setBattleRefresh(v => v + 1);
+              clearTrackingData();
+              onRunSaved();
+            } else {
+              await requireRunSave(res, '領域を保存できませんでした。');
+            }
+          } catch (e) {
+            console.error('Area calculation error:', e);
+            const retryable = !(e instanceof RunSaveError) || e.retryable;
+            alert('距離記録は保存されました。' +
+              (e instanceof RunSaveError ? e.message : '領域の保存結果を確認できませんでした。') +
+              (retryable ? '\n接続が回復したら「保存を再試行」を押してください。' : ''));
+            if (!retryable) clearTrackingData();
             onRunSaved();
           }
-        } catch (e) {
-          console.error('Area calculation error:', e);
-          alert('距離記録は保存されましたが、領域の計算に失敗しました。');
+        } else if (route.length > 0) {
+          alert('走行距離を記録しました。領域を作るには走行距離が不足していました。');
           clearTrackingData();
           onRunSaved();
-        } finally {
-          setIsSaving(false);
+        } else {
+          clearTrackingData();
         }
-      } else if (route.length > 0) {
-        alert('走行距離を記録しました。領域を作るには走行距離が不足していました。');
-        clearTrackingData();
-        onRunSaved();
-        setIsSaving(false);
-      } else {
-        clearTrackingData();
+      } finally {
+        savingRef.current = false;
         setIsSaving(false);
       }
     } else {
@@ -1348,7 +1385,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
       <button className={`pp-map-start${isTracking?' pp-is-tracking':''}`}
         onClick={toggleTracking}
-        disabled={isSaving || (!isTracking && !!mapBattleId && !battleMap?.can_run)}
+        disabled={isSaving || runPaused || (!isTracking && !pendingRun && !!mapBattleId && !battleMap?.can_run)}
         style={{
           width: '100%',
           marginTop: '1rem',
@@ -1376,7 +1413,7 @@ export const MapView: React.FC<MapViewProps> = ({
         }}
       >
         <AppIcon name={isSaving ? 'loading' : isTracking ? 'stop' : 'play'} className={isSaving ? 'pp-icon-spin' : ''} />{' '}
-        {isSaving ? '処理中...' : isTracking ? '記録を終了して領域化' : 'ランニングを開始する'}
+        {isSaving ? '処理中...' : runPaused ? '接続を再確認中…' : pendingRun ? '保存を再試行' : isTracking ? '記録を終了して領域化' : 'ランニングを開始する'}
       </button>
       <div className="pp-map-filters" style={{
         display: 'flex', 

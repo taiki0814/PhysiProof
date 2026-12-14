@@ -5,7 +5,7 @@ import React, { lazy, Suspense, useEffect, useState } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Routes, Route, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import { isAndroidApp } from './lib/androidApp';
-import { hasNativeRunBridge } from './lib/nativeRun';
+import { setRunConnection } from './lib/onlineRunRecovery';
 import { foregroundRequests } from './lib/foregroundRequests';
 import { battleNotificationFromSearch } from './lib/battleNotificationNavigation';
 import client from './lib/hc';
@@ -26,18 +26,29 @@ const AdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
   const [isConnected, setIsConnected] = useState(false);
   const [isChecking, setIsChecking] = useState(true);
+  const [hasConnected, setHasConnected] = useState(false);
+  const recheck = React.useRef<() => void>(() => {});
 
   useEffect(() => {
     let disposed = false;
+    let connected = false;
+    let lastCheck = 0;
     const requests=foregroundRequests(()=>document.visibilityState!=='hidden');
+    const updateConnection = (online: boolean) => {
+      connected = online;
+      setRunConnection(online);
+      setIsConnected(online);
+      setIsChecking(false);
+      if (online) setHasConnected(true);
+    };
 
     const checkConnection = async () => {
       if (disposed) return;
       const ticket=requests.begin();
       if(ticket===null)return;
+      lastCheck = Date.now();
       if (!navigator.onLine) {
-        setIsConnected(false);
-        setIsChecking(false);
+        updateConnection(false);
         requests.end(ticket);
         return;
       }
@@ -45,20 +56,12 @@ const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
         const response = await client.api.health.$get({}, {init:{signal:AbortSignal.timeout(10000)}});
         if(!requests.current(ticket))return;
         if (!response.ok) throw new Error('API unavailable');
-        const uid = localStorage.getItem('physiproof_test_uid');
-        const abandonedSessionId = uid ? localStorage.getItem(`physiproof_run_session_id_${uid}`) : null;
-        if (uid && abandonedSessionId && localStorage.getItem(`physiproof_run_is_tracking_${uid}`) !== 'true') {
-          await client.api.running.sessions[':id'].$delete({ param: { id: abandonedSessionId } }).catch(() => undefined);
-          localStorage.removeItem(`physiproof_run_session_id_${uid}`);
-        }
         if (!disposed && requests.current(ticket)) {
-          setIsConnected(true);
-          setIsChecking(false);
+          updateConnection(true);
         }
       } catch {
         if (!disposed && requests.current(ticket)) {
-          setIsConnected(false);
-          setIsChecking(false);
+          updateConnection(false);
         }
       } finally {
         requests.end(ticket);
@@ -67,24 +70,16 @@ const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
 
     const handleOffline = () => {
       requests.invalidate();
-      if(document.visibilityState==='hidden'&&hasNativeRunBridge())return;
-      setIsConnected(false);
-      setIsChecking(false);
-      // The foreground service owns connectivity and invalidation for native runs.
-      if(hasNativeRunBridge())return;
-      const uid = localStorage.getItem('physiproof_test_uid');
-      if (uid) {
-        localStorage.removeItem(`physiproof_run_is_tracking_${uid}`);
-        localStorage.removeItem(`physiproof_run_route_${uid}`);
-        localStorage.removeItem(`physiproof_run_start_time_${uid}`);
-        localStorage.removeItem(`physiproof_run_distance_${uid}`);
-      }
+      updateConnection(false);
     };
     const handleOnline = () => { void checkConnection(); };
+    recheck.current = handleOnline;
     const visibilityChanged=()=>{requests.invalidate();if(document.visibilityState!=='hidden')void checkConnection();};
 
     void checkConnection();
-    const interval = window.setInterval(() => { void checkConnection(); }, 30_000);
+    const interval = window.setInterval(() => {
+      if ((!connected && navigator.onLine) || Date.now() - lastCheck >= 30_000) void checkConnection();
+    }, 3000);
     window.addEventListener('offline', handleOffline);
     window.addEventListener('online', handleOnline);
     document.addEventListener('visibilitychange',visibilityChanged);
@@ -98,19 +93,21 @@ const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
     };
   }, []);
 
-  if (isConnected) return <>{children}</>;
-  return (
+  return <>
+    {hasConnected && <div hidden={!isConnected}>{children}</div>}
+    {!isConnected && (
     <div style={{ minHeight: '100vh', display: 'grid', placeItems: 'center', padding: '2rem', boxSizing: 'border-box', background: '#070b12', color: '#fff', textAlign: 'center' }}>
       <div style={{ maxWidth: '420px' }}>
         <div style={{ fontSize: '2.5rem' }}><AppIcon name={isChecking ? 'globe' : 'offline'} /></div>
         <h1 style={{ fontSize: '1.2rem' }}>{isChecking ? 'オンライン接続を確認中…' : 'オンライン接続が必要です'}</h1>
         <p style={{ color: '#aab2c0', lineHeight: 1.7, fontSize: '0.9rem' }}>
-          foopeは走行の記録と領域の更新にオンライン通信を使います。接続を確認してから再読み込みしてください。オフライン中の記録は保存・後送されません。
+          接続が戻るまで、計測と保存を一時停止します。通信が途切れていた区間は記録に加算されません。
         </p>
-        <button onClick={() => window.location.reload()} style={{ marginTop: '0.5rem', padding: '0.7rem 1.2rem', border: 0, borderRadius: '10px', background: '#00d4ff', color: '#001015', fontWeight: 800, cursor: 'pointer' }}>再読み込み</button>
+        <button onClick={() => recheck.current()} style={{ marginTop: '0.5rem', padding: '0.7rem 1.2rem', border: 0, borderRadius: '10px', background: '#00d4ff', color: '#001015', fontWeight: 800, cursor: 'pointer' }}>接続を再確認</button>
       </div>
     </div>
-  );
+    )}
+  </>;
 };
 
 // エラー境界（簡易版）

@@ -6,6 +6,7 @@ import DashboardNavigation from '../components/DashboardNavigation';
 import { useRunTelemetry } from '../lib/useRunTelemetry';
 import {useRouteProposal} from '../lib/useRouteProposal';
 import { hasNativeRunBridge, nativeRunCommand } from '../lib/nativeRun';
+import { canRecordRunFix, getPendingRun, isTemporaryRunStatus, RUN_RETRY_DELAY, type RunPoint } from '../lib/onlineRunRecovery';
 import { clearNativeGoogleIdentity } from '../lib/nativeGoogleIdentity';
 import { clearNativeNotifications } from '../lib/nativeNotifications';
 import { useNotificationSettingsModel } from '../components/NativeNotificationsProvider';
@@ -249,6 +250,13 @@ const Dashboard: React.FC = () => {
   // Run tracking states (Dashboard level to prevent unmounting tab tracking loss)
   const [isTracking, setIsTracking] = useState<boolean>(false);
   const [route, setRoute] = useState<[number, number][]>([]);
+  const webRoute = useRef<RunPoint[]>([]);
+  const [routeBreaks, setRouteBreaks] = useState<number[]>([]);
+  const [runPaused, setRunPaused] = useState(false);
+  const breakBeforeNextFix = useRef(false);
+  const heartbeatReady = useRef(true);
+  const lastWebResumeAt = useRef(0);
+  const webDistance = useRef(0);
   const [trackingStartTime, setTrackingStartTime] = useState<number | null>(null);
   const [currentDistance, setCurrentDistance] = useState<number>(0);
   const [elapsedTime, setElapsedTime] = useState<number>(0);
@@ -285,6 +293,11 @@ const Dashboard: React.FC = () => {
   const silenceIntervalRef = useRef<any>(null);
 
   const startOnlineRun = async (battleId?: string, chest?: MapChest): Promise<string | null> => {
+    if (runningSessionId) {
+      setActiveTab('map');
+      alert('現在の走行を終了してから、新しい走行を開始してください。');
+      return null;
+    }
     if (!currentUser || !navigator.onLine) {
       alert('オンライン接続が必要です。走行記録はオフラインでは開始できません。');
       return null;
@@ -303,6 +316,14 @@ const Dashboard: React.FC = () => {
         alert(error instanceof Error?error.message:'実測歩数の計測を開始できませんでした。');return null;
       }
       setRunningSessionId(result.session_id);
+      webRoute.current = [];
+      webDistance.current = 0;
+      setRouteBreaks([]);
+      breakBeforeNextFix.current = false;
+      heartbeatReady.current = true;
+      setRunPaused(false);
+      lastWebResumeAt.current = Date.now();
+      localStorage.removeItem(`physiproof_run_breaks_${currentUser.uid}`);
       setRunningCourseId(selectedCourse||null);
       localStorage.setItem(`physiproof_run_course_id_${currentUser.uid}`,selectedCourse);
       setRunningBattleId(battleId ?? null);
@@ -328,6 +349,13 @@ const Dashboard: React.FC = () => {
     if (currentUser) localStorage.removeItem(`physiproof_run_chest_${currentUser.uid}`);
     if (currentUser) localStorage.removeItem(`physiproof_run_session_id_${currentUser.uid}`);
     if (currentUser) localStorage.removeItem(`physiproof_run_battle_id_${currentUser.uid}`);
+    if (currentUser) {
+      for (const part of ['is_tracking','route','start_time','distance','breaks']) {
+        localStorage.removeItem(`physiproof_run_${part}_${currentUser.uid}`);
+      }
+    }
+    setRouteBreaks([]);
+    setRunPaused(false);
     setRunningSessionId(null);
     setRunningBattleId(null);
   };
@@ -599,44 +627,67 @@ const Dashboard: React.FC = () => {
     fetchUserProfile();
     fetchDailyCalorieBalances();
 
+    let restoreDisposed = false;
+    let restoreTimer: number | undefined;
     const restoreOnlineSession = async () => {
+      if (restoreDisposed) return;
       const sessionId = localStorage.getItem(`physiproof_run_session_id_${uid}`);
       setRunningBattleId(localStorage.getItem(`physiproof_run_battle_id_${uid}`));
-      if (!sessionId || localStorage.getItem(`physiproof_run_is_tracking_${uid}`) !== 'true') return;
+      if (!sessionId) return;
+      const pending = getPendingRun(uid, sessionId);
+      if (!pending && localStorage.getItem(`physiproof_run_is_tracking_${uid}`) !== 'true') return;
       try {
         let native:NativeRunState|null=null;
-        if (hasNativeRunBridge()) {
+        if (!pending && hasNativeRunBridge()) {
           native = await nativeRunCommand('snapshot');
           if ((native.available||native.background_supported) && (!native.active || native.error || native.session_id !== sessionId)) throw new Error('Native run stopped');
         }
-        const response = await client.api.running.sessions[':id'].heartbeat.$post({ param: { id: sessionId } });
-        if (!response.ok) throw new Error('Running session expired');
-        const resume = await response.json();
-        if ('next_sequence' in resume) motion.resumeSequence(resume.next_sequence);
+        if (!pending) {
+          const response = await client.api.running.sessions[':id'].heartbeat.$post({ param: { id: sessionId } }, {init:{signal:AbortSignal.timeout(8000)}}).catch(() => null);
+          if (restoreDisposed) return;
+          if (!response || isTemporaryRunStatus(response.status)) {
+            restoreTimer = window.setTimeout(restoreOnlineSession, RUN_RETRY_DELAY);
+            return;
+          }
+          if (!response.ok) throw new Error('Running session expired');
+          const resume = await response.json();
+          if ('next_sequence' in resume) motion.resumeSequence(resume.next_sequence);
+        }
+        if (restoreDisposed) return;
         const storedChest = mapChestSchema.safeParse(JSON.parse(localStorage.getItem(`physiproof_run_chest_${uid}`) ?? 'null'));
         setRunningChest(storedChest.success ? storedChest.data : null);
         setRunningSessionId(sessionId);
+        setActiveTab('map');
         const savedCourse=localStorage.getItem(`physiproof_run_course_id_${uid}`)||'';setRunningCourseId(savedCourse||null);setSelectedCourse(savedCourse);
         const savedRoute = localStorage.getItem(`physiproof_run_route_${uid}`);
-        setRoute(native?.active?native.route:savedRoute ? JSON.parse(savedRoute) : []);
+        webRoute.current = savedRoute ? JSON.parse(savedRoute) : [];
+        const savedBreaks = JSON.parse(localStorage.getItem(`physiproof_run_breaks_${uid}`) ?? '[]') as number[];
+        if (!native?.active && webRoute.current.length > 0) savedBreaks.push(webRoute.current.length);
+        setRouteBreaks(savedBreaks);
+        setRoute(native?.active?native.route:webRoute.current);
         const savedStartTime = localStorage.getItem(`physiproof_run_start_time_${uid}`);
         setTrackingStartTime(native?.started_at_ms??(savedStartTime ? Number(savedStartTime) : Date.now()));
         const savedDistance = localStorage.getItem(`physiproof_run_distance_${uid}`);
-        setCurrentDistance(native?.active?native.distance_m:savedDistance ? Number(savedDistance) : 0);
+        webDistance.current = savedDistance ? Number(savedDistance) : 0;
+        setCurrentDistance(native?.active?native.distance_m:webDistance.current);
         if(native?.active)motion.restore(native);
-        setIsTracking(true);
+        else motion.updateFix(null);
+        lastWebResumeAt.current = Date.now();
+        setIsTracking(!pending);
       } catch {
-        await client.api.running.sessions[':id'].$delete({ param: { id: sessionId } }).catch(() => undefined);
+        if (restoreDisposed) return;
         localStorage.removeItem(`physiproof_run_session_id_${uid}`);
         localStorage.removeItem(`physiproof_run_is_tracking_${uid}`);
         localStorage.removeItem(`physiproof_run_route_${uid}`);
         localStorage.removeItem(`physiproof_run_start_time_${uid}`);
         localStorage.removeItem(`physiproof_run_distance_${uid}`);
+        localStorage.removeItem(`physiproof_run_breaks_${uid}`);
         localStorage.removeItem(`physiproof_run_battle_id_${uid}`);
         setRunningBattleId(null);
       }
     };
     void restoreOnlineSession();
+    return () => { restoreDisposed = true; window.clearTimeout(restoreTimer); };
   }, []);
 
   useEffect(() => {
@@ -696,29 +747,63 @@ const Dashboard: React.FC = () => {
     if (!isTracking || !runningSessionId || motion.nativeActive) return;
     let disposed = false;
     let requestPending = false;
+    let retryTimer: number | undefined;
+    const pause = () => {
+      heartbeatReady.current = false;
+      setRunPaused(true);
+      breakBeforeNextFix.current = true;
+      motion.updateFix(null);
+    };
+    const retry = () => {
+      window.clearTimeout(retryTimer);
+      retryTimer = window.setTimeout(heartbeat, RUN_RETRY_DELAY);
+    };
     const heartbeat = async () => {
-      if (requestPending) return;
+      if (disposed || requestPending) return;
+      if (!canRecordRunFix()) { pause(); retry(); return; }
       requestPending = true;
       try {
-        const response = await client.api.running.sessions[':id'].heartbeat.$post({ param: { id: runningSessionId } });
-        if (!response.ok) throw new Error('Running session is no longer active');
-      } catch {
+        const response = await client.api.running.sessions[':id'].heartbeat.$post({ param: { id: runningSessionId } }, {init:{signal:AbortSignal.timeout(8000)}});
         if (disposed) return;
-        await client.api.running.sessions[':id'].$delete({ param: { id: runningSessionId } }).catch(() => undefined);
-        if (disposed) return;
+        if (response.ok) {
+          if (canRecordRunFix() && !heartbeatReady.current) {
+            lastWebResumeAt.current = Date.now();
+            heartbeatReady.current = true;
+            setRunPaused(false);
+          }
+          return;
+        }
+        if (isTemporaryRunStatus(response.status)) { pause(); retry(); return; }
         setIsTracking(false);
         setRoute([]);
         setTrackingStartTime(null);
         setCurrentDistance(0);
         setElapsedTime(0);
         clearRunSession();
-        alert('オンライン接続または走行セッションが途切れたため、この走行は無効になりました。オフライン記録は後送されません。');
+        alert('走行セッションの有効期限が切れました。通信環境を確認して、新しい走行を開始してください。');
+      } catch {
+        if (!disposed) { pause(); retry(); }
       } finally {
         requestPending = false;
       }
     };
+    const connectionChanged = () => {
+      if (!canRecordRunFix()) pause();
+      else if (!heartbeatReady.current) void heartbeat();
+    };
     const timer = window.setInterval(() => { void heartbeat(); }, 20_000);
-    return () => { disposed = true; window.clearInterval(timer); };
+    window.addEventListener('offline', connectionChanged);
+    window.addEventListener('foope-run-connection', connectionChanged);
+    window.addEventListener('physiproof-session-expired', pause);
+    connectionChanged();
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.clearTimeout(retryTimer);
+      window.removeEventListener('offline', connectionChanged);
+      window.removeEventListener('foope-run-connection', connectionChanged);
+      window.removeEventListener('physiproof-session-expired', pause);
+    };
   }, [isTracking, runningSessionId, motion.nativeActive]);
 
   // Background Location GPS watch
@@ -733,27 +818,30 @@ const Dashboard: React.FC = () => {
     const id = navigator.geolocation.watchPosition(
       (position) => {
         const { latitude, longitude } = position.coords;
-        motion.updateFix({latitude,longitude,accuracy_m:Math.min(10000,position.coords.accuracy),captured_at_ms:position.timestamp,mocked:false});
         setCurrentPos([latitude, longitude]);
 
         if (isTracking) {
-          let distanceIncrement = 0;
-          setRoute(prev => {
-            if (prev.length > 0) {
-              const last = prev[prev.length - 1];
-              if (last[0] === latitude && last[1] === longitude) return prev;
-              
-              distanceIncrement = getDistanceMeters(last, [latitude, longitude]);
-              setCurrentDistance(d => {
-                const newDist = d + distanceIncrement;
-                localStorage.setItem(`physiproof_run_distance_${uid}`, String(newDist));
-                return newDist;
-              });
-            }
-            const newRoute = [...prev, [latitude, longitude] as [number, number]];
-            localStorage.setItem(`physiproof_run_route_${uid}`, JSON.stringify(newRoute));
-            return newRoute;
-          });
+          if (!canRecordRunFix() || !heartbeatReady.current || position.timestamp < lastWebResumeAt.current) return;
+          motion.updateFix({latitude,longitude,accuracy_m:Math.min(10000,position.coords.accuracy),captured_at_ms:position.timestamp,mocked:false});
+          const previous = webRoute.current;
+          const last = previous[previous.length - 1];
+          const point: RunPoint = [latitude, longitude];
+          if (breakBeforeNextFix.current && last) {
+            setRouteBreaks(breaks => {
+              const next = breaks.includes(previous.length) ? breaks : [...breaks, previous.length];
+              localStorage.setItem(`physiproof_run_breaks_${uid}`, JSON.stringify(next));
+              return next;
+            });
+          } else if (last) {
+            if (last[0] === latitude && last[1] === longitude) return;
+            webDistance.current += getDistanceMeters(last, point);
+          }
+          breakBeforeNextFix.current = false;
+          webRoute.current = [...previous, point];
+          setRoute(webRoute.current);
+          setCurrentDistance(webDistance.current);
+          localStorage.setItem(`physiproof_run_distance_${uid}`, String(webDistance.current));
+          localStorage.setItem(`physiproof_run_route_${uid}`, JSON.stringify(webRoute.current));
 
           if (position.coords.speed !== null && position.coords.speed !== undefined) {
             setCurrentSpeed(position.coords.speed * 3.6);
@@ -808,6 +896,10 @@ const Dashboard: React.FC = () => {
   }, [isTracking, trackingStartTime,motion.nativeActive]);
 
   const handleLogout = async () => {
+    if (runningSessionId) {
+      alert('走行を終了して保存してからログアウトしてください。');
+      return;
+    }
     motion.cancel();
     await clearNativeNotifications();
     await client.api.auth.logout.$post({}, { init: { signal: AbortSignal.timeout(5000) } }).catch(() => undefined);
@@ -1166,7 +1258,7 @@ const Dashboard: React.FC = () => {
             </div>
 
             {/* Map Tab */}
-            {activeTab === 'map' && (
+            {(activeTab === 'map' || !!runningSessionId) && <div hidden={activeTab !== 'map'}>
               <MapView
                 activeUniform={activeUniform}
                 proposalModel={routeProposal}
@@ -1177,6 +1269,8 @@ const Dashboard: React.FC = () => {
                   localStorage.setItem(`physiproof_run_activity_mode_${currentUser.uid}`, mode);
                 }}
                 runningSessionId={runningSessionId}
+                routeBreaks={routeBreaks}
+                runPaused={runPaused}
                 runningBattleId={runningBattleId}
                 runningChest={runningChest}
                 startOnlineRun={startOnlineRun}
@@ -1186,6 +1280,7 @@ const Dashboard: React.FC = () => {
                 onOpenCourses={()=>setActiveTab('home')}
                 stepSummary={motion.state?.summary}
                 nativeStepsAvailable={motion.available}
+                nativeRunActive={motion.nativeActive}
                 onClearRunningSession={clearRunSession}
                 onRunSaved={fetchUserProfile}
                 isTracking={isTracking}
@@ -1206,7 +1301,7 @@ const Dashboard: React.FC = () => {
                 setHeading={setHeading}
                 triggerAchievementUnlock={triggerAchievementUnlock}
               />
-            )}
+            </div>}
 
             {/* Other Tabs */}
             {activeTab === 'exercise' && (

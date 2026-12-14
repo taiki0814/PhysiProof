@@ -3,6 +3,7 @@ import {placeSharingSchema,runStepSummarySchema,type NativeRunState,type RunFix}
 import client from './hc';
 import {hasNativeRunBridge,nativeRunCommand} from './nativeRun';
 import {foregroundRequests} from './foregroundRequests';
+import {canRecordRunFix, isTemporaryRunStatus} from './onlineRunRecovery';
 
 const cancelled = '計測の開始または終了を中止しました。';
 
@@ -62,6 +63,7 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
   const [startup]=useState(createNativeRunStartup);
   const runGeneration=useRef(0);
   const active=useRef(false),finishing=useRef(false),fix=useRef<RunFix|null>(null),sequence=useRef(0);
+  const webGap=useRef(0);
   const completed=useRef(false),lastPost=useRef(0),webFinish=useRef<(()=>Promise<void>)|null>(null);
   const callbacks=useRef({onNativeState,onFailure});callbacks.current={onNativeState,onFailure};
   useEffect(()=>{
@@ -75,7 +77,7 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
   async function start(id:string,highFrequency=courseSelected||chestSelected){
     if(startup.isPending())throw new Error('計測の開始を確認中です。');
     const generation=++runGeneration.current;
-    sequence.current=0;fix.current=null;finishing.current=false;completed.current=false;lastPost.current=0;setState(null);
+    sequence.current=0;fix.current=null;webGap.current=0;finishing.current=false;completed.current=false;lastPost.current=0;setState(null);
     await startup.start(id,highFrequency,setAvailable,current=>{active.current=true;setNativeActive(true);setState(current);});
     if(runGeneration.current!==generation)throw new Error(cancelled);
   }
@@ -120,6 +122,10 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
     async function sample(final=false){
       if(disposed||completed.current||(!final&&finishing.current))return;
       const native=active.current;
+      if (!native && !canRecordRunFix()) {
+        if (final) throw new Error('接続が回復してから走行を終了してください。');
+        return;
+      }
       const ticket=native?snapshots.begin():0;
       if(ticket===null||(!native&&pending))return;
       const operation={};pending=operation;
@@ -131,16 +137,21 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
           if(current.error||!current.active||current.session_id!==id)throw new Error(current.error||'実測歩数の計測が終了しました。この走行を再開してください。');
           setState(current);callbacks.current.onNativeState(current);
         }else if(sharing){
-          const response=await client.api.running.sessions[':id'].telemetry.$post({param:{id},json:{sequence:sequence.current++,recorded_at_ms:Date.now(),source:'unavailable',steps:null,fix:fix.current}},{init:{signal:AbortSignal.timeout(8000)}});
+          const gap = webGap.current;
+          const response=await client.api.running.sessions[':id'].telemetry.$post({param:{id},json:{sequence:sequence.current++,recorded_at_ms:Date.now(),source:'unavailable',steps:null,fix:gap ? null : fix.current}},{init:{signal:AbortSignal.timeout(8000)}});
           lastPost.current=Date.now();
+          if (!final && isTemporaryRunStatus(response.status)) return;
           if(!response.ok&&((final&&(!chestSelected||courseSelected))||(courseSelected&&response.status!==429)))throw new Error('コースのオンライン照合が途切れました。再開して走行してください。');
           if(!response.ok&&response.status!==429&&!chestSelected)sharing=false;
-          if(response.ok&&!disposed){const summary=runStepSummarySchema.parse(await response.json());setState({available:false,active:true,session_id:id,summary,error:null,route:[],distance_m:0});}
+          if(response.ok&&!disposed){
+            if(webGap.current===gap)webGap.current=0;
+            const summary=runStepSummarySchema.parse(await response.json());setState({available:false,active:true,session_id:id,summary,error:null,route:[],distance_m:0});
+          }
         }
       }catch(error){
         if(native&&!snapshots.current(ticket))return;
         if(final && (!chestSelected || courseSelected))throw error;
-        if(!disposed&&!finishing.current&&(active.current||courseSelected)){
+        if(!disposed&&!finishing.current&&active.current){
           cancel();void client.api.running.sessions[':id'].$delete({param:{id}}).catch(()=>{});
           callbacks.current.onFailure(error instanceof Error?error.message:'計測が途切れました。');
         }
@@ -164,6 +175,9 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
     const timer=setInterval(()=>void sample(),active.current?3000:chestSelected?4000:courseSelected?10000:20000);void sample();
     return()=>{disposed=true;snapshots.invalidate();clearInterval(timer);document.removeEventListener('visibilitychange',visibilityChanged);if(webFinish.current===finalize)webFinish.current=null;};
   },[sessionId,isTracking,nativeActive,courseSelected,chestSelected]);
-  return{available,nativeActive,state,start,finish,cancel,restore,updateFix:(value:RunFix)=>{fix.current=value;},
+  return{available,nativeActive,state,start,finish,cancel,restore,updateFix:(value:RunFix|null)=>{
+    fix.current=value;
+    if(value===null)webGap.current++;
+  },
     resumeSequence:(value:number)=>{sequence.current=value;}};
 }

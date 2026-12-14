@@ -57,6 +57,7 @@ async function reverseGeocode(lat: number, lng: number): Promise<string> {
   const url = `https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&zoom=18&accept-language=ja`;
   try {
     const res = await fetch(url, {
+      signal: AbortSignal.timeout(3000),
       headers: {
         'User-Agent': 'PhysiProof/1.0 (taiki0814/PhysiProof)'
       }
@@ -484,6 +485,7 @@ const routes = androidApp
         const result = await db.prepare(`
           UPDATE running_sessions SET last_heartbeat_at = CURRENT_TIMESTAMP
           WHERE id = ? AND user_id = ? AND status = 'active'
+            AND julianday(last_heartbeat_at) >= julianday(CURRENT_TIMESTAMP, '-90 seconds')
         `).bind(c.req.param('id'), user.sub).run();
         if (!result.meta.changes) {
           return c.json({ error: '走行セッションが無効です。オンラインで再開してください。' }, 409);
@@ -512,13 +514,16 @@ const routes = androidApp
 
       try {
         const session = await db.prepare(`
-          SELECT activity_mode, team_id, status, course_id, chest_id FROM running_sessions
+          SELECT activity_mode, team_id, status, course_id, chest_id, distance_m, duration_sec FROM running_sessions
           WHERE id = ? AND user_id = ?
-        `).bind(sessionId, user.sub).first<{ activity_mode: 'personal' | 'team'; team_id: string | null; status: string; course_id: string | null; chest_id: string | null }>();
+        `).bind(sessionId, user.sub).first<{ activity_mode: 'personal' | 'team'; team_id: string | null; status: string; course_id: string | null; chest_id: string | null; distance_m: number; duration_sec: number }>();
         if (!session) return c.json({ error: '走行セッションが見つかりません。' }, 404);
-        if (session.chest_id && session.status === 'completed') {
-          return c.json({ success: true, activity_mode: session.activity_mode, team_id: session.team_id,
-            chest: await chestResult(db, user.sub, sessionId) });
+        const completedResponse = async () =>
+          c.json({ success: true, activity_mode: session.activity_mode, team_id: session.team_id,
+            chest: session.chest_id ? await chestResult(db, user.sub, sessionId) : null });
+        if (session.status === 'completed' &&
+          (session.chest_id || (session.distance_m === distance_m && session.duration_sec === duration_sec))) {
+          return await completedResponse();
         }
         if (session.status !== 'active') return c.json({ error: 'この走行セッションはすでに終了しています。' }, 409);
         const chestTier = session.chest_id && distance_m > 0 ? await readChestTier(db, sessionId, session.chest_id) : null;
@@ -553,10 +558,10 @@ const routes = androidApp
         ]);
 
         if (!results[0].meta.changes) {
-          if (session.chest_id && await db.prepare("SELECT id FROM running_sessions WHERE id=? AND user_id=? AND status='completed'")
-            .bind(sessionId, user.sub).first()) {
-            return c.json({ success: true, activity_mode: session.activity_mode, team_id: session.team_id,
-              chest: await chestResult(db, user.sub, sessionId) });
+          if (await db.prepare(`SELECT id FROM running_sessions WHERE id=? AND user_id=? AND status='completed'
+            AND (chest_id IS NOT NULL OR (distance_m=? AND duration_sec=?))`)
+            .bind(sessionId, user.sub, distance_m, duration_sec).first()) {
+            return await completedResponse();
           }
           return c.json({ error: '走行セッションの有効期限が切れました。オンラインで新しい走行を開始してください。' }, 409);
         }
@@ -599,6 +604,12 @@ const routes = androidApp
       const db = c.env.DB;
       const id = crypto.randomUUID();
       const newUnlocked: string[] = [];
+      if (data.user_id !== user.sub) return c.json({ error: 'ユーザー情報が一致しません。' }, 403);
+      const alreadySaved = () => c.json({ success: true, message: 'この走行の領域はすでに保存されています。' });
+      const hasClaim = () => db.prepare(`SELECT c.running_session_id FROM running_territory_claims c
+        JOIN running_sessions s ON s.id=c.running_session_id WHERE s.id=? AND s.user_id=?`)
+        .bind(data.activity_session_id, user.sub).first();
+      if (await hasClaim()) return alreadySaved();
 
       const session = await db.prepare(`
         SELECT activity_mode, team_id, distance_m, duration_sec, started_at, completed_at, battle_id
@@ -609,10 +620,6 @@ const routes = androidApp
         activity_mode: 'personal' | 'team'; team_id: string | null; distance_m: number; duration_sec: number; started_at: string; completed_at: string; battle_id: string | null;
       }>();
       if (!session) return c.json({ error: '有効なオンライン走行記録がありません。オフライン保存分は領域や対戦に加算できません。' }, 409);
-      if (await db.prepare('SELECT running_session_id FROM running_territory_claims WHERE running_session_id = ?')
-        .bind(data.activity_session_id).first()) {
-        return c.json({ error: 'この走行の領域はすでに保存されています。' }, 409);
-      }
 
       const dbUser = await db.prepare('SELECT name FROM users WHERE id = ?').bind(user.sub).first<{ name: string }>();
       const attackerName = dbUser?.name || '他のユーザー';
@@ -622,7 +629,6 @@ const routes = androidApp
       const duration = session.duration_sec || 0;
       const avgSpeed = duration > 0 ? (distance / 1000) / (duration / 3600) : 0;
 
-      if (data.user_id !== user.sub) return c.json({ error: 'ユーザー情報が一致しません。' }, 403);
       if (session.activity_mode === 'team' && !myTeamId) return c.json({ error: '走行開始時のチーム情報がありません。' }, 409);
 
       if (avgSpeed > 40) {
@@ -643,6 +649,7 @@ const routes = androidApp
           try { return c.json(await captureIsolated(db, session.battle_id, myTeamId, user.sub, data.activity_session_id, data.area_polygon)); }
           catch (error) {
             console.error('Isolated territory capture failed', error);
+            if (await hasClaim()) return alreadySaved();
             return c.json({ error: '領域を保存できませんでした。同時更新や対戦終了の可能性があります。再確認してください。' }, 409);
           }
         }
@@ -986,10 +993,7 @@ const routes = androidApp
         });
       } catch (e: any) {
         console.error('Territory save error:', e);
-        if (await db.prepare('SELECT running_session_id FROM running_territory_claims WHERE running_session_id = ?')
-          .bind(data.activity_session_id).first()) {
-          return c.json({ error: 'この走行の領域はすでに保存されています。' }, 409);
-        }
+        if (await hasClaim()) return alreadySaved();
         return c.json({ error: '領域の保存に失敗しました' }, 500);
       }
     }
