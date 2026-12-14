@@ -1073,3 +1073,9 @@ Private Drive receipt: source95fe97060e0279d6c68b42bcc6b7f5515ac537e7 (applicati
 - [x] Keep online Web run state during transient outages. Resume within the 90-second heartbeat lease, excluding disconnected displacement. Use the longest uninterrupted segment for territory.
 - [x] Preserve conflict contracts for confirmed retries. Verify 181 Worker/D1 cases, full verification 49314107869 and deployment 49314107766. Production health and the updated Pages bundle were read back. Physical Wi-Fi handoff and the original incident were not reproduced.
 - [x] Refresh six existing private Drive files and verify remote sizes and MD5. Source 7ff698d792c1553e2cd043af43eba7470739b0a0, 628 entries, 21,656,287 bytes. Prior sanitized archive and signed APK retained. ZIP MD5 bdae1a427f308669888aef0ee9896df3, SHA256 ed7e02dc5040321afa6fe69642e329d67d8b2d6abc0b5762fb1adb323c7107a4.
+
+# Android native run recovery (2026-12-15)
+
+- [x] Preserve the foreground run on short disconnects and transient requests. Pause fixes and steps until confirmed online, reset their baselines and keep territory on one continuous gap-free segment. Retry finish and expire abandoned connections.
+- [x] Verify Android API26 and API35 workflow 49317317664 and test XML for disconnect recovery, prolonged loss, finishing and screen-off tracking. Web deployment 49317317547 and validation 49317317586 passed. Physical-device Wi-Fi handoff remains unverified. Same-signature installation is pending access to the existing school signing key. Android CI debug artifact 16767867528 is for testing.
+- [x] Refresh six existing private Drive files and verify remote sizes and MD5. Source da59f35f7b9caf89f8ef3c7439e5f45252d556a9, 629 entries, 21,659,052 bytes. Prior sanitized notes and currently released 0.3.7 APK retained. ZIP MD5 cc326d762a49f2652ec845a505d44414, SHA256 9c4db7e88f5b351bf54cbf278f422334c021cbeb6dd66df7170c6288e8a18c9e.
