@@ -1067,3 +1067,9 @@ Private Drive receipt: source95fe97060e0279d6c68b42bcc6b7f5515ac537e7 (applicati
 - [x] Add 32 original recolorable pattern assets to the football category via migration 0056. Existing template and image revisions remain intact.
 - [x] Verify integration, type checks, 134 isolated Worker/D1/KV checks, deployment 48585781960 and full verification 48585782039. Production served 64 matching PNGs. The signed-in studio showed 12/12/8 choices and rendered distinct front/back textures and a second accent color. Restored the saved outfit without writing a preview design.
 - [x] Refresh and verify all six existing private Drive files. Source e01a3c448b0d31d5a4a86874afc5b5d496adf525, 625 entries, 21,648,435 bytes. Prior sanitized notes and signed APK preserved. Remote MD5 and size matched all six. ZIP MD5 b6e56214bc9c70722cf64b97ad15fab0, SHA256 db38a1b03dbbcb0af436b74eba57139bf5e415ef24aa8e27e9f9ac285043cfa1.
+
+# Web run connection and territory-save recovery (2026-12-14)
+
+- [x] Keep online Web run state during transient outages. Resume within the 90-second heartbeat lease, excluding disconnected displacement. Use the longest uninterrupted segment for territory.
+- [x] Preserve conflict contracts for confirmed retries. Verify 181 Worker/D1 cases, full verification 49314107869 and deployment 49314107766. Production health and the updated Pages bundle were read back. Physical Wi-Fi handoff and the original incident were not reproduced.
+- [x] Refresh six existing private Drive files and verify remote sizes and MD5. Source 7ff698d792c1553e2cd043af43eba7470739b0a0, 628 entries, 21,656,287 bytes. Prior sanitized archive and signed APK retained. ZIP MD5 bdae1a427f308669888aef0ee9896df3, SHA256 ed7e02dc5040321afa6fe69642e329d67d8b2d6abc0b5762fb1adb323c7107a4.
