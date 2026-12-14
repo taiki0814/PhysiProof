@@ -11,4 +11,5 @@ public final class StepAccumulator {
         return total;
     }
     public long total() { return total; }
+    void resetBaseline() { previous = -1; }
 }

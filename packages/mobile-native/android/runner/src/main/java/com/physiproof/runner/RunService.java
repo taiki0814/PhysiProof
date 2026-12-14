@@ -29,6 +29,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
     /** Instrumentation injects an in-memory transport and sensor source; never enabled by an Intent. */
     interface TestEnvironment {
         boolean online();
+        default long connectionClock(){return SystemClock.elapsedRealtime();}
         default boolean hasStepCounter(){return true;}
         void start(RunService service);
         void stop();
@@ -40,11 +41,13 @@ public final class RunService extends Service implements SensorEventListener,Loc
     }
     private static final String CANCELLED="計測を終了しました。";
     private static final String OFFLINE="オンライン計測に失敗しました。この走行は後送されません。";
+    private static final long RETRY_MS=2500, CONNECTION_LIMIT_MS=85000;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private final ExecutorService network=Executors.newSingleThreadExecutor();
     private final StepAccumulator counter=new StepAccumulator();
     private final RunFinish<JSONObject> finishReplies=new RunFinish<>();
     private final ArrayList<double[]> route=new ArrayList<>();
+    private final ArrayList<Integer> routeBreaks=new ArrayList<>();
     private String session,token;
     private long sequence=0;
     private boolean finishing=false,posting=false;
@@ -52,6 +55,9 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private volatile boolean shuttingDown=false;
     private long sendInterval=20000;
     private long lastSuccessAt=0;
+    private long lastHeartbeatAt, connectionGeneration;
+    private long resumeFixNotBeforeNanos;
+    private boolean paused;
     private long startedAt=0;
     private long startedAtWallMillis=0;
     private int claimedReservation;
@@ -64,6 +70,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private ConnectivityManager connectivity;
     private final RunNetwork<Network> runNetwork=new RunNetwork<>();
     private boolean watchingNetwork;
+    private final Runnable finishRetry=this::finishWhenReady;
     private double distance=0;
     private final Runnable notificationTick=new Runnable(){public void run(){
         if(finishing||shuttingDown)return;
@@ -74,19 +81,19 @@ public final class RunService extends Service implements SensorEventListener,Loc
         if(finishing||shuttingDown)return;
         holdCpu();
         send(false);
-        if(!shuttingDown)handler.postDelayed(this,sendInterval);
+        if(!shuttingDown){handler.removeCallbacks(this);handler.postDelayed(this,paused?RETRY_MS:sendInterval);}
     }};
     private final ConnectivityManager.NetworkCallback networkCallback=new ConnectivityManager.NetworkCallback(){
         @Override public void onAvailable(Network network){
-            if(currentTransport()==null)fail(OFFLINE);
+            connectionChanged(currentTransport()!=null);
         }
         @Override public void onCapabilitiesChanged(Network network,NetworkCapabilities capabilities){
             // Callback data identifies a loss on the current network. A stale event for the
             // previous network is harmless when the actual replacement is already validated.
-            if(runNetwork.capabilitiesChanged(network,validated(capabilities),validatedDefault())==null)fail(OFFLINE);
+            connectionChanged(runNetwork.capabilitiesChanged(network,validated(capabilities),validatedDefault())!=null);
         }
         @Override public void onLost(Network network){
-            if(runNetwork.lost(network,validatedDefault())==null)fail(OFFLINE);
+            connectionChanged(runNetwork.lost(network,validatedDefault())!=null);
         }
     };
 
@@ -100,6 +107,8 @@ public final class RunService extends Service implements SensorEventListener,Loc
                 .put("session_id",current==null||current.session==null?JSONObject.NULL:current.session)
                 .put("summary",current==null||current.summary==null?JSONObject.NULL:current.summary).put("error",lastError==null?JSONObject.NULL:lastError)
                 .put("route",points).put("distance_m",current==null?0:current.distance)
+                .put("route_breaks",current==null?new JSONArray():new JSONArray(current.routeBreaks))
+                .put("connection_paused",current!=null&&current.paused)
                 .put("elapsed_seconds",current==null?0:current.elapsedMillis()/1000)
                 .put("started_at_ms",current==null?JSONObject.NULL:current.startedAtWallMillis)
                 .put("measured_steps",current==null||!current.measuringSteps?JSONObject.NULL:current.counter.total());
@@ -118,7 +127,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private void finishWhenReady(){
         if(shuttingDown)return;
         long delay=1600-(SystemClock.elapsedRealtime()-lastSuccessAt);
-        if(posting||delay>0){handler.postDelayed(this::finishWhenReady,Math.max(200,delay));return;}
+        if(posting||delay>0){handler.removeCallbacks(finishRetry);handler.postDelayed(finishRetry,Math.max(200,delay));return;}
         send(true);
     }
     static synchronized void cancel(String session){
@@ -178,6 +187,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
         session=intent.getStringExtra("session");token=intent.getStringExtra("token");lastError=null;
         sendInterval=intent.getBooleanExtra("fast",false)?4000:20000;
         startedAt=SystemClock.elapsedRealtime();
+        lastHeartbeatAt=connectionClock();
         startedAtWallMillis=System.currentTimeMillis();
         Sensor sensor=sensors.getDefaultSensor(Sensor.TYPE_STEP_COUNTER);
         measuringSteps=testEnvironment==null?sensor!=null:testEnvironment.hasStepCounter();
@@ -219,9 +229,9 @@ public final class RunService extends Service implements SensorEventListener,Loc
         PendingIntent stop=PendingIntent.getService(this,1,new Intent(this,RunService.class).setAction("stop").putExtra("session",session),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         PendingIntent open=PendingIntent.getActivity(this,2,new Intent(this,MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP|Intent.FLAG_ACTIVITY_CLEAR_TOP),PendingIntent.FLAG_IMMUTABLE|PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder builder=new Notification.Builder(this,"run").setSmallIcon(android.R.drawable.ic_menu_mylocation)
-            .setContentTitle("foope：バックグラウンドで記録中")
+            .setContentTitle(paused?"foope：接続を再確認中":"foope：バックグラウンドで記録中")
             .setContentText(RunNotification.progress(elapsedMillis(),distance,measuringSteps?counter.total():null))
-            .setStyle(new Notification.BigTextStyle().bigText(RunNotification.progress(elapsedMillis(),distance,measuringSteps?counter.total():null)+"\n通信が途切れると停止します。タップして計測画面へ戻る。"))
+            .setStyle(new Notification.BigTextStyle().bigText(RunNotification.progress(elapsedMillis(),distance,measuringSteps?counter.total():null)+"\n通信が戻るまで位置と歩数の加算を停止します。"))
             .setContentIntent(open).setOngoing(true).setOnlyAlertOnce(true).setCategory(Notification.CATEGORY_SERVICE)
             .setVisibility(Notification.VISIBILITY_PRIVATE).setLocalOnly(true)
             .setWhen(System.currentTimeMillis()-elapsedMillis()).setUsesChronometer(true)
@@ -230,11 +240,11 @@ public final class RunService extends Service implements SensorEventListener,Loc
         return builder.build();
     }
     private void updateNotification(){((NotificationManager)getSystemService(NOTIFICATION_SERVICE)).notify(71,notification());}
-    void recordSteps(long value){if(!measuringSteps||finishing||shuttingDown)return;try{counter.accept(value);}catch(IllegalStateException error){fail(error.getMessage());}}
+    void recordSteps(long value){if(!measuringSteps||finishing||shuttingDown||!acceptInput())return;try{counter.accept(value);}catch(IllegalStateException error){fail(error.getMessage());}}
     @Override public void onSensorChanged(SensorEvent event){recordSteps((long)event.values[0]);}
     @Override public void onAccuracyChanged(Sensor sensor,int accuracy){}
     @Override public void onLocationChanged(Location location){
-        if(finishing||shuttingDown)return;
+        if(finishing||shuttingDown||!acceptInput()||location.getElapsedRealtimeNanos()<resumeFixNotBeforeNanos)return;
         if(!usable(location)){fix=null;routeFix=null;return;}
         fix=new Location(location);
         // A fresh fix after an outage cannot claim displacement across the unobserved gap.
@@ -246,6 +256,7 @@ public final class RunService extends Service implements SensorEventListener,Loc
             distance+=metres;
         }
         if(route.size()>=20000){fail("計測できる時間を超えました。一度終了して新しい走行を開始してください。");return;}
+        if(routeFix==null&&!route.isEmpty())routeBreaks.add(route.size());
         route.add(new double[]{location.getLatitude(),location.getLongitude()});routeFix=new Location(location);
     }
     private boolean usable(Location location){
@@ -279,6 +290,27 @@ public final class RunService extends Service implements SensorEventListener,Loc
         return runNetwork.observe(validatedDefault());
     }
     private boolean online(){return testEnvironment==null?currentTransport()!=null:testEnvironment.online();}
+    private long connectionClock(){return testEnvironment==null?SystemClock.elapsedRealtime():testEnvironment.connectionClock();}
+    private boolean acceptInput(){
+        if(!online())connectionChanged(false);
+        return !paused&&!shuttingDown;
+    }
+    private void connectionChanged(boolean online){
+        if(shuttingDown)return;
+        if(!online&&!paused){
+            paused=true;connectionGeneration++;fix=null;routeFix=null;counter.resetBaseline();
+            updateNotification();
+            scheduleRecovery();
+        }else if(!online&&finishing&&connectionClock()-lastHeartbeatAt>=CONNECTION_LIMIT_MS){
+            fail(OFFLINE);
+        }
+    }
+    private void scheduleRecovery(){
+        if(shuttingDown)return;
+        if(connectionClock()-lastHeartbeatAt>=CONNECTION_LIMIT_MS){fail(OFFLINE);return;}
+        if(finishing){handler.removeCallbacks(finishRetry);handler.postDelayed(finishRetry,RETRY_MS);}
+        else {handler.removeCallbacks(tick);handler.postDelayed(tick,RETRY_MS);}
+    }
     private void stopWatchingNetwork(){
         if(!watchingNetwork)return;
         watchingNetwork=false;
@@ -287,7 +319,14 @@ public final class RunService extends Service implements SensorEventListener,Loc
     private void send(boolean finalPacket){
         if(shuttingDown)return;
         if(posting&&!finalPacket)return;
-        if(!online()){fail(OFFLINE);return;}
+        if(paused&&connectionClock()-lastHeartbeatAt>=CONNECTION_LIMIT_MS){fail(OFFLINE);return;}
+        if(!online()){
+            boolean wasPaused=paused;
+            connectionChanged(false);
+            if(wasPaused&&finalPacket)scheduleRecovery();
+            return;
+        }
+        final long generation=connectionGeneration;
         JSONObject packet=new JSONObject();
         try{
             packet.put("sequence",sequence++).put("recorded_at_ms",System.currentTimeMillis())
@@ -302,11 +341,15 @@ public final class RunService extends Service implements SensorEventListener,Loc
             if(shuttingDown)return;
             try{
                 JSONObject value=request("POST","telemetry",packet.toString());
-                if(!finalPacket&&!shuttingDown)request("POST","heartbeat","{}");
+                if(!shuttingDown)request("POST","heartbeat","{}");
                 handler.post(()->{
                     if(shuttingDown)return;
-                    if(!online()){fail(OFFLINE);return;}
-                    posting=false;summary=value;lastSuccessAt=SystemClock.elapsedRealtime();
+                    posting=false;
+                    if(generation!=connectionGeneration||!online()){
+                        connectionChanged(false);scheduleRecovery();return;
+                    }
+                    if(paused)resumeFixNotBeforeNanos=SystemClock.elapsedRealtimeNanos();
+                    paused=false;summary=value;lastSuccessAt=SystemClock.elapsedRealtime();lastHeartbeatAt=connectionClock();
                     if(!finalPacket&&!finishing)updateNotification();
                     if(finalPacket){
                         shuttingDown=true;
@@ -314,7 +357,11 @@ public final class RunService extends Service implements SensorEventListener,Loc
                         shutdown();
                     }
                 });
-            }catch(Exception error){handler.post(()->fail(OFFLINE));}
+            }catch(Exception error){handler.post(()->{
+                posting=false;
+                if(shuttingDown)return;
+                if(!paused)connectionChanged(false);else scheduleRecovery();
+            });}
         });
     }
     private JSONObject request(String method,String suffix,String body)throws Exception{

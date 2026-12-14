@@ -278,6 +278,8 @@ const Dashboard: React.FC = () => {
   useEffect(()=>{void reloadCourses();},[currentUser?.uid,isTracking]);
   const motion = useRunTelemetry(runningSessionId,isTracking,state=>{
     setRoute(state.route);setCurrentDistance(state.distance_m);
+    setRouteBreaks(state.route_breaks ?? []);
+    setRunPaused(state.connection_paused ?? false);
     setCurrentSpeed(0); // Native snapshots currently expose average pace, not an instantaneous GPS speed.
     nativeElapsed.current=state.elapsed_seconds===undefined?null:{seconds:state.elapsed_seconds,receivedAt:performance.now()};
     if(state.elapsed_seconds!==undefined)setElapsedTime(state.elapsed_seconds);

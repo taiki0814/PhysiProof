@@ -795,12 +795,12 @@ export const MapView: React.FC<MapViewProps> = ({
         if (!draft) {
           try {
             const native = await finishMotionTelemetry?.() ?? null;
-            const { distance, longest } = summarizeRunRoute(recordedRoute, routeBreaks, getDistanceMeters);
+          const { distance, longest } = summarizeRunRoute(native?.route ?? recordedRoute, native?.route_breaks ?? routeBreaks, getDistanceMeters);
             const metrics = runCompletionMetrics(native,runningSessionId,{
               distance_m: distance,
               duration_sec: trackingStartTime ? Math.max(0,(Date.now()-trackingStartTime)/1000) : 0,
             });
-            draft = {...metrics, sessionId: runningSessionId, route: native?.route ?? longest, stoppedAt: Date.now()};
+          draft = {...metrics, sessionId: runningSessionId, route: longest, stoppedAt: Date.now()};
             setPendingRun(draft);
             savePendingRun(uid, draft);
             localStorage.removeItem(`physiproof_run_is_tracking_${uid}`);

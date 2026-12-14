@@ -123,6 +123,8 @@ public class RunServiceLifecycleTest {
         try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
             start(scenario);
             environment.online=false;
+            await(()->snapshot().optBoolean("connection_paused"));
+            environment.connectionClockOffset=86000;
             await(()->environment.paths.contains("DELETE"));
             await(()->!snapshot().optBoolean("active"));
             int uploads=environment.telemetry.size();
@@ -131,6 +133,49 @@ public class RunServiceLifecycleTest {
             assertFalse(snapshot().optBoolean("active"));
             assertEquals(uploads,environment.telemetry.size());
             assertEquals(1,environment.starts);
+        }
+    }
+
+    @Test public void temporaryOfflineGapPreservesRunAndExcludesGpsAndSteps()throws Exception{
+        try(ActivityScenario<MainActivity> scenario=ActivityScenario.launch(MainActivity.class)){
+            start(scenario);
+            addRunningDistance();
+            main(()->{environment.service.recordSteps(1000);environment.service.recordSteps(1010);});
+            double previousDistance=snapshot().optDouble("distance_m");
+            assertTrue(previousDistance>0);
+            environment.online=false;
+            main(()->{
+                environment.service.onLocationChanged(fix(36,140,SystemClock.elapsedRealtimeNanos()));
+                environment.service.recordSteps(1200);
+            });
+            assertTrue(snapshot().optBoolean("active"));
+            assertTrue(snapshot().optBoolean("connection_paused"));
+            assertEquals(10,snapshot().optLong("measured_steps"));
+            assertEquals(2,snapshot().optJSONArray("route").length());
+            assertFalse(environment.paths.contains("DELETE"));
+            environment.online=true;
+            await(()->!snapshot().optBoolean("connection_paused"));
+            main(()->{
+                environment.service.onLocationChanged(fix(35.01,139,SystemClock.elapsedRealtimeNanos()));
+                environment.service.recordSteps(1201);
+                environment.service.recordSteps(1204);
+            });
+            assertEquals(previousDistance,snapshot().optDouble("distance_m"),0);
+            assertEquals(13,snapshot().optLong("measured_steps"));
+            assertEquals(2,snapshot().optJSONArray("route_breaks").optInt(0));
+            assertTrue(environment.telemetry.stream().anyMatch(packet->packet.isNull("fix")));
+
+            environment.online=false;
+            AtomicReference<JSONObject> finished=new AtomicReference<>();
+            main(()->RunService.finish(true,finished::set));
+            await(()->snapshot().optBoolean("connection_paused"));
+            assertNull(finished.get());
+            environment.online=true;
+            await(()->finished.get()!=null);
+            assertTrue(finished.get().isNull("error"));
+            assertEquals(previousDistance,finished.get().optDouble("distance_m"),0);
+            assertEquals(2,finished.get().optJSONArray("route_breaks").optInt(0));
+            assertFalse(environment.paths.contains("DELETE"));
         }
     }
 
@@ -252,12 +297,14 @@ public class RunServiceLifecycleTest {
     }}
     private static final class MemoryEnvironment implements RunService.TestEnvironment{
         volatile boolean online=true;
+        volatile long connectionClockOffset;
         volatile RunService service;
         boolean hasSteps=true;
         int starts;
         final List<String> paths=new CopyOnWriteArrayList<>();
         final List<JSONObject> telemetry=new CopyOnWriteArrayList<>();
         public boolean online(){return online;}
+        public long connectionClock(){return SystemClock.elapsedRealtime()+connectionClockOffset;}
         public boolean hasStepCounter(){return hasSteps;}
         public void start(RunService service){this.service=service;starts++;}
         public void stop(){}
