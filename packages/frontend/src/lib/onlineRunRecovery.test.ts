@@ -41,6 +41,8 @@ describe('online run recovery', () => {
     expect(operation).toHaveBeenCalledTimes(2);
     await expect(requireRunSave(Response.json({error:'対戦期間が終了しました。'},{status:409}), '保存失敗'))
       .rejects.toMatchObject({message:'対戦期間が終了しました。',retryable:false});
+    await expect(requireRunSave(Response.json({already_saved:true},{status:409}), '保存失敗'))
+      .resolves.toMatchObject({status:409});
   });
 
   it('restores only the same user and session, within the retry period', () => {

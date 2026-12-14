@@ -519,8 +519,10 @@ const routes = androidApp
         `).bind(sessionId, user.sub).first<{ activity_mode: 'personal' | 'team'; team_id: string | null; status: string; course_id: string | null; chest_id: string | null; distance_m: number; duration_sec: number }>();
         if (!session) return c.json({ error: '走行セッションが見つかりません。' }, 404);
         const completedResponse = async () =>
-          c.json({ success: true, activity_mode: session.activity_mode, team_id: session.team_id,
-            chest: session.chest_id ? await chestResult(db, user.sub, sessionId) : null });
+          session.chest_id
+            ? c.json({ success: true, activity_mode: session.activity_mode, team_id: session.team_id,
+              chest: await chestResult(db, user.sub, sessionId) })
+            : c.json({ error: 'この走行セッションはすでに終了しています。', already_saved: true }, 409);
         if (session.status === 'completed' &&
           (session.chest_id || (session.distance_m === distance_m && session.duration_sec === duration_sec))) {
           return await completedResponse();
@@ -605,7 +607,7 @@ const routes = androidApp
       const id = crypto.randomUUID();
       const newUnlocked: string[] = [];
       if (data.user_id !== user.sub) return c.json({ error: 'ユーザー情報が一致しません。' }, 403);
-      const alreadySaved = () => c.json({ success: true, message: 'この走行の領域はすでに保存されています。' });
+      const alreadySaved = () => c.json({ error: 'この走行の領域はすでに保存されています。', already_saved: true }, 409);
       const hasClaim = () => db.prepare(`SELECT c.running_session_id FROM running_territory_claims c
         JOIN running_sessions s ON s.id=c.running_session_id WHERE s.id=? AND s.user_id=?`)
         .bind(data.activity_session_id, user.sub).first();

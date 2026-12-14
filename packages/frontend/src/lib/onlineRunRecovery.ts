@@ -45,6 +45,7 @@ export function isTemporaryRunStatus(status: number) {
 export async function requireRunSave<T extends Response>(response: T, fallback: string): Promise<T> {
   if (response.ok) return response;
   const body = await response.json().catch(() => null);
+  if (response.status === 409 && body?.already_saved === true) return response;
   throw new RunSaveError(
     response.status === 401 ? '再ログイン後、この走行の保存を再試行してください。'
       : typeof body?.error === 'string' ? body.error : fallback,

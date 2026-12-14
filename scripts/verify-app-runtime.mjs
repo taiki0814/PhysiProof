@@ -281,7 +281,7 @@ try {
     await verify('brief interruption keeps online session recoverable', recoveredPath + '/heartbeat', runner, 200, 'POST', {});
     const metrics = { distance_m: 200, duration_sec: 120 };
     await verify('complete after reconnect', recoveredPath + '/complete', runner, 200, 'POST', metrics);
-    await verify('same completion can recover a lost response', recoveredPath + '/complete', runner, 200, 'POST', metrics);
+    await verify('same completion can recover a lost response', recoveredPath + '/complete', runner, 409, 'POST', metrics, data=>data.already_saved===true);
     await verify('completion retry cannot replace distance', recoveredPath + '/complete', runner, 409, 'POST', { ...metrics, distance_m: 250 });
     const territory = {
       user_id: runner.userId, latitude: 35, longitude: 139, time_period: 'morning', area_sqm: 100,
@@ -289,7 +289,7 @@ try {
       activity_session_id: recovered.session_id,
     };
     await verify('territory saves after distance confirmation', '/territories', runner, 200, 'POST', territory);
-    await verify('lost territory response is recoverable without a duplicate', '/territories', runner, 200, 'POST', territory);
+    await verify('lost territory response is recoverable without a duplicate', '/territories', runner, 409, 'POST', territory, data=>data.already_saved===true);
     const claims = await db.prepare('SELECT COUNT(*) AS n FROM running_territory_claims WHERE running_session_id=?').bind(recovered.session_id).first();
     cases.push({ name: 'territory retry records exactly one claim', passed: claims.n === 1 });
     const expired = await verify('start run for expiry check', '/running/sessions', runner, 201, 'POST', { activity_mode: 'personal' });

@@ -976,6 +976,7 @@ export const MapView: React.FC<MapViewProps> = ({
 
             const res = await retryRunRequest(() => client.api.territories.$post({ json: payload },
               {init:{signal:AbortSignal.timeout(20000)}}));
+            await requireRunSave(res.clone(), '領域を保存できませんでした。');
             if (res.ok) {
               const dataJson = await res.json() as any;
               if (dataJson.newAchievements) triggerAchievementUnlock(dataJson.newAchievements);
@@ -986,13 +987,13 @@ export const MapView: React.FC<MapViewProps> = ({
               const timeLabel = timePeriod === 'morning' ? '朝' : timePeriod === 'afternoon' ? '昼' : '夜';
               const modeLabel = isLoopDetected ? '囲まれた範囲' : '通り道（幅12m）の周辺';
               alert(`ルートの記録を終了し、${modeLabel}を支配領域として保存しました！\n面積: ${calculatedArea.toFixed(2)} ㎡\n時間帯: ${timeLabel}`);
-              fetchTerritories();
-              setBattleRefresh(v => v + 1);
-              clearTrackingData();
-              onRunSaved();
             } else {
-              await requireRunSave(res, '領域を保存できませんでした。');
+              alert('この走行の領域はすでに保存されています。');
             }
+            fetchTerritories();
+            setBattleRefresh(v => v + 1);
+            clearTrackingData();
+            onRunSaved();
           } catch (e) {
             console.error('Area calculation error:', e);
             const retryable = !(e instanceof RunSaveError) || e.retryable;
