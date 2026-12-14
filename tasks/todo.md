@@ -1079,3 +1079,9 @@ Private Drive receipt: source95fe97060e0279d6c68b42bcc6b7f5515ac537e7 (applicati
 - [x] Preserve the foreground run on short disconnects and transient requests. Pause fixes and steps until confirmed online, reset their baselines and keep territory on one continuous gap-free segment. Retry finish and expire abandoned connections.
 - [x] Verify Android API26 and API35 workflow 49317317664 and test XML for disconnect recovery, prolonged loss, finishing and screen-off tracking. Web deployment 49317317547 and validation 49317317586 passed. Physical-device Wi-Fi handoff remains unverified. Same-signature installation is pending access to the existing school signing key. Android CI debug artifact 16767867528 is for testing.
 - [x] Refresh six existing private Drive files and verify remote sizes and MD5. Source da59f35f7b9caf89f8ef3c7439e5f45252d556a9, 629 entries, 21,659,052 bytes. Prior sanitized notes and currently released 0.3.7 APK retained. ZIP MD5 cc326d762a49f2652ec845a505d44414, SHA256 9c4db7e88f5b351bf54cbf278f422334c021cbeb6dd66df7170c6288e8a18c9e.
+
+# Starter territories deployment and home handoff (2026-12-15)
+
+- [x] Deploy cba2209519755c53683a8a7e434c9340fc59c675. Cloudflare deploy 49326721586 and Web/runtime verification 49326720954 succeeded.
+- [x] Verify manual drawing, random preview and publication, admin authorization, and partial/full personal territory capture. Vitest 1,420 tests and Worker/D1/KV 201 checks passed. Verified the production editor and overlay bundles, HTTP 401 for anonymous admin access, and zero published starter areas.
+- [x] Replace the six existing private Drive handoff files in place and verify folder, file IDs, sizes and MD5 for all six. ZIP 21675321 bytes, MD5 f12930561a84dbee02022ede9123b95d, SHA-256 914b6617b8517c688cde6602b0be01b5003e469a77c8a76961066a2f6a06045a.
