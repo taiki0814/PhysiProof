@@ -1085,3 +1085,10 @@ Private Drive receipt: source95fe97060e0279d6c68b42bcc6b7f5515ac537e7 (applicati
 - [x] Deploy cba2209519755c53683a8a7e434c9340fc59c675. Cloudflare deploy 49326721586 and Web/runtime verification 49326720954 succeeded.
 - [x] Verify manual drawing, random preview and publication, admin authorization, and partial/full personal territory capture. Vitest 1,420 tests and Worker/D1/KV 201 checks passed. Verified the production editor and overlay bundles, HTTP 401 for anonymous admin access, and zero published starter areas.
 - [x] Replace the six existing private Drive handoff files in place and verify folder, file IDs, sizes and MD5 for all six. ZIP 21675321 bytes, MD5 f12930561a84dbee02022ede9123b95d, SHA-256 914b6617b8517c688cde6602b0be01b5003e469a77c8a76961066a2f6a06045a.
+
+# School-PC sync and same-signature Android 0.3.8 (2026-12-15)
+
+- [x] Fetch and fast-forward dc7c4fd to bca609e; preserve unrelated untracked work. Read starter-territory and connection-recovery changes. Verify private Drive ZIP size/MD5/SHA256, CRC and all manifest entry hashes; source cba2209 contains current implementation. Its only APK remains0.3.7. No conflicting same-name sanitized chat files.
+- [x] Verify da59f35 is included and both existing signing files are present without exposing them. Increment to0.3.8/code12 for a new-source build; retain application ID and existing signing key.
+- [ ] Verify new-version CI unit/assemble, API26/35 instrumentation and Web/runtime results. Sign the resulting complete APK with the existing key and compare old/new certificates, package and versions. Physical-device update/network handoff only if available.
+- [ ] Deliver complete0.3.8APK and checksum, update release guidance and refresh existing private Drive artifacts while retaining the newer home archive.
