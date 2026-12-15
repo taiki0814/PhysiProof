@@ -5,7 +5,7 @@ import { STARTER_TERRITORY_LIMITS, STARTER_NATIONWIDE_COUNT, starterPopulateSche
 import { firebaseAuth } from '../middleware/auth';
 import { prefectureBoundaries } from '../data/prefectureBoundaries';
 import { listStarterTerritories } from '../services/starterTerritories';
-import {occupiedStarterAreas,publishStarterAreas,StarterPublishError} from '../services/starterPublication';
+import {occupiedStarterAreas,publishStarterAreas,readStarterPublicationState,StarterPublishError} from '../services/starterPublication';
 import {starterSupplements} from '../services/starterSupplements';
 import {selectStarterRoadOutlines} from '../services/starterRoadSelection';
 
@@ -37,10 +37,10 @@ export const adminStarterTerritoryRoutes = new Hono<Env>()
     const db=c.env.DB,{operation_id,prefecture}=c.req.valid('json');
     const receipt=()=>db.prepare('SELECT added_count FROM starter_population_batches WHERE operation_id=? AND prefecture_code=?').bind(operation_id,prefecture).first<{added_count:number}>();
     if(await receipt())return c.json({added:STARTER_NATIONWIDE_COUNT,already_done:true});
-    const occupied=await occupiedStarterAreas(db);
-    const {outlines}=selectStarterRoadOutlines(prefecture,STARTER_NATIONWIDE_COUNT,'medium',occupied,Math.random,await starterSupplements(db,prefecture));
+    const snapshot=await readStarterPublicationState(db);
+    const {outlines}=selectStarterRoadOutlines(prefecture,STARTER_NATIONWIDE_COUNT,'medium',snapshot.occupied,Math.random,await starterSupplements(db,prefecture));
     if(outlines.length<STARTER_NATIONWIDE_COUNT)return c.json({error:`この県で重ならない標準サイズの候補が${outlines.length}件しか見つかりません。`,retryable:false},409);
-    try{await publishStarterAreas(db,c.get('firebaseUser').sub,outlines,{operation:operation_id,prefecture});}
+    try{await publishStarterAreas(db,c.get('firebaseUser').sub,outlines,{operation:operation_id,prefecture},snapshot);}
     catch(error){
       if(await receipt())return c.json({added:STARTER_NATIONWIDE_COUNT,already_done:true});
       return c.json({error:error instanceof StarterPublishError?error.message:'追加できませんでした。再試行してください。',retryable:true},409);

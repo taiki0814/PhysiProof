@@ -45,8 +45,14 @@ export default function AdminStarterTerritories() {
         if(done.includes(pref.code))continue;
         setMessage(`${pref.name}に追加中… ${done.length} / ${prefectures.length}県完了。画面を閉じても再開できます。`);
         for(let attempt=0;;attempt++){
-          const res=await client.api.admin['starter-territories'].populate.$post({json:{operation_id:id,prefecture:pref.code}});
-          const body=await res.json();
+          if(!active.current)return;
+          const result=await client.api.admin['starter-territories'].populate.$post({json:{operation_id:id,prefecture:pref.code}})
+            .then(async res=>({res,body:await res.json()})).catch(()=>null);
+          if(!result){
+            if(attempt<2){await new Promise(resolve=>setTimeout(resolve,1500));continue;}
+            throw new Error(`${pref.name}との通信が途切れました。「全国追加を再開」で残りから続けられます。`);
+          }
+          const {res,body}=result;
           if(res.ok&&'added' in body)break;
           if('retryable' in body&&body.retryable&&attempt<2){await new Promise(resolve=>setTimeout(resolve,2000));continue;}
           throw new Error(`${pref.name}: ${'error' in body?body.error:'追加できませんでした。'}「全国追加を再開」で続けられます。`);

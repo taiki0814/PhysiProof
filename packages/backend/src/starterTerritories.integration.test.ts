@@ -4,7 +4,7 @@ import {beforeEach,afterEach,describe,it,expect} from 'vitest';
 import type {D1Database} from '@cloudflare/workers-types';
 import {starterCaptureStatements} from './services/starterTerritories';
 import {parseRegion} from './services/battleMapEngine';
-import {publishStarterAreas} from './services/starterPublication';
+import {publishStarterAreas,readStarterPublicationState} from './services/starterPublication';
 import {selectStarterRoadOutlines} from './services/starterRoadSelection';
 
 type Native={exec:(sql:string)=>void;close:()=>void;prepare:(sql:string)=>{get:(...v:unknown[])=>Record<string,unknown>|undefined;
@@ -80,10 +80,9 @@ function seed(n:number){
     native.exec("CREATE TABLE users(id TEXT PRIMARY KEY,role TEXT);INSERT INTO users VALUES('admin','admin');CREATE TABLE territories(geometry_json TEXT,area_polygon TEXT,team_id TEXT);");
     const outlines=selectStarterRoadOutlines('JP-13',20,'medium',[],()=>0.3).outlines;
     const delivery={operation:crypto.randomUUID(),prefecture:'JP-13'};
-    const racing={prepare:db.prepare,async batch(statements:any){
-      native.exec('UPDATE territory_map_revision SET revision=revision+1');return db.batch(statements);
-    }} as D1Database;
-    await expect(publishStarterAreas(racing,'admin',outlines,delivery)).rejects.toThrow();
+    const snapshot=await readStarterPublicationState(db);
+    native.exec('UPDATE territory_map_revision SET revision=revision+1');
+    await expect(publishStarterAreas(db,'admin',outlines,delivery,snapshot)).rejects.toThrow();
     expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(1);
     expect(native.prepare('SELECT COUNT(*) AS n FROM starter_population_batches').get()?.n).toBe(0);
   });
