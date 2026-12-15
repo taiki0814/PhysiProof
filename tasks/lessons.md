@@ -194,3 +194,7 @@
 ## Native distance must remain authoritative through completion (2026-12-10)
 - Failure mode: the service rejects stale GPS intervals correctly, but the screen sums drawing points again at finish, bridging those intervals and inflating saved distance. An omitted shared-schema field also silently stripped the service's monotonic elapsed seconds.
 - Prevention: return the complete validated final native snapshot, bind it to the same stopped session and save its accumulator/time. Keep browser fallback separate. Lifecycle tests must inject valid movement while hidden/screen-off and assert distance after recreation/finalization, not merely heartbeat or active state. Distinguish synthetic emulator coverage from an actual outdoor run.
+
+## Road-aligned areas need source geometry and bounded bulk writes (2026-12-15)
+- Failure mode: a valid road-adjacent centre does not make an invented22m octagon road-aligned. Increasing the preview limit while retaining one statement per shape also exhausts D1 request/binding budgets.
+- Prevention: retain public-way outlines and provenance in a bounded offline catalogue; simplify with an explicit tolerance and reject invalid outlines rather than inventing shapes. Share preview/publication/geometry limits, disclose candidate shortages and separate admin identity from player rendering. Test100-row real-Worker publication,512-row capture/update/delete with100-bind guards and stale-revision rollback. Reuse the actual non-owner renderer instead of maintaining a special operator style.

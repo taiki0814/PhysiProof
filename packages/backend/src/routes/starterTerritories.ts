@@ -1,13 +1,13 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import type { D1Database } from '@cloudflare/workers-types';
-import { publishStarterTerritoriesSchema, starterPreviewSchema, type StarterPoint } from '@my-app/shared';
+import { STARTER_TERRITORY_LIMITS, publishStarterTerritoriesSchema, starterPreviewSchema } from '@my-app/shared';
 import { firebaseAuth } from '../middleware/auth';
 import { prefectureBoundaries } from '../data/prefectureBoundaries';
-import { chooseChestPositions } from '../services/chestPlacement';
 import { parseRegion } from '../services/battleMapEngine';
-import { candidateStarterOutline, clipStarterArea, listStarterTerritories,
+import { clipStarterArea, listStarterTerritories,
   MAX_STARTER_TERRITORIES, validateStarterOutline } from '../services/starterTerritories';
+import {selectStarterRoadOutlines} from '../services/starterRoadSelection';
 
 type Env = {Bindings: {DB: D1Database}; Variables: {firebaseUser: {sub: string}}};
 
@@ -28,22 +28,12 @@ export const adminStarterTerritoryRoutes = new Hono<Env>()
   .get('/',async c=>c.json({
     territories:await listStarterTerritories(c.env.DB),
     prefectures:prefectureBoundaries.map(({code,name})=>({code,name})),
+    limits:STARTER_TERRITORY_LIMITS,
   }))
   .post('/preview',zValidator('json',starterPreviewSchema),async c=>{
-    const {prefecture,count}=c.req.valid('json');
+    const {prefecture,count,size}=c.req.valid('json');
     const occupied=await occupiedPersonalAreas(c.env.DB);
-    const outlines: StarterPoint[][]=[];
-    for(const {latitude,longitude} of chooseChestPositions(prefecture,count*4)) {
-      const outline=candidateStarterOutline(latitude,longitude);
-      try {
-        const {shape}=validateStarterOutline(outline);
-        if(occupied.some(existing=>clipStarterArea(existing,shape)!==undefined)) continue;
-        outlines.push(outline);
-        occupied.push(shape);
-        if(outlines.length===count)break;
-      }catch { /* Skip unusable candidate positions, including edges of the coastline. */ }
-    }
-    return c.json({outlines});
+    return c.json(selectStarterRoadOutlines(prefecture,count,size,occupied));
   })
   .post('/',zValidator('json',publishStarterTerritoriesSchema),async c=>{
     const db=c.env.DB, userId=c.get('firebaseUser').sub;
@@ -51,9 +41,9 @@ export const adminStarterTerritoryRoutes = new Hono<Env>()
     const world=await db.prepare('SELECT revision FROM territory_map_revision WHERE id=1').first<{revision:number}>();
     if(!world) return c.json({error:'地図の更新状態を確認できませんでした。'},503);
     const current=await listStarterTerritories(db);
-    if(current.length+outlines.length>MAX_STARTER_TERRITORIES) return c.json({error:'初期領域は全国で64件までです。'},409);
+    if(current.length+outlines.length>MAX_STARTER_TERRITORIES) return c.json({error:`初期領域は全国で${MAX_STARTER_TERRITORIES}件までです。`},409);
     const occupied=await occupiedPersonalAreas(db);
-    const inserts=[];
+    const inserts:[string,string,number][]=[];
     for(const outline of outlines) {
       let validated;
       try { validated=validateStarterOutline(outline); }
@@ -63,8 +53,7 @@ export const adminStarterTerritoryRoutes = new Hono<Env>()
         return c.json({error:'既存の個人領域や初期領域と重なっています。候補を選び直してください。'},409);
       }
       occupied.push(shape);
-      inserts.push(db.prepare('INSERT INTO starter_territories(id,geometry_json,area_sqm) VALUES(?,?,?)')
-        .bind(crypto.randomUUID(),JSON.stringify(shape.geometry),squareMetres));
+      inserts.push([crypto.randomUUID(),JSON.stringify(shape.geometry),squareMetres]);
     }
     try {
       await db.batch([
@@ -72,7 +61,11 @@ export const adminStarterTerritoryRoutes = new Hono<Env>()
           (SELECT revision FROM territory_map_revision WHERE id=1)=? AND
           EXISTS(SELECT 1 FROM users WHERE id=? AND role='admin')
           THEN revision ELSE 0 END WHERE id=1`).bind(world.revision,userId),
-        ...inserts,
+        ...Array.from({length:Math.ceil(inserts.length/30)},(_,index)=>{
+          const part=inserts.slice(index*30,index*30+30);
+          return db.prepare(`INSERT INTO starter_territories(id,geometry_json,area_sqm) VALUES ${part.map(()=>'(?,?,?)').join(',')}`)
+            .bind(...part.flat());
+        }),
       ]);
     } catch(error) {
       console.error('Starter territory publish failed',error);

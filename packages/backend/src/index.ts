@@ -1050,7 +1050,7 @@ const routes = androidApp
         const display = territories.results.map(({owner_age,...t}) => ({...t,age_band:ageBand(owner_age)}))
           .filter(t => !age_band || (t.team_id == null && t.age_band === age_band));
         const starter = scope === 'all' && !age_band ? (await listStarterTerritories(db)).map(t => ({
-          id:t.id, team_id:null, user_id:null, user_name:'運営', area_sqm:t.area_sqm, age_band:null,
+          id:t.id, team_id:null, user_id:null, user_name:'ランナー', area_sqm:t.area_sqm, age_band:null,
           geometry_json:JSON.stringify(t.geometry), captured_at:t.created_at, is_starter:true,
         })) : [];
         return c.json({ territories: [...starter, ...display] });

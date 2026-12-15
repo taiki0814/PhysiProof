@@ -301,12 +301,21 @@ try {
     await verify('anonymous callers cannot preview starter areas', starters+'/preview', null, 401, 'POST', {prefecture:'JP-13',count:2});
     await verify('admin can preview geographically dispersed starter areas', starters+'/preview', admin, 200, 'POST', {prefecture:'JP-13',count:2}, data=>data.outlines?.length===2);
     await verify('preview does not publish starter areas', starters, admin, 200, 'GET', undefined, data=>data.territories?.length===0);
+    const roadPreview=await verify('admin previews100 larger road-aligned areas',starters+'/preview',admin,200,'POST',
+      {prefecture:'JP-13',count:100,size:'medium'},data=>data.outlines?.length===100);
+    const manyStarters=await verify('admin publishes100 areas in bounded SQL batches',starters,admin,201,'POST',
+      {outlines:roadPreview.outlines},data=>data.territories?.length===100);
+    await verify('public areas use ordinary runner presentation without operator labels','/territories?scope=all',runner,200,'GET',undefined,
+      data=>data.territories.filter(t=>t.is_starter).length===100&&data.territories.filter(t=>t.is_starter).every(t=>t.user_name==='ランナー'&&t.user_id===null));
+    // Cleanup only this disposable fixture's100 generated areas, not live data.
+    await db.prepare(`DELETE FROM starter_territories WHERE id IN (${manyStarters.territories.map(()=>'?').join(',')})`)
+      .bind(...manyStarters.territories.map(t=>t.id)).run();
     const outline = [[35.685,139.752],[35.685,139.7526],[35.6856,139.7526],[35.6856,139.752]];
     await verify('crossing starter outlines are rejected',starters,admin,400,'POST',{outlines:[[outline[0],outline[2],outline[1],outline[3]]]});
     const newStarter = await verify('manual starter area is published',starters,admin,201,'POST',{outlines:[outline]},data=>data.territories?.length===1);
     const starterId = newStarter.territories[0].id;
-    await verify('starter area is labeled in personal public map', '/territories?scope=all', runner, 200, 'GET', undefined,
-      data=>data.territories.some(entry=>entry.id===starterId&&entry.is_starter&&entry.user_id===null));
+    await verify('starter area has ordinary player presentation in personal public map', '/territories?scope=all', runner, 200, 'GET', undefined,
+      data=>data.territories.some(entry=>entry.id===starterId&&entry.is_starter&&entry.user_id===null&&entry.user_name==='ランナー'));
     await verify('starter area is absent from the owner-only view', '/territories?scope=mine', runner, 200, 'GET', undefined,
       data=>data.territories.every(entry=>entry.id!==starterId));
     await verify('overlapping starter publication is rejected',starters,admin,409,'POST',{outlines:[outline]});

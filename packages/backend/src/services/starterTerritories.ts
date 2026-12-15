@@ -1,13 +1,13 @@
 import type { D1Database } from '@cloudflare/workers-types';
 import { area } from '@turf/area';
-import { territoryGeometrySchema, type StarterPoint, type StarterTerritory } from '@my-app/shared';
+import { STARTER_TERRITORY_LIMITS, territoryGeometrySchema, type StarterPoint, type StarterTerritory } from '@my-app/shared';
 import { parseRegion, subtractRegion, type Region } from './battleMapEngine';
 import { metresBetween } from './battleSpots';
 import { findPrefecture, withinPrefecture } from './prefectureSpots';
 
 type Row = { id: string; geometry_json: string; area_sqm: number; created_at: string };
 type Revision = { revision: number };
-export const MAX_STARTER_TERRITORIES = 64;
+export const MAX_STARTER_TERRITORIES = STARTER_TERRITORY_LIMITS.maxPublished;
 
 export function starterRevision(db: D1Database) {
   return db.prepare('SELECT revision FROM starter_territory_revision WHERE id=1').first<Revision>();
@@ -44,8 +44,8 @@ export function validateStarterOutline(points: StarterPoint[]) {
     }
     for (let j=i+1; j<points.length; j++) {
       const other = points[j];
-      if (metresBetween({latitude:point[0],longitude:point[1]},{latitude:other[0],longitude:other[1]})>500) {
-        throw new Error('境界の幅は500m以内にしてください。');
+      if (metresBetween({latitude:point[0],longitude:point[1]},{latitude:other[0],longitude:other[1]})>STARTER_TERRITORY_LIMITS.maxWidthM) {
+        throw new Error('境界の幅は1,500m以内にしてください。');
       }
       if (j!==i+1 && !(i===0&&j===points.length-1) && edgesCross(point,next,other,points[(j+1)%points.length])) {
         throw new Error('交差しない順番で境界を描いてください。');
@@ -54,19 +54,11 @@ export function validateStarterOutline(points: StarterPoint[]) {
   }
   const shape = parseRegion(JSON.stringify(points));
   const squareMetres = area(shape);
-  if (squareMetres<100 || squareMetres>100_000) throw new Error('面積は100〜100,000㎡にしてください。');
+  if (squareMetres<100 || squareMetres>STARTER_TERRITORY_LIMITS.maxAreaSqm) throw new Error('面積は100〜1,000,000㎡にしてください。');
   return { shape, squareMetres };
 }
 
-export function candidateStarterOutline(latitude: number, longitude: number): StarterPoint[] {
-  return Array.from({length:8}, (_, index) => {
-    const angle = Math.PI*index/4;
-    return [latitude+22*Math.sin(angle)/111195,
-      longitude+22*Math.cos(angle)/(111195*Math.cos(latitude*Math.PI/180))];
-  });
-}
-
-function bounds(shape: Region) {
+export function starterRegionBounds(shape: Region) {
   const coordinates = shape.geometry.type==='Polygon' ? shape.geometry.coordinates.flat() : shape.geometry.coordinates.flat(2);
   let west=Infinity, south=Infinity, east=-Infinity, north=-Infinity;
   for (const [lng,lat] of coordinates) {
@@ -76,7 +68,7 @@ function bounds(shape: Region) {
 }
 
 export function clipStarterArea(existing: Region, capture: Region) {
-  const a=bounds(existing), b=bounds(capture);
+  const a=starterRegionBounds(existing), b=starterRegionBounds(capture);
   if(a.west>=b.east||a.east<=b.west||a.south>=b.north||a.north<=b.south) return undefined;
   const remaining=subtractRegion(existing,capture);
   if (remaining && area(existing)-area(remaining)<0.1) return undefined;
@@ -87,14 +79,24 @@ export async function starterCaptureStatements(db: D1Database, capture: Region) 
   const revision = await starterRevision(db);
   if (!revision) throw new Error('Starter territory revision is missing');
   const patches = [guardStarterRevision(db,revision.revision)];
+  const updates:{id:string;geometry:string;area:number}[]=[],deletes:string[]=[];
   for (const entry of await listStarterTerritories(db)) {
     const remaining = clipStarterArea({type:'Feature',properties:{},geometry:entry.geometry},capture);
     if(remaining===undefined) continue;
     const squareMetres=remaining?area(remaining):0;
-    patches.push(remaining&&squareMetres>=0.1
-      ? db.prepare('UPDATE starter_territories SET geometry_json=?,area_sqm=? WHERE id=?')
-        .bind(JSON.stringify(remaining.geometry),squareMetres,entry.id)
-      : db.prepare('DELETE FROM starter_territories WHERE id=?').bind(entry.id));
+    if(remaining&&squareMetres>=0.1)updates.push({id:entry.id,geometry:JSON.stringify(remaining.geometry),area:squareMetres});
+    else deletes.push(entry.id);
+  }
+  // At most100 bindings per statement, even if one run crosses every starter area.
+  for(let i=0;i<updates.length;i+=20){
+    const part=updates.slice(i,i+20),cases=part.map(()=> 'WHEN ? THEN ?').join(' ');
+    patches.push(db.prepare(`UPDATE starter_territories SET geometry_json=CASE id ${cases} END,
+      area_sqm=CASE id ${cases} END WHERE id IN (${part.map(()=>'?').join(',')})`)
+      .bind(...part.flatMap(p=>[p.id,p.geometry]),...part.flatMap(p=>[p.id,p.area]),...part.map(p=>p.id)));
+  }
+  for(let i=0;i<deletes.length;i+=90){
+    const part=deletes.slice(i,i+90);
+    patches.push(db.prepare(`DELETE FROM starter_territories WHERE id IN (${part.map(()=>'?').join(',')})`).bind(...part));
   }
   return patches;
 }
