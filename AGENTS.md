@@ -2,15 +2,14 @@
 
 Read `.agent/rules/architecture.md`, `tasks/todo.md`, and `tasks/lessons.md` before implementation. Preserve the running game rules, privacy and the supplied icon. The user authorizes routine commit/push/deployment without asking again; paid services, payment registration and store publication are not authorized.
 
-## 学校PCでの次の作業：Android更新APK
+## Android更新APKの引き継ぎ（2026-12-15完了）
 
-学校PCでユーザーから「Android更新APKを作って」と依頼されたら、この項目を実行する。現在の配布版は0.3.7（versionCode 11）。通信切断からの復帰修正は `da59f35` に入り、本番のWeb側の対応とAndroid 8・15のエミュレーター検証は完了している。
+通信復帰修正 `da59f35` を含む0.3.8（versionCode12）を学校PCで作成済み。ビルド元は `72e7b72`。Android8・15検証に合格し、既存鍵で署名した完全版は `output/android/foope-0.3.8.apk`。署名証明書・パッケージIDは従来版と一致する。実機の上書き更新とWi-Fi／モバイル切替は未検証。詳細は `docs/android-background-and-battle-operations.md`。
 
-1. 未コミットの変更を確認し、上書きせずにGitHubの `main` を取り込む。`git merge-base --is-ancestor da59f35 HEAD` で修正が入っていることを確認する。修正を含む同一署名の配布版が既に作成済みなら、重複して作らず検証済みの成果物を案内する。
-2. 学校PCの `.android-local/foope-pilot.keystore` と `.android-local/signing.json` がそろっていることを確認する。どちらかがなければ、配布用の鍵を新規生成せず、上書き更新版の作成に必要なものを報告する。鍵やパスワードをGit、Drive、チャット、ログに出さない。
-3. `packages/mobile-native/android/runner/build.gradle` の `versionCode` を直近の配布版より大きくし、`versionName` も更新する。後続の配布がなければ0.3.8（versionCode 12）を使う。更新後のソースから `:runner:testDebugUnitTest :runner:assembleDebug` を実行し、そのAPKを `npm run android:package -- <ビルド済みAPKのパス>` で既存鍵により署名する。バージョン更新前のCI試験APKは再利用しない。
-4. `apksigner verify --verbose --print-certs` で確認し、署名証明書のSHA-256を従来配布APKと照合する。パッケージID `com.physiproof.runner` とAPK内のバージョンも照合する。実機を使える場合は既存アプリを残したまま上書きし、Wi‑Fiとモバイル通信の切替後の計測復帰、終了、距離と領域の保存を確認する。実機がない場合は未検証と記録する。
-5. 新規・上書き更新共通の完全版APKを1本と、SHA-256を既存の非公開配布先へ保存する。コードのバージョン更新と検証結果を記録し、以下の手順で引き継ぎDriveも更新する。完了後はこの「次の作業」を完了済みの記録に移す。
+- 同じ修正を含む検証済みの同一署名APKがあれば、重複して作らず既存成果物を案内する。
+- 次のネイティブ更新では現在の配布版よりversionCode/versionNameを上げ、そのソースから単体テストとassembleを行う。旧バージョンのCI試験APKを再利用しない。
+- `.android-local/foope-pilot.keystore` と `.android-local/signing.json` の両方を確認する。欠けていれば新しい配布鍵を作らず、必要なものを報告する。鍵・パスワードをGit／Drive／チャット／ログへ出さない。
+- 公式apksignerで署名、aaptでパッケージ・バージョンを照合し、新規・上書き更新共通の完全版1本とチェックサムを既存の非公開引き継ぎ先へ保存する。
 
 ## Keep the home-PC handoff current
 

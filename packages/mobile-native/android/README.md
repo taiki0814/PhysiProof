@@ -3,12 +3,16 @@
 ## APKの配布方針
 
 - 新規インストールと更新の両方に使える、単体の完全版APKを1本で渡す。過去バージョンの事前インストール、差分APK、複数の分割APKの追加操作を必要としない。今後の配布も同じ方針とする（2026-12-04ユーザー指定）。
-- 現在の `output/android/foope-0.3.6.apk` も新規・更新共通。foopeが入っていない端末にはこの1本をインストールする。既存ユーザーは同じAPKで上書き更新し、アプリの削除は不要。
+- 現在の `output/android/foope-0.3.8.apk` も新規・更新共通。foopeが入っていない端末にはこの1本をインストールする。既存ユーザーは同じAPKで上書き更新し、アプリの削除は不要。
 - Android8以上と対応WebViewが必要。Web画面・サーバー機能を利用するためインターネット接続が必要であり、APKだけでオフライン動作する構成ではない。
+
+2026-12-15：最新の完全版は **0.3.8 / versionCode12**。通信復帰修正を含み、既存0.3.7と同一署名・パッケージIDで上書きできる。SHA256 `e12d5cbf214996eadaa1b953f81c7a0a05b3c05778b30b321ddbea9ae07129e5`、5,854,660bytes。[新バージョンからのAndroid8/15検証](https://github.com/taiki0814/PhysiProof/actions/runs/49436993844)成功。実機の上書き・通信切替は未検証。詳細は `docs/android-background-and-battle-operations.md`。
+
+以下は旧版の記録。
 
 2026-12-04: 0.3.6（versionCode10）で完成した青い足跡/赤いインクのアイコンを反映。白背景とadaptive mask用の余白を付け、Android13以降のテーマアイコンにも対応する。アイコンはAPK内の素材なので、同じ署名・パッケージIDの新APKを上書き更新する。Web版のアイコン/ロゴはページ再読み込みで更新できる。原画は`packages/frontend/public/brand/foope-mark.svg`、生成は`node scripts/generate-brand-icons.mjs`。署名やGoogleログイン設定は変更しない。
 
-検証済み更新APK：`output/android/foope-0.3.6.apk`（5,833,901bytes）。SHA256 `c640211c6b368e3517e8964b174b98d6622c7019cefe15c88a23446d0ad1fcad`、署名証明書SHA256 `5b1c056c7583702e17346aa7de6f6db891ff22a5f91763f93fcc4b8a532b7fd2`（従来と同じ）。[ビルド・Android8/15起動検証](https://github.com/taiki0814/PhysiProof/actions/runs/47253342757)成功、CI成果物のハッシュを照合してから既存の配布鍵でv2/v3署名を検証した。実機での上書き更新は未確認。アプリをアンインストールせず、このAPKで更新する。
+旧配布版の検証記録：`output/android/foope-0.3.6.apk`（5,833,901bytes）。SHA256 `c640211c6b368e3517e8964b174b98d6622c7019cefe15c88a23446d0ad1fcad`、署名証明書SHA256 `5b1c056c7583702e17346aa7de6f6db891ff22a5f91763f93fcc4b8a532b7fd2`（従来と同じ）。[ビルド・Android8/15起動検証](https://github.com/taiki0814/PhysiProof/actions/runs/47253342757)成功、CI成果物のハッシュを照合してから既存の配布鍵でv2/v3署名を検証した。実機での上書き更新は未確認。アプリをアンインストールせず、このAPKで更新する。
 
 GPS走行と、対応端末の実測歩数を取得するAndroid用ホスト。既存の`app/`内のKotlin試作とは分離した`runner`モジュールをビルドする。既存試作は削除していない。iOS版は含まない。
 
@@ -28,7 +32,7 @@ gradle -p packages/mobile-native/android :runner:testDebugUnitTest :runner:assem
 
 ### インストールと更新
 
-1. 配布された `foope-0.3.6.apk`（versionCode 10）をAndroid端末へ転送し、ファイルアプリ等から開く。必要な場合は、そのファイルアプリだけ「不明なアプリのインストール」を端末で許可する。インストール後はこの許可を戻せる。端末の警告確認は本人が行う。
+1. 配布された `foope-0.3.8.apk`（versionCode 12）をAndroid端末へ転送し、ファイルアプリ等から開く。必要な場合は、そのファイルアプリだけ「不明なアプリのインストール」を端末で許可する。インストール後はこの許可を戻せる。端末の警告確認は本人が行う。
 2. foopeを開き、従来のID・パスワード、または下のGoogleログインを選択する。既存アカウント・DBはWebと共通。Chromeとはログイン状態が別。
 3. 対応したWeb画面のGoogleボタンから、Android Credential Managerの標準アカウント選択を開く。Googleの認証画面をWebView内で開かず、8桁コードの手入力も不要。新規ユーザーの表示名・年齢入力はWeb版と同じ。古いAPK・Web画面用には、Chrome等で8桁コードを承認してアプリへ戻る従来の経路も残す。
 4. 更新時は同じ署名鍵・同じパッケージIDで `versionCode` を増やしたAPKを上書きする。表示名はfoope、互換性維持のためパッケージIDは `com.physiproof.runner` を継続する。

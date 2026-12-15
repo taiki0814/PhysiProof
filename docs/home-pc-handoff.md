@@ -6,6 +6,8 @@
 
 ## 最初にすること
 
+2026-12-15更新：自宅のWeb／Android通信復帰と運営の初期領域を取り込み、同一署名の完全版 **foope-0.3.8.apk（versionCode12）** を作成した。Androidの通信復帰には0.3.8への上書き更新が必要。アプリを削除せず、新規・更新共通のAPK1本を使う。実機での上書き／通信切替確認は未実施。
+
 2026-12-10更新：バックグラウンド計測の距離を終了時にもAndroidサービスの確定値で保存し、GPS欠落区間の再加算を防ぐ。経過時間もサービスの値を表示・保存に使う。マップの計測中情報は小型化。既存の完全APK0.3.7を継続収録し、今回のWeb変更には再インストール不要。詳細と実機確認の範囲は `docs/android-background-and-battle-operations.md` を参照。
 
 1. 自宅PCへGit、Node.js 22系、Codexを用意する。
@@ -34,7 +36,7 @@ npm run dev
 
 - チャット記録：関連する5チャットのユーザー発言と最終回答を時系列で保存。取得できる全ターンをたどったが、画像本体、ツール実行ログ、思考過程、認証に関する本文は含めない。過去の回答は当時の状態であり、最新コードより優先しない。
 - 実装・設定：GitHubの `main` が正本。コード保全用のソースZIPも同梱するが、秘密設定を除いた参照用スナップショットで `.git` の履歴はない。通常の開発・プッシュはGitHubをcloneして進める。
-- APK：`foope-0.3.7.apk` とSHA256。新規と更新の両方に使える完全版1本。過去APKの事前インストールは不要。完成アイコンの反映にはこのAPKへの更新が必要。
+- APK：`foope-0.3.8.apk` とSHA256。新規・更新共通の完全版1本。過去APKの事前インストールや既存アプリの削除は不要。従来の完成アイコンとGoogleログイン設定を維持し、通信復帰修正を含む。
 - 原画：完成したアイコンのSVGとWeb用画像。原画を勝手に描き替えない。
 - 仕様・実装資料：`docs/`、`API.md`、`BATTLE_MAP_RULES.md`、`Codebase_Guide.md`、README、作業履歴。古い資料の記述は最新コードと照合する。
 - 関連するGoogle Docs等のURLを別ファイルへ収録。Drive上の元資料や、チャット添付の未取得画像をすべて複製したわけではない。
@@ -46,7 +48,7 @@ npm run dev
 - 管理画面の「支配領域マップ」で、運営の初期領域を手描きまたは都道府県別の歩行路候補から公開できる。個人マップでは黄色で表示し、通常の走行で獲得できる。詳細は `docs/starter-territories.md`。
 
 - Web版の走行中にネットワークが途切れた場合、同じ走行の記録を保持し、90秒のサーバー有効期限内に接続を再確認して再開する。通信断をまたぐ移動は距離に含めず、領域化は最長の連続計測区間を使う。終了済みのオンライン記録は同じタブから「保存を再試行」で再送できる。対戦期限とサーバー側の領域保存期限は従来どおり。
-- Androidネイティブ走行にも接続復帰を追加した。修正を既存端末で使うには、従来と同じ署名で作成した更新APKが必要。配布済み0.3.7は修正前の版。
+- Androidネイティブ走行にも接続復帰を追加した。修正を既存端末で使うには、従来と同じ署名で作成した0.3.8へ上書き更新する。0.3.7は修正前の版。
 
 2026-12-10：新しい「アイコン完成.svg」と、オリジナルの丸く太いfoopeロゴ文字をWeb／Androidへ反映。原画は`assets/brand/foope-icon-source.svg`、再生成方法は`docs/brand.md`。Android0.3.7／code11ではグラデーションを保ったadaptive／テーマ付きアイコンを使用する。以後はこちらの完成原画を維持する。
 
@@ -84,7 +86,7 @@ npm run dev
 ### Web・Android
 
 - Web：React18 / TypeScript / Vite。Backend：Hono / Cloudflare Workers。D1、KV、sharedのZodスキーマ、Hono RPC。
-- Android：`packages/mobile-native/android/runner`。パッケージID `com.physiproof.runner`。0.3.6 / versionCode10。Android8(API26)以上と対応WebView、インターネット接続が必要。
+- Android：`packages/mobile-native/android/runner`。パッケージID `com.physiproof.runner`。0.3.8 / versionCode12。Android8(API26)以上と対応WebView、インターネット接続が必要。
 - ネイティブGPS・歩数・バックグラウンド計測、FCM通知、Google Credential Managerのログインがある。Googleログインにメールや8桁コードを毎回入力させる方式へ戻さない。iPhone版は現在対象外。
 - Webの画面変更は本番反映後にアプリを開き直せば取得する。アイコン・権限・ネイティブコードを変える場合は新APKが必要。
 
