@@ -87,16 +87,21 @@ export async function starterCaptureStatements(db: D1Database, capture: Region) 
     if(remaining&&squareMetres>=0.1)updates.push({id:entry.id,geometry:JSON.stringify(remaining.geometry),area:squareMetres});
     else deletes.push(entry.id);
   }
-  // At most100 bindings per statement, even if one run crosses every starter area.
-  for(let i=0;i<updates.length;i+=20){
-    const part=updates.slice(i,i+20),cases=part.map(()=> 'WHEN ? THEN ?').join(' ');
-    patches.push(db.prepare(`UPDATE starter_territories SET geometry_json=CASE id ${cases} END,
-      area_sqm=CASE id ${cases} END WHERE id IN (${part.map(()=>'?').join(',')})`)
-      .bind(...part.flatMap(p=>[p.id,p.geometry]),...part.flatMap(p=>[p.id,p.area]),...part.map(p=>p.id)));
-  }
-  for(let i=0;i<deletes.length;i+=90){
-    const part=deletes.slice(i,i+90);
-    patches.push(db.prepare(`DELETE FROM starter_territories WHERE id IN (${part.map(()=>'?').join(',')})`).bind(...part));
-  }
+  // One JSON parameter instead of five binds per row. Bound row/byte batches
+  // keep nationwide capture within D1 request limits and value-size limits.
+  let chunk:typeof updates=[],bytes=2;
+  const flush=()=>{if(!chunk.length)return;
+    patches.push(db.prepare(`WITH patch AS (
+      SELECT json_extract(value,'$.id') AS id,json_extract(value,'$.geometry') AS geometry,
+        json_extract(value,'$.area') AS area FROM json_each(?)
+      ) UPDATE starter_territories SET geometry_json=(SELECT geometry FROM patch WHERE patch.id=starter_territories.id),
+        area_sqm=(SELECT area FROM patch WHERE patch.id=starter_territories.id)
+        WHERE id IN (SELECT id FROM patch)`).bind(JSON.stringify(chunk)));
+    chunk=[];bytes=2;
+  };
+  for(const p of updates){const size=JSON.stringify(p).length+1;
+    if(chunk.length>=128||bytes+size>256_000)flush();chunk.push(p);bytes+=size;
+  }flush();
+  if(deletes.length)patches.push(db.prepare('DELETE FROM starter_territories WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(deletes)));
   return patches;
 }

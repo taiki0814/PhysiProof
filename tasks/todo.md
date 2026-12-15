@@ -1118,3 +1118,14 @@ Private handoff receipt: source4e4a6726e63f33949c79655db1b099436e3fb8af (applica
 - [x] Record the read-only verification and refresh the existing private Drive handoff, retaining the signed complete0.3.8APK and sanitized archives. No application-code change or deployment needed; physical road access remains untested.
 
 Production-check handoff receipt: sourceca7edb4880f0fddc87d4ce831fe58f6dfd72475c,648entries/22,164,014bytes;21 sanitized archive files and verified complete0.3.8APK retained. ZIP CRC/all manifest SHA256/sensitive-source checks passed. All6 stable private Drive files replaced and remote sizes/MD5 match local; folder/sharing unchanged. ZIP MD554b1681f44bf74e2ee65fd021e00c472; SHA256f8c20aa1ada62f27cb1025626588f25bf9041e30b36d8310e3459daea4a4718a. Receipt-only commit needs no identical source package rebuild. Production admin preview and player map tabs retained for review.
+
+# Nationwide starter-area population (2026-12-15)
+
+Request: add20 additional published starter areas to each of47 prefectures (940), preserving all existing areas and player records. Supplement road candidates using real shared-node public street blocks where walking-loop coverage is insufficient. Keep generic runner presentation and game rules. Provide a resumable, idempotent per-prefecture admin operation, expand total ceiling to2048 and bound capture SQL. No paid service, Android rebuild or existing-area deletion.
+
+- [x] Obtain enough valid standard-size, non-overlapping road candidates in all47 prefectures.
+- [x] Verify max capture/publication, real Worker940-run, retry/authorization and phone UI.
+- [ ] Commit/push/deploy, execute production940 addition and verify47 receipts of20.
+- [ ] Refresh specifications and six existing private Drive artifacts with current complete0.3.8 APK.
+
+Local release checks:1433tests/79files, startup10, root/backend TypeScript and production frontend build passed. Actual Worker/D1/KV259 checks passed, including47x20 insertion, durable receipts after delete, no duplicate retry and admin authorization. KV138/R2compat138 persistence passed with no external requests. Disjoint coverage passed five seeded draws per47 prefectures;2527 supplemental road candidates from32 cached public extracts. Max generated SQL statement28,308bytes. Actual phone UI at390/320px showed no page overflow; interrupted the isolated fixture at40/47 (800) by reload, resumed to47/47 (940), and all47 visible rows said20 added. No live areas written yet; production baseline106 initial areas. Upgraded official Wrangler3.114.17 to4.67.1 (Miniflare4.20260302.0/workerd1.20260302.0) to fix the upstream x64 SQL-cache crash; full migrations now pass. Dry-run Worker gzip2716.40KiB. Existing complete signed0.3.8APK retained. Pending commit/push/deployment, production940 delivery and private handoff.

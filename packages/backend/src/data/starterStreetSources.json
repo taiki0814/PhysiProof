@@ -1,0 +1,418 @@
+[
+  {
+    "prefecture": "JP-03",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      38.906125,
+      141.11461400000002,
+      38.976124999999996,
+      141.184614
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:37:47Z",
+    "ways": 2147
+  },
+  {
+    "prefecture": "JP-05",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      39.624102,
+      140.125494,
+      39.694101999999994,
+      140.195494
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:38:45Z",
+    "ways": 2049
+  },
+  {
+    "prefecture": "JP-06",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      38.69408000000001,
+      139.79281600000002,
+      38.76408,
+      139.862816
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:38:45Z",
+    "ways": 3877
+  },
+  {
+    "prefecture": "JP-07",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      37.455951000000006,
+      139.909043,
+      37.525951,
+      139.979043
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:39:45Z",
+    "ways": 6139
+  },
+  {
+    "prefecture": "JP-08",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      36.045945,
+      140.046916,
+      36.115944999999996,
+      140.116916
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:40:51Z",
+    "ways": 5365
+  },
+  {
+    "prefecture": "JP-09",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      36.53902600000001,
+      139.85878300000002,
+      36.609026,
+      139.928783
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:44:55Z",
+    "ways": 7361
+  },
+  {
+    "prefecture": "JP-10",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      36.346536,
+      139.03618,
+      36.416535999999994,
+      139.10618
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:45:57Z",
+    "ways": 5829
+  },
+  {
+    "prefecture": "JP-15",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      37.859537,
+      139.044479,
+      37.929536999999996,
+      139.114479
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:45:57Z",
+    "ways": 6678
+  },
+  {
+    "prefecture": "JP-16",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      36.691342000000006,
+      137.107608,
+      36.761342,
+      137.177608
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:46:56Z",
+    "ways": 3815
+  },
+  {
+    "prefecture": "JP-17",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      36.547596000000006,
+      136.608563,
+      36.617596,
+      136.678563
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:48:02Z",
+    "ways": 9009
+  },
+  {
+    "prefecture": "JP-18",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      36.009269,
+      136.196447,
+      36.079269,
+      136.266447
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:48:58Z",
+    "ways": 6221
+  },
+  {
+    "prefecture": "JP-19",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      35.549380000000006,
+      138.463885,
+      35.61938,
+      138.533885
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:49:57Z",
+    "ways": 3548
+  },
+  {
+    "prefecture": "JP-21",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      35.353249000000005,
+      136.749824,
+      35.423249,
+      136.81982399999998
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:51:04Z",
+    "ways": 7121
+  },
+  {
+    "prefecture": "JP-24",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      35.027703,
+      136.650071,
+      35.097702999999996,
+      136.720071
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:51:04Z",
+    "ways": 4482
+  },
+  {
+    "prefecture": "JP-25",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      35.038120000000006,
+      135.902108,
+      35.10812,
+      135.972108
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:52:03Z",
+    "ways": 1947
+  },
+  {
+    "prefecture": "JP-29",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      34.535924,
+      135.744625,
+      34.605923999999995,
+      135.814625
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:52:47Z",
+    "ways": 4923
+  },
+  {
+    "prefecture": "JP-30",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      34.195181000000005,
+      135.151605,
+      34.265181,
+      135.22160499999998
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:53:54Z",
+    "ways": 8849
+  },
+  {
+    "prefecture": "JP-31",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      35.456174000000004,
+      134.188326,
+      35.526174,
+      134.25832599999998
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:56:08Z",
+    "ways": 5771
+  },
+  {
+    "prefecture": "JP-32",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      35.433095,
+      133.014923,
+      35.503094999999995,
+      133.084923
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:57:06Z",
+    "ways": 4119
+  },
+  {
+    "prefecture": "JP-33",
+    "endpoint": "https://overpass-api.de/api/interpreter",
+    "bbox": [
+      34.56756300000001,
+      133.729987,
+      34.637563,
+      133.799987
+    ],
+    "retrieved_date": "2026-12-15",
+    "osm_base": "2026-12-15T04:57:06Z",
+    "ways": 10243
+  },
+  {
+    "prefecture": "JP-35",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      33.88079200000001,
+      130.8873,
+      33.950792,
+      130.9573
+    ],
+    "retrieved_at": "2026-12-15T05:01:23.564497+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 2655
+  },
+  {
+    "prefecture": "JP-36",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      34.036062,
+      134.522379,
+      34.106061999999994,
+      134.592379
+    ],
+    "retrieved_at": "2026-12-15T05:01:38.118724+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 7561
+  },
+  {
+    "prefecture": "JP-37",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      34.272776,
+      133.777309,
+      34.34277599999999,
+      133.847309
+    ],
+    "retrieved_at": "2026-12-15T05:01:50.770422+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 4651
+  },
+  {
+    "prefecture": "JP-38",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      33.800261000000006,
+      132.740578,
+      33.870261,
+      132.810578
+    ],
+    "retrieved_at": "2026-12-15T05:02:07.339358+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 13609
+  },
+  {
+    "prefecture": "JP-39",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      33.521783000000006,
+      133.538091,
+      33.591783,
+      133.608091
+    ],
+    "retrieved_at": "2026-12-15T05:02:23.998969+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 9851
+  },
+  {
+    "prefecture": "JP-41",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      33.221472000000006,
+      130.290187,
+      33.291472,
+      130.360187
+    ],
+    "retrieved_at": "2026-12-15T05:03:00.628653+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 9916
+  },
+  {
+    "prefecture": "JP-42",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      33.096698,
+      129.658736,
+      33.166698,
+      129.728736
+    ],
+    "retrieved_at": "2026-12-15T05:03:11.931249+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 934
+  },
+  {
+    "prefecture": "JP-43",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      32.761846000000006,
+      130.733576,
+      32.831846,
+      130.803576
+    ],
+    "retrieved_at": "2026-12-15T05:03:26.553199+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 7618
+  },
+  {
+    "prefecture": "JP-44",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      33.165707000000005,
+      131.622489,
+      33.235707,
+      131.692489
+    ],
+    "retrieved_at": "2026-12-15T05:03:39.099919+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 3693
+  },
+  {
+    "prefecture": "JP-45",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      31.869393,
+      131.338758,
+      31.939393,
+      131.408758
+    ],
+    "retrieved_at": "2026-12-15T05:03:50.905467+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 3493
+  },
+  {
+    "prefecture": "JP-46",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      31.537968,
+      130.506653,
+      31.607968,
+      130.576653
+    ],
+    "retrieved_at": "2026-12-15T05:04:07.212849+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 14855
+  },
+  {
+    "prefecture": "JP-47",
+    "endpoint": "https://ovp.dresel.systems/api-as/interpreter",
+    "bbox": [
+      26.154943,
+      127.688866,
+      26.224943,
+      127.758866
+    ],
+    "retrieved_at": "2026-12-15T05:04:28.787354+00:00",
+    "osm_base": "2026-12-14T21:21:21Z",
+    "ways": 10639
+  }
+]

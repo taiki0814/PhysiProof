@@ -3,7 +3,7 @@ import { territoryGeometrySchema } from './team-battle.schema';
 
 export const starterPointSchema = z.tuple([z.number().min(20).max(46), z.number().min(122).max(154)]);
 const prefectureCode = z.string().regex(/^JP-(0[1-9]|[1-3][0-9]|4[0-7])$/);
-export const STARTER_TERRITORY_LIMITS = { maxPublished:512, maxCandidates:100, maxVertices:64,
+export const STARTER_TERRITORY_LIMITS = { maxPublished:2048, maxCandidates:100, maxVertices:64,
   maxWidthM:1500, maxAreaSqm:1_000_000 } as const;
 export const STARTER_AREA_SIZES = [
   {value:'medium',label:'標準（1万〜10万㎡）',min:10_000,max:100_000},
@@ -16,6 +16,8 @@ export const starterPreviewSchema = z.object({ prefecture: prefectureCode,
   size:z.enum(['medium','large','mixed']).default('medium'),
 }).strict();
 export type StarterAreaSize = z.infer<typeof starterPreviewSchema>['size'];
+export const STARTER_NATIONWIDE_COUNT = 20;
+export const starterPopulateSchema = z.object({operation_id:z.string().uuid(),prefecture:prefectureCode}).strict();
 export const publishStarterTerritoriesSchema = z.object({ outlines: z.array(starterOutlineSchema).min(1).max(STARTER_TERRITORY_LIMITS.maxCandidates) }).strict();
 export const starterTerritorySchema = z.object({
   id: z.string().uuid(),

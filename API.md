@@ -960,3 +960,18 @@ GPSによるトラッキングデータに基づき、新規の支配領域（�
 # 2026-12-10 宝箱・対戦設定の追加
 
 `GET/PUT /api/admin/chest-placement`、`GET /api/teams/battle-options`、`POST /api/teams/chest-region`、`GET /api/teams/opponents`、`GET /api/battle-maps/:id/chests`を追加。申込の`chests_enabled`・`chest_buff_ids`、概要の`chest_rules`、得点の`chest_bonus_points`、終了結果の`battle_buff`に対応。認証・権限・制限・設定固定・互換性は [宝箱と対戦の仕様](docs/battle-treasure-chests.md) を参照。
+
+## 運営の初期領域・全国追加 API（2026-12-15）
+
+すべて通常の認証に加えサーバーで管理者ロールを確認する。
+
+|Method|Endpoint|用途|
+|---|---|---|
+|GET|`/api/admin/starter-territories`|公開領域・47都道府県・共通制限一覧|
+|POST|`/api/admin/starter-territories/preview`|`prefecture`, `count`(1〜100), `size`で道路候補抽選|
+|POST|`/api/admin/starter-territories`|`outlines`で1〜100件公開|
+|DELETE|`/api/admin/starter-territories/{id}`|指定した初期領域だけ削除|
+|GET|`/api/admin/starter-territories/population/{operation_id}`|全国追加の県別完了記録取得|
+|POST|`/api/admin/starter-territories/populate`|`operation_id`(UUID), `prefecture`(JP-01〜47)で20件追加|
+
+全国追加は成功時200で `added:20, already_done:false` を返す。同じ操作ID・県の再送は新規追加せず `already_done:true`。409で `retryable:true` なら競合後に再試行し、`false` なら候補不足。県内の20件と完了記録は同時に確定する。全国公開上限は2,048件。ユーザーの獲得済み領域や既存初期領域に重なる追加は拒否する。公開マップでは従来どおり通常の他プレイヤー領域として表示し、管理者情報や追加記録は公開しない。

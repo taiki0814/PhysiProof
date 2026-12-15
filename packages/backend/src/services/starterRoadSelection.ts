@@ -5,10 +5,10 @@ import {clipStarterArea,starterRegionBounds} from './starterTerritories';
 
 /** Actual closed walking-path geometry, distributed over occupied 8km cells.
  * No run coordinates, provider calls, invented buffers or circular fallback. */
-export function selectStarterRoadOutlines(code:string,count:number,size:StarterAreaSize,occupied:Region[],random=Math.random){
+export function selectStarterRoadOutlines(code:string,count:number,size:StarterAreaSize,occupied:Region[],random=Math.random,supplements:StarterRoadLoop[]=[]){
   const range=STARTER_AREA_SIZES.find(s=>s.value===size)!;
   const groups=new Map<string,StarterRoadLoop[]>();
-  const available=(starterRoadLoops[code]??[]).filter(p=>p[1]>=range.min&&p[1]<=range.max);
+  const available=[...(starterRoadLoops[code]??[]),...supplements].filter(p=>p[1]>=range.min&&p[1]<=range.max);
   for(const p of available){
     const key=Math.floor(p[2]*111195/8000)+','+Math.floor(p[3]*91000/8000);
     const pool=groups.get(key)??[];pool.push(p);groups.set(key,pool);

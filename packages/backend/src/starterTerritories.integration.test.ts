@@ -4,6 +4,8 @@ import {beforeEach,afterEach,describe,it,expect} from 'vitest';
 import type {D1Database} from '@cloudflare/workers-types';
 import {starterCaptureStatements} from './services/starterTerritories';
 import {parseRegion} from './services/battleMapEngine';
+import {publishStarterAreas} from './services/starterPublication';
+import {selectStarterRoadOutlines} from './services/starterRoadSelection';
 
 type Native={exec:(sql:string)=>void;close:()=>void;prepare:(sql:string)=>{get:(...v:unknown[])=>Record<string,unknown>|undefined;
   all:(...v:unknown[])=>Record<string,unknown>[];run:(...v:unknown[])=>{changes:number}}};
@@ -35,20 +37,21 @@ function seed(n:number){
     native.exec('CREATE TABLE territory_map_revision(id INTEGER PRIMARY KEY,revision INTEGER);INSERT INTO territory_map_revision VALUES(1,1);');
     native.exec(migration('0057_add_starter_territories.sql'));seed(1);
     native.exec(migration('0058_expand_starter_territory_limit.sql'));
+    native.exec(migration('0059_nationwide_starter_population.sql'));
   });
   afterEach(()=>native.close());
-  it('preserves the old record and enforces512 even for direct SQL writes',()=>{
+  it('preserves the old record and enforces2048 even for direct SQL writes',()=>{
     expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(1);
-    seed(511);expect(()=>seed(1)).toThrow('starter territory limit');
-    expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(512);
+    seed(2047);expect(()=>seed(1)).toThrow('starter territory limit');
+    expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(2048);
   });
-  it('partially captures512 records with bounded statements/bindings, then deletes all remainders',async()=>{
-    seed(511);
+  it('partially captures2048 records with bounded statements/bindings, then deletes all remainders',async()=>{
+    seed(2047);
     const half=parseRegion(JSON.stringify([[35,139],[35,139.0002],[35.0005,139.0002],[35.0005,139]]));
     const partial=await starterCaptureStatements(db,half);
-    expect(partial.length).toBeLessThanOrEqual(27);await db.batch(partial);
+    expect(partial.length).toBeLessThanOrEqual(20);await db.batch(partial);
     const rows=native.prepare('SELECT area_sqm FROM starter_territories').all();
-    expect(rows).toHaveLength(512);expect(rows.every(r=>Number(r.area_sqm)>0&&Number(r.area_sqm)<2000)).toBe(true);
+    expect(rows).toHaveLength(2048);expect(rows.every(r=>Number(r.area_sqm)>0&&Number(r.area_sqm)<2000)).toBe(true);
     const all=await starterCaptureStatements(db,shape);expect(all.length).toBeLessThanOrEqual(7);await db.batch(all);
     expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(0);
     expect(maxBinds).toBeLessThanOrEqual(100);
@@ -58,5 +61,30 @@ function seed(n:number){
     native.exec("UPDATE starter_territories SET created_at='2026-12-15 00:00:00'");
     await expect(db.batch(patches)).rejects.toThrow();
     expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(31);
+  });
+  it('publishes exactly20 with a durable receipt, atomically rejecting retries',async()=>{
+    native.exec("CREATE TABLE users(id TEXT PRIMARY KEY,role TEXT);INSERT INTO users VALUES('admin','admin');CREATE TABLE territories(geometry_json TEXT,area_polygon TEXT,team_id TEXT);");
+    const outlines=selectStarterRoadOutlines('JP-13',20,'medium',[],()=>0.25).outlines;
+    expect(outlines).toHaveLength(20);
+    const delivery={operation:crypto.randomUUID(),prefecture:'JP-13'};
+    await publishStarterAreas(db,'admin',outlines,delivery);
+    expect(native.prepare('SELECT added_count FROM starter_population_batches').get()?.added_count).toBe(20);
+    expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(21);
+    // Delete this disposable fixture's areas to prove the receipt survives capture.
+    native.exec('DELETE FROM starter_territories');
+    await expect(publishStarterAreas(db,'admin',outlines,delivery)).rejects.toThrow();
+    expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(0);
+    expect(maxBinds).toBeLessThanOrEqual(100);
+  });
+  it('rolls back all publication rows if the map changes before the transaction',async()=>{
+    native.exec("CREATE TABLE users(id TEXT PRIMARY KEY,role TEXT);INSERT INTO users VALUES('admin','admin');CREATE TABLE territories(geometry_json TEXT,area_polygon TEXT,team_id TEXT);");
+    const outlines=selectStarterRoadOutlines('JP-13',20,'medium',[],()=>0.3).outlines;
+    const delivery={operation:crypto.randomUUID(),prefecture:'JP-13'};
+    const racing={prepare:db.prepare,async batch(statements:any){
+      native.exec('UPDATE territory_map_revision SET revision=revision+1');return db.batch(statements);
+    }} as D1Database;
+    await expect(publishStarterAreas(racing,'admin',outlines,delivery)).rejects.toThrow();
+    expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(1);
+    expect(native.prepare('SELECT COUNT(*) AS n FROM starter_population_batches').get()?.n).toBe(0);
   });
 });

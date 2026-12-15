@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
-import {STARTER_AREA_SIZES,STARTER_TERRITORY_LIMITS,type StarterAreaSize,type StarterPoint,type StarterTerritory} from '@my-app/shared';
+import {STARTER_AREA_SIZES,STARTER_NATIONWIDE_COUNT,STARTER_TERRITORY_LIMITS,type StarterAreaSize,type StarterPoint,type StarterTerritory} from '@my-app/shared';
 import {area} from '@turf/area';
 import {polygon} from '@turf/helpers';
 import client from '../lib/hc';
@@ -11,6 +11,8 @@ const publishedStyle = { color:'#fbc453', weight:2, fillOpacity:.22 };
 
 export default function AdminStarterTerritories() {
   const canvas = useRef<HTMLDivElement>(null);
+  const active = useRef(true);
+  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
   const [map,setMap] = useState<L.Map>();
   const [basemap,setBasemap] = useState<AdminBasemapStatus>('loading');
   const [draft,setDraft] = useState<StarterPoint[]>([]);
@@ -22,6 +24,39 @@ export default function AdminStarterTerritories() {
   const [size,setSize] = useState<StarterAreaSize>('medium');
   const [busy,setBusy] = useState(false);
   const [message,setMessage] = useState('');
+  const [operation,setOperation] = useState(()=>localStorage.getItem('foope-starter-population')??'');
+  const [completed,setCompleted] = useState<string[]>([]);
+
+  async function populationStatus(id:string) {
+    const res=await client.api.admin['starter-territories'].population[':id'].$get({param:{id}});
+    if(!res.ok)throw new Error('全国追加の進行状況を確認できませんでした。');
+    const data=await res.json();
+    const done=data.completed.map(row=>row.prefecture_code);
+    setCompleted(done);return done;
+  }
+
+  async function populateNationwide() {
+    await perform(async()=>{
+      const id=operation||crypto.randomUUID();
+      localStorage.setItem('foope-starter-population',id);setOperation(id);
+      const done=await populationStatus(id);
+      for(const pref of prefectures){
+        if(!active.current)return;
+        if(done.includes(pref.code))continue;
+        setMessage(`${pref.name}に追加中… ${done.length} / ${prefectures.length}県完了。画面を閉じても再開できます。`);
+        for(let attempt=0;;attempt++){
+          const res=await client.api.admin['starter-territories'].populate.$post({json:{operation_id:id,prefecture:pref.code}});
+          const body=await res.json();
+          if(res.ok&&'added' in body)break;
+          if('retryable' in body&&body.retryable&&attempt<2){await new Promise(resolve=>setTimeout(resolve,2000));continue;}
+          throw new Error(`${pref.name}: ${'error' in body?body.error:'追加できませんでした。'}「全国追加を再開」で続けられます。`);
+        }
+        done.push(pref.code);setCompleted([...done]);
+      }
+      await load();
+      setMessage(`全国${prefectures.length}都道府県に${STARTER_NATIONWIDE_COUNT}件ずつ、計${prefectures.length*STARTER_NATIONWIDE_COUNT}件を追加しました。`);
+    });
+  }
 
   async function perform(action:()=>Promise<void>) {
     setBusy(true);
@@ -38,7 +73,7 @@ export default function AdminStarterTerritories() {
     setPublished(data.territories);
     setPrefectures(data.prefectures);
   }
-  useEffect(()=>{void perform(load);},[]);
+  useEffect(()=>{void perform(async()=>{await load();if(operation)await populationStatus(operation);});},[]);
 
   useEffect(()=>{
     if(!canvas.current)return;
@@ -116,6 +151,18 @@ export default function AdminStarterTerritories() {
     <h2 id="starter-area-title">運営の初期領域</h2>
     <p>公開歩行路・ランニングコースの実際の輪郭から抽選します。手描きも可能です。水色は公開前、黄色は公開中です。</p>
     <p>一度に{STARTER_TERRITORY_LIMITS.maxCandidates}件まで抽選・公開できます。全国の公開枠：{published.length} / {STARTER_TERRITORY_LIMITS.maxPublished}件（残り{remaining}件）</p>
+    <div style={{padding:12,border:'1px solid #526775',borderRadius:8,marginBottom:16}}>
+      <h3>全国にまとめて追加</h3>
+      <p>47都道府県に標準サイズを20件ずつ、合計940件追加します。既存の領域は残します。同じ処理を再開しても二重には追加されません。</p>
+      <button type="button" disabled={busy||!prefectures.length||completed.length===prefectures.length||remaining<(prefectures.length-completed.length)*STARTER_NATIONWIDE_COUNT}
+        onClick={()=>void populateNationwide()}>{completed.length===prefectures.length&&prefectures.length?'全国追加は完了しています':operation?'全国追加を再開':'全国47都道府県に20件ずつ追加'}</button>
+      {operation&&<p role="status">{completed.length} / 47県完了（{completed.length*STARTER_NATIONWIDE_COUNT}件）</p>}
+      {operation&&<details><summary>都道府県ごとの追加状況</summary>
+        <ul aria-label="全国追加の県別状況" style={{display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(130px,1fr))',gap:8,paddingLeft:20}}>
+          {prefectures.map(pref=><li key={pref.code}>{pref.name}：{completed.includes(pref.code)?`${STARTER_NATIONWIDE_COUNT}件追加済み`:'未完了'}</li>)}
+        </ul>
+      </details>}
+    </div>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',alignItems:'end',marginBottom:12}}>
       <label>都道府県 <select value={prefecture} onChange={e=>{setPrefecture(e.target.value);setSuggestions([]);setMessage('');}} disabled={busy}>
         <option value="">選択してください</option>{prefectures.map(item=><option key={item.code} value={item.code}>{item.name}</option>)}

@@ -310,6 +310,23 @@ try {
     // Cleanup only this disposable fixture's100 generated areas, not live data.
     await db.prepare(`DELETE FROM starter_territories WHERE id IN (${manyStarters.territories.map(()=>'?').join(',')})`)
       .bind(...manyStarters.territories.map(t=>t.id)).run();
+    const operation=randomUUID();
+    await verify('ordinary users cannot populate nationwide',starters+'/populate',runner,403,'POST',{operation_id:operation,prefecture:'JP-06'});
+    await verify('population receipts require admin',starters+'/population/'+operation,runner,403);
+    await verify('population input is validated',starters+'/populate',admin,400,'POST',{operation_id:'invalid',prefecture:'JP-06'});
+    for(let code=1;code<=47;code++){
+      const prefecture='JP-'+String(code).padStart(2,'0');
+      await verify('nationwide adds20 '+prefecture,starters+'/populate',admin,200,'POST',{operation_id:operation,prefecture},data=>data.added===20&&!data.already_done);
+    }
+    await verify('nationwide receipts cover47 prefectures',starters+'/population/'+operation,admin,200,'GET',undefined,
+      data=>data.completed.length===47&&data.completed.every(row=>row.added_count===20));
+    await verify('lost-response retry does not add another20',starters+'/populate',admin,200,'POST',{operation_id:operation,prefecture:'JP-06'},data=>data.already_done&&data.added===20);
+    const population=await db.prepare('SELECT COUNT(*) AS n FROM starter_territories').first();
+    cases.push({name:'nationwide publishes exactly940',passed:population.n===940});
+    await db.prepare('DELETE FROM starter_territories').run(); // disposable fixture only
+    await verify('captured/deleted areas are not respawned on retry',starters+'/populate',admin,200,'POST',{operation_id:operation,prefecture:'JP-06'},data=>data.already_done);
+    const afterReplay=await db.prepare('SELECT COUNT(*) AS n FROM starter_territories').first();
+    cases.push({name:'durable receipt survives area deletion',passed:afterReplay.n===0});
     const outline = [[35.685,139.752],[35.685,139.7526],[35.6856,139.7526],[35.6856,139.752]];
     await verify('crossing starter outlines are rejected',starters,admin,400,'POST',{outlines:[[outline[0],outline[2],outline[1],outline[3]]]});
     const newStarter = await verify('manual starter area is published',starters,admin,201,'POST',{outlines:[outline]},data=>data.territories?.length===1);

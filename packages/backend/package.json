@@ -20,6 +20,6 @@
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20240529.0",
     "vitest": "^1.6.0",
-    "wrangler": "^3.57.2"
+    "wrangler": "4.67.1"
   }
 }
