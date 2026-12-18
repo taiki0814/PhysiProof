@@ -76,7 +76,7 @@ try{
     return response.ok&&response.headers.get('content-type')==='image/png'&&bytes.byteLength>24&&
       bytes.getUint32(0)===0x89504e47 ? [bytes.getUint32(16),bytes.getUint32(20)].join('x') : '';
   };
-  for(const [category,total] of [['foope コレクション',16],['サッカー',32]]) {
+  for(const [category,total] of [['foope コレクション',22],['サッカー',32],['サッカー新作',32]]) {
     const assetIds=new Set();
     for(let page=1;page<=Math.ceil(total/24);page++) {
       const query='?kind=pattern&category='+encodeURIComponent(category)+'&limit=24&page='+page;
@@ -90,10 +90,24 @@ try{
         assetIds.add(asset.id);
         const full=await request(asset.image_path.slice(4),{proof:false,identity:false});
         const thumbnail=await request(asset.thumbnail_path.slice(4),{proof:false,identity:false});
-        check(await dimensions(full)==='864x960'&&await dimensions(thumbnail)==='216x240',asset.name+' exposes both PNG sizes');
+        const field=asset.id.startsWith('studio-field-pattern-');
+        check(await dimensions(full)===(field?'288x320':'864x960')&&
+          await dimensions(thumbnail)===(field?'108x120':'216x240'),asset.name+' exposes both PNG sizes');
       }
     }
     check(assetIds.size===total,category+' contains every distinct asset across pages');
+  }
+  const emblemsQuery='?kind=emblem&category='+encodeURIComponent('オリジナル')+'&limit=24';
+  const emblems=await(await request('/admin/uniform-assets'+emblemsQuery)).json();
+  const memberEmblems=await(await request('/uniform-assets'+emblemsQuery,{proof:false})).json();
+  check(emblems.total===24&&new Set(emblems.items.map(item=>item.id)).size===24&&emblems.items.every(item=>
+    item.id.startsWith('studio-field-emblem-')&&item.kind==='emblem'&&item.status==='published'&&item.color_mode==='original'),
+    'The administrator listing contains all 24 original emblems');
+  check(JSON.stringify(memberEmblems.items)===JSON.stringify(emblems.items),'Original emblems are selectable without administrator proof');
+  for(const emblem of emblems.items){
+    const full=await request(emblem.image_path.slice(4),{proof:false,identity:false});
+    const thumbnail=await request(emblem.thumbnail_path.slice(4),{proof:false,identity:false});
+    check(await dimensions(full)==='128x128'&&await dimensions(thumbnail)==='108x108',emblem.name+' exposes both PNG sizes');
   }
   check(catalog.storage_ready===true&&catalog.storage.provider===provider,'Runtime must have an actual '+provider+' binding');
   response=await request('/admin/uniform-assets',{method:'POST',body:payload});
