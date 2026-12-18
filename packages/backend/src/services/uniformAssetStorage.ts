@@ -113,9 +113,12 @@ export async function validateUniformPng(dataUrl: string, maxDimension: number, 
   } catch { try { await input.cancel(); } catch {} bad(); }
   return { bytes, width, height };
 }
-export async function storageObject(env: UniformStorageBindings, key: string | null, type: string) {
+export async function storageObject(env: UniformStorageBindings & {DB?: D1Database}, key: string | null, type: string) {
   if (!key) throw new UniformAssetError('素材画像が見つかりません。', 404);
-  const bundledImage = type === 'image/png' && Object.hasOwn(bundledUniformImages, key) ? bundledUniformImages[key] : undefined;
+  const catalogImage = type === 'image/png' && key.startsWith('uniform-field-v1/')
+    ? await env.DB?.prepare('SELECT png_base64 FROM uniform_field_images WHERE image_key=?').bind(key).first<{png_base64:string}>()
+    : undefined;
+  const bundledImage = catalogImage?.png_base64 ?? (type === 'image/png' && Object.hasOwn(bundledUniformImages, key) ? bundledUniformImages[key] : undefined);
   const body = bundledImage
     ? Uint8Array.from(atob(bundledImage), character => character.charCodeAt(0))
     : await getStorageBody(env,key);

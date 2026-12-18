@@ -6,7 +6,8 @@
 .pp-studio-catalog {display:grid;grid-template-columns:repeat(auto-fill,minmax(115px,1fr));gap:10px;margin:12px 0}
 .pp-studio-catalog button {min-width:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;padding:10px;border:1px solid #66708a;border-radius:12px;background:var(--bg-secondary,#182139);color:inherit;overflow:hidden}
 .pp-studio-catalog button[aria-pressed=true] {border:2px solid #baff32}
-.pp-studio-catalog img {width:100%;height:90px;object-fit:contain}
+.pp-asset-thumbnail {width:100%;height:96px;display:grid;place-items:center;border:1px solid #8591a5;border-radius:8px;overflow:hidden;background:repeating-conic-gradient(#e8eef7 0% 25%,#c6d1e0 0% 50%) 0 / 22px 22px}
+.pp-studio-catalog .pp-asset-thumbnail img {display:block;width:100%;height:100%;min-height:0;object-fit:contain;filter:drop-shadow(0 0 1px #ffffff) drop-shadow(0 1px 1px #233044)}
 .pp-studio-catalog span,.pp-studio-catalog small {max-width:100%;overflow-wrap:anywhere}
 .pp-studio-search {display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .pp-studio-search>* {flex:1 1 160px;min-width:0}

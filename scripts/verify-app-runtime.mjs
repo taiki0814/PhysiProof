@@ -98,6 +98,29 @@ try {
     '/running/external', '/auth/google/config', '/schedules']) {
     await verify('member read ' + path, path, runner);
   }
+  await verify('field pattern collection includes 32 designs', '/uniform-assets?kind=pattern&category='+encodeURIComponent('サッカー新作'), runner, 200, 'GET', undefined, d=>d.total===32);
+  await verify('field emblem collection includes 24 marks', '/uniform-assets?kind=emblem&category='+encodeURIComponent('オリジナル'), runner, 200, 'GET', undefined, d=>d.total===24 && d.items.some(a=>a.id.startsWith('studio-field-emblem-')));
+  await verify('retired basic pattern remains available as a published asset', '/uniform-assets/studio-field-pattern-velocity/versions/1', runner, 200, 'GET', undefined, d=>d.asset.color_mode==='tint');
+  await verify('12 football-inspired templates are editable and published', '/uniforms/templates?category='+encodeURIComponent('サッカー着想'), runner, 200, 'GET', undefined, d=>d.total===12 && d.templates.every(t=>t.design.front_pattern.id.startsWith('studio-field-pattern-')&&t.design.emblem==='none'));
+  await verify('32 football templates use catalog patterns and original marks', '/uniforms/templates?category='+encodeURIComponent('サッカーユニフォーム'), runner, 200, 'GET', undefined, d=>d.total===32 && d.templates.some(t=>t.design.emblem.id?.startsWith('studio-field-emblem-')));
+  for (const [id,size,width,height] of [
+    ['studio-field-pattern-paper-crane','full',288,320],
+    ['studio-field-pattern-paper-crane','thumbnail',108,120],
+    ['studio-field-emblem-heron-shield','full',128,128],
+    ['studio-field-emblem-heron-shield','thumbnail',108,108],
+  ]) {
+    const response = await runtime.dispatchFetch('http://foope-qa.invalid/api/uniform-assets/'+id+'/versions/1/image/'+size);
+    const png=Buffer.from(await response.arrayBuffer());
+    const passed=response.status===200 && response.headers.get('content-type')==='image/png' &&
+      png.length>24 && png.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10])) &&
+      png.readUInt32BE(16)===width && png.readUInt32BE(20)===height;
+    cases.push({name:id+' '+size+' is a PNG at the expected size',passed,status:response.status});
+  }
+  const fieldDesign = await db.prepare("SELECT design_json FROM uniform_templates WHERE id='studio-field-kit-wave-fan'").first();
+  const fieldKit = JSON.parse(fieldDesign.design_json);
+  await verify('field kit pattern and emblem save together', '/uniforms/personal', runner, 200, 'PUT', {design:fieldKit,revision:0});
+  await verify('saved field kit retains its selected pattern and emblem versions', '/uniforms/me', runner, 200, 'GET', undefined,
+    d=>d.uniforms?.personal.design.front_pattern.id===fieldKit.front_pattern.id && d.uniforms?.personal.design.emblem.id===fieldKit.emblem.id);
   const externalNow=Date.now(),fileRun={source_id:'file.runkeeper',record_id:'synthetic-csv-run',started_at_ms:externalNow-7200000,ended_at_ms:externalNow-5400000,distance_m:5000};
   const csvPayload=(revision,records=[fileRun])=>({provider:'runkeeper_csv',revision,records});
   await verify('anonymous CSV denied','/running/external/import',null,401,'PUT',csvPayload(0));

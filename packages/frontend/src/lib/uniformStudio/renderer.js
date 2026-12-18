@@ -542,7 +542,7 @@ const UniformStudioRenderer = (() => {
       </g>`;
   }
 
-  return Object.freeze({ viewBox: VIEW_BOX, render });
+  return Object.freeze({ viewBox: VIEW_BOX, render, renderPatternArtwork: (kind, accent) => renderPattern(kind, accent, undefined, "catalog") });
 })();
 
 export default UniformStudioRenderer;
