@@ -1142,3 +1142,6 @@ Private Drive final receipt: source756c73ed456f6656a2079b3abea67b84b6a62f42 (app
 - [x] Index starter extents and skip non-overlapping ordinary territory updates.
 - [x] Compare 1,207 isolated HTTP requests before and after. National map 100-way p95 6097→2661 ms; separate claims 50-way 4063→499 ms; same-location claims 25-way 2832→335 ms.
 - [x] Typecheck, 1,434 Vitest tests and 261 local Worker checks passed. Comparison in docs/territory-performance.md.
+
+Deployment 50319700473 and CI verification 50319700601 succeeded for 80e8b84. Production health and map HTTP 200, ETag HTTP 304, 1,046 starter areas / 1,061 total. No production stress writes.
+Private Drive handoff 6/6 replaced in place and verified by stable ID, parent, size and MD5. ZIP 22677672 bytes, MD5 15de017227aadd6c4133d9c661a00745, SHA-256 5bc2276133ab2b55d4436722c17b840a36cb9db7fe94145fdc9d7c513574853c. All 22 previous archive files preserved, and signed APK 0.3.8 reused.
