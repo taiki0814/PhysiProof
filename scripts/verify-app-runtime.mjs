@@ -335,6 +335,11 @@ try {
       data=>data.territories.some(entry=>entry.id===starterId&&entry.is_starter&&entry.user_id===null&&entry.user_name==='ランナー'));
     await verify('starter area is absent from the owner-only view', '/territories?scope=mine', runner, 200, 'GET', undefined,
       data=>data.territories.every(entry=>entry.id!==starterId));
+    const publicWorld = await request('/territories?scope=all',runner);
+    const cacheTag = publicWorld.response.headers.get('etag');
+    assert.ok(cacheTag);
+    const unchangedWorld = await request('/territories?scope=all',null,'GET',undefined,{'If-None-Match':cacheTag});
+    cases.push({name:'repeated unfiltered world supports conditional reads',passed:unchangedWorld.status===304});
     await verify('overlapping starter publication is rejected',starters,admin,409,'POST',{outlines:[outline]});
     await verify('ordinary user cannot delete a starter area',starters+'/'+starterId,runner,403,'DELETE');
     const beforeCapture = await db.prepare("SELECT area_sqm FROM starter_territories WHERE id=?").bind(starterId).first();
@@ -350,6 +355,9 @@ try {
     const afterCapture = await db.prepare("SELECT area_sqm FROM starter_territories WHERE id=?").bind(starterId).first();
     cases.push({name:'partial claim subtracts captured area',passed:afterCapture?.area_sqm>0&&afterCapture?.area_sqm<beforeCapture.area_sqm});
     await captureStarter('remaining starter capture',outline);
+    const refreshedWorld = await request('/territories?scope=all',null,'GET',undefined,{'If-None-Match':cacheTag});
+    cases.push({name:'cached world invalidates after a capture',passed:refreshedWorld.status===200 &&
+      refreshedWorld.response.headers.get('etag')!==cacheTag && refreshedWorld.data?.territories.every(entry=>entry.id!==starterId)});
     await verify('fully captured starter area disappears from public map', '/territories?scope=all', runner, 200, 'GET', undefined,
       data=>data.territories.every(entry=>entry.id!==starterId));
     const secondOutline=outline.map(([lat,lng])=>[lat+0.015,lng+0.01]);

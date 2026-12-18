@@ -18,7 +18,12 @@ class Statement{
   async first<T>(){return native.prepare(this.sql).get(...this.values) as T??null;}
   async all<T>(){return{results:native.prepare(this.sql).all(...this.values) as T[],success:true};}
   async run(){return this.execute();}
-  execute(){return{meta:native.prepare(this.sql).run(...this.values),success:true};}
+  execute(){
+    const stmt=native.prepare(this.sql);
+    return this.sql.startsWith('SELECT')
+      ? {results:stmt.all(...this.values),success:true}
+      : {meta:stmt.run(...this.values),success:true};
+  }
 }
 const db={prepare:(sql:string)=>new Statement(sql),async batch(statements:Statement[]){
   if(statements.length>40)throw Error('Too many statements');
@@ -38,6 +43,7 @@ function seed(n:number){
     native.exec(migration('0057_add_starter_territories.sql'));seed(1);
     native.exec(migration('0058_expand_starter_territory_limit.sql'));
     native.exec(migration('0059_nationwide_starter_population.sql'));
+    native.exec(migration('0061_index_starter_territory_bounds.sql'));
   });
   afterEach(()=>native.close());
   it('preserves the old record and enforces2048 even for direct SQL writes',()=>{
@@ -55,6 +61,20 @@ function seed(n:number){
     const all=await starterCaptureStatements(db,shape);expect(all.length).toBeLessThanOrEqual(7);await db.batch(all);
     expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territories').get()?.n).toBe(0);
     expect(maxBinds).toBeLessThanOrEqual(100);
+  });
+  it('tracks every component of a legacy area and refreshes its bounds after edits and deletion',async()=>{
+    if (shape.geometry.type !== 'Polygon') throw new Error('Fixture requires one polygon');
+    const part=shape.geometry.coordinates;
+    const shifted=part.map(ring=>ring.map(([lng,lat])=>[lng+1,lat]));
+    native.prepare('UPDATE starter_territories SET geometry_json=?')
+      .run(JSON.stringify({type:'MultiPolygon',coordinates:[part,shifted]}));
+    expect(native.prepare('SELECT west,east FROM starter_territory_bounds').get())
+      .toEqual({west:139,east:140.0002});
+    await db.batch(await starterCaptureStatements(db,shape));
+    expect(native.prepare('SELECT west,east FROM starter_territory_bounds').get())
+      .toEqual({west:140,east:140.0002});
+    native.exec('DELETE FROM starter_territories');
+    expect(native.prepare('SELECT COUNT(*) AS n FROM starter_territory_bounds').get()?.n).toBe(0);
   });
   it('rejects a stale capture atomically after concurrent starter edits',async()=>{
     seed(30);const patches=await starterCaptureStatements(db,shape);

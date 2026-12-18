@@ -69,7 +69,10 @@ class MemoryD1 {
     this.calls.push({ method: 'batch', sql: 'BEGIN' });
     this.native.exec('BEGIN');
     try {
-      const results = statements.map((statement) => statement.execute());
+      const results = [];
+      for (const statement of statements) {
+        results.push(/^SELECT\b/i.test(statement.sql.trim()) ? await statement.all() : statement.execute());
+      }
       this.native.exec('COMMIT');
       return results;
     } catch (error) {

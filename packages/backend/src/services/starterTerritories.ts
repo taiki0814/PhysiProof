@@ -18,10 +18,14 @@ export function guardStarterRevision(db: D1Database, revision: number) {
   return db.prepare('UPDATE starter_territory_revision SET revision=CASE WHEN revision=? THEN revision ELSE 0 END WHERE id=1').bind(revision);
 }
 
-export async function listStarterTerritories(db: D1Database): Promise<StarterTerritory[]> {
-  const { results } = await db.prepare(
+export function readStarterTerritoryRows(db: D1Database) {
+  return db.prepare(
     'SELECT id, geometry_json, area_sqm, created_at FROM starter_territories ORDER BY created_at, id',
   ).all<Row>();
+}
+
+export async function listStarterTerritories(db: D1Database): Promise<StarterTerritory[]> {
+  const { results } = await readStarterTerritoryRows(db);
   return results.map(({ geometry_json, ...row }) => ({ ...row, geometry: territoryGeometrySchema.parse(JSON.parse(geometry_json)) }));
 }
 
@@ -76,12 +80,19 @@ export function clipStarterArea(existing: Region, capture: Region) {
 }
 
 export async function starterCaptureStatements(db: D1Database, capture: Region) {
-  const revision = await starterRevision(db);
+  const {west,south,east,north} = starterRegionBounds(capture);
+  const [revisions, candidates] = await db.batch<Row | Revision>([
+    db.prepare('SELECT revision FROM starter_territory_revision WHERE id=1'),
+    db.prepare(`SELECT t.id,t.geometry_json,t.area_sqm,t.created_at
+      FROM starter_territory_bounds b JOIN starter_territories t ON t.id=b.id
+      WHERE b.west<? AND b.east>? AND b.south<? AND b.north>?`).bind(east,west,north,south),
+  ]);
+  const revision = revisions.results[0] as Revision | undefined;
   if (!revision) throw new Error('Starter territory revision is missing');
   const patches = [guardStarterRevision(db,revision.revision)];
   const updates:{id:string;geometry:string;area:number}[]=[],deletes:string[]=[];
-  for (const entry of await listStarterTerritories(db)) {
-    const remaining = clipStarterArea({type:'Feature',properties:{},geometry:entry.geometry},capture);
+  for (const entry of candidates.results as Row[]) {
+    const remaining = clipStarterArea(parseRegion(entry.geometry_json),capture);
     if(remaining===undefined) continue;
     const squareMetres=remaining?area(remaining):0;
     if(remaining&&squareMetres>=0.1)updates.push({id:entry.id,geometry:JSON.stringify(remaining.geometry),area:squareMetres});

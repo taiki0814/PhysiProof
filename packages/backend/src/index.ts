@@ -35,7 +35,7 @@ import { mapChestRoutes } from './routes/mapChests';
 import { adminChestRewardRoutes } from './routes/adminChestRewards';
 import { adminChestPlacementRoutes, battleSetupRoutes, availableBattleBuffs } from './routes/battleSetup';
 import { adminStarterTerritoryRoutes } from './routes/starterTerritories';
-import { listStarterTerritories, starterCaptureStatements } from './services/starterTerritories';
+import { readStarterTerritoryRows, starterCaptureStatements, starterRegionBounds } from './services/starterTerritories';
 import { chestPlacementSettings, chooseChestPositions } from './services/chestPlacement';
 import { chestResult, claimChest, claimBattleChestBuff, readChestTier } from './services/mapChests';
 import { ageBand, territoryMapQuerySchema } from '@my-app/shared';
@@ -102,6 +102,9 @@ type Variables = {
     [key: string]: any;
   };
 };
+
+type PublicTerritoryMap = { territories: Array<Record<string, unknown>> };
+const worldMapCache = new WeakMap<D1Database, { revision: number; payload: PublicTerritoryMap }>();
 
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>()
   .basePath('/api')
@@ -640,9 +643,10 @@ const routes = androidApp
         return c.json({ error: '移動速度が速すぎます（平均速度が40km/hを超えています）。自転車や乗り物での移動は無効です。' }, 400);
       }
 
+      let captureShape: ReturnType<typeof parseRegion>;
       try {
-        const shape = parseRegion(data.area_polygon);
-        if (turfArea(shape) <= 0) return c.json({ error: '領域の面積が不正です。' }, 400);
+        captureShape = parseRegion(data.area_polygon);
+        if (turfArea(captureShape) <= 0) return c.json({ error: '領域の面積が不正です。' }, 400);
       } catch { return c.json({ error: '領域の座標が不正です。' }, 400); }
 
       if (session.battle_id) {
@@ -678,139 +682,98 @@ const routes = androidApp
         // 交差削り取りロジック:
         // 新領域と他ユーザーの領域が重なる場合、重なった部分を他ユーザーの領域から「削り取り」
         // 残った部分を更新（面積が極小なら削除）
-        let newCoords: [number, number][] = [];
-        try {
-          newCoords = JSON.parse(data.area_polygon);
-        } catch (pe) {
-          console.error('Failed to parse new polygon:', pe);
+        const captureBounds = starterRegionBounds(captureShape);
+        // Personal and team layers never attack or mutate each other.
+        const otherTerritories = await db.prepare(`
+          SELECT id, user_id, team_id, area_polygon, geometry_json, area_sqm, address, latitude
+          FROM territories
+          WHERE user_id != ? AND ${myTeamId ? 'team_id IS NOT NULL' : 'team_id IS NULL'}
+        `)
+          .bind(user.sub)
+          .all<{ id: string, user_id: string, team_id: string | null, area_polygon: string, geometry_json: string | null, area_sqm: number, address: string | null, latitude: number }>();
+
+        const overwrittenIds: string[] = [];
+        const opponentUpdates: D1PreparedStatement[] = [];
+        for (const oldT of otherTerritories.results) {
+          try {
+            const isSameTeam = myTeamId && oldT.team_id === myTeamId;
+            if (isSameTeam) continue;
+
+            const oldTurfPoly = parseRegion(oldT.geometry_json ?? oldT.area_polygon);
+            const bounds = starterRegionBounds(oldTurfPoly);
+            if (bounds.west >= captureBounds.east || bounds.east <= captureBounds.west ||
+                bounds.south >= captureBounds.north || bounds.north <= captureBounds.south) continue;
+
+            const oldArea = turfArea(oldTurfPoly);
+            if (oldArea <= 0) continue;
+
+            // 差分の座標を抽出するヘルパー関数
+            const getCoordsFromPoly = (geom: any): [number, number][] => {
+              if (geom.geometry.type === 'MultiPolygon') {
+                const parts = geom.geometry.coordinates;
+                let maxArea = 0;
+                let maxPartIndex = 0;
+                for (let pi = 0; pi < parts.length; pi++) {
+                  try {
+                    const partPoly = turfPolygon(parts[pi] as [number, number][][]);
+                    const partArea = turfArea(partPoly);
+                    if (partArea > maxArea) {
+                      maxArea = partArea;
+                      maxPartIndex = pi;
+                    }
+                  } catch {}
+                }
+                return parts[maxPartIndex][0]
+                  .slice(0, -1)
+                  .map(([lng, lat]: [number, number]) => [lat, lng] as [number, number]);
+              } else {
+                return geom.geometry.coordinates[0]
+                  .slice(0, -1)
+                  .map(([lng, lat]: [number, number]) => [lat, lng] as [number, number]);
+              }
+            };
+
+            const diff = difference(featureCollection([oldTurfPoly, captureShape]));
+            if (!diff) {
+              overwrittenIds.push(oldT.id);
+              lossNotifications.push({ userId: oldT.user_id, title: '🚨 領土完全制覇されました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）が「${attackerName}」によって完全に上書きされました。` });
+              continue;
+            }
+            const remainingAreaSqm = turfArea(diff);
+            if (oldArea - remainingAreaSqm <= 1e-7) continue;
+            const remainingCoords = getCoordsFromPoly(diff);
+            if (remainingAreaSqm < 1 || remainingCoords.length < 3) {
+              overwrittenIds.push(oldT.id);
+              lossNotifications.push({ userId: oldT.user_id, title: '🚨 領土完全制覇されました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）が「${attackerName}」によって完全に上書きされました。` });
+              continue;
+            }
+            opponentUpdates.push(
+              db.prepare('UPDATE territories SET area_polygon = ?, area_sqm = ?, geometry_json = ? WHERE id = ?')
+                .bind(JSON.stringify(remainingCoords), remainingAreaSqm, JSON.stringify(diff.geometry), oldT.id)
+            );
+            lossNotifications.push({ userId: oldT.user_id, title: '⚠️ 領土が削られました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）の一部が「${attackerName}」によって削られました。` });
+          } catch (pe) {
+            console.error('Failed to process old polygon:', pe);
+          }
         }
 
-        let newTurfPoly: any = null;
-        if (Array.isArray(newCoords) && newCoords.length >= 3) {
-          // [lat, lng] → [lng, lat] (GeoJSON 形式) に変換し、閉じたリングにする
-          const newRing = newCoords.map(([lat, lng]) => [lng, lat] as [number, number]);
-          const first = newRing[0];
-          const last = newRing[newRing.length - 1];
-          if (first[0] !== last[0] || first[1] !== last[1]) {
-            newRing.push(first);
-          }
+        if (overwrittenIds.length > 0) {
+          console.log(`Deleting ${overwrittenIds.length} fully-overwritten territories:`, overwrittenIds);
+          const placeholders = overwrittenIds.map(() => '?').join(',');
+          enemyMutations.push(db.prepare(`DELETE FROM territories WHERE id IN (${placeholders})`).bind(...overwrittenIds));
+        }
 
-          try {
-            newTurfPoly = turfPolygon([newRing]);
-          } catch (pe) {
-            console.error('Failed to create Turf polygon from new territory:', pe);
-          }
+        if (opponentUpdates.length > 0) {
+          console.log(`Updating ${opponentUpdates.length} overlapping territories`);
+          enemyMutations.push(...opponentUpdates);
+        }
 
-          if (newTurfPoly) {
-            // Personal and team layers never attack or mutate each other.
-            const otherTerritories = await db.prepare(`
-              SELECT id, user_id, team_id, area_polygon, geometry_json, area_sqm, address, latitude
-              FROM territories
-              WHERE user_id != ? AND ${myTeamId ? 'team_id IS NOT NULL' : 'team_id IS NULL'}
-            `)
-              .bind(user.sub)
-              .all<{ id: string, user_id: string, team_id: string | null, area_polygon: string, geometry_json: string | null, area_sqm: number, address: string | null, latitude: number }>();
-
-            const deleteIds: string[] = [];
-            const updateStatements: any[] = [];
-            for (const oldT of otherTerritories.results) {
-              try {
-                const isSameTeam = myTeamId && oldT.team_id === myTeamId;
-                if (isSameTeam) continue;
-
-                const oldCoords: [number, number][] = JSON.parse(oldT.area_polygon);
-                if (!Array.isArray(oldCoords) || oldCoords.length < 3) continue;
-
-                // [lat, lng] → [lng, lat] (GeoJSON 形式) に変換し、閉じたリングにする
-                const oldRing = oldCoords.map(([lat, lng]) => [lng, lat] as [number, number]);
-                const oFirst = oldRing[0];
-                const oLast = oldRing[oldRing.length - 1];
-                if (oFirst[0] !== oLast[0] || oFirst[1] !== oLast[1]) {
-                  oldRing.push(oFirst);
-                }
-
-                let oldTurfPoly;
-                try {
-                  oldTurfPoly = oldT.geometry_json ? parseRegion(oldT.geometry_json) : turfPolygon([oldRing]);
-                } catch {
-                  continue; // 不正なポリゴンはスキップ
-                }
-
-                const oldArea = turfArea(oldTurfPoly);
-                if (oldArea <= 0) continue;
-
-                // 差分の座標を抽出するヘルパー関数
-                const getCoordsFromPoly = (geom: any): [number, number][] => {
-                  if (geom.geometry.type === 'MultiPolygon') {
-                    const parts = geom.geometry.coordinates;
-                    let maxArea = 0;
-                    let maxPartIndex = 0;
-                    for (let pi = 0; pi < parts.length; pi++) {
-                      try {
-                        const partPoly = turfPolygon(parts[pi] as [number, number][][]);
-                        const partArea = turfArea(partPoly);
-                        if (partArea > maxArea) {
-                          maxArea = partArea;
-                          maxPartIndex = pi;
-                        }
-                      } catch {}
-                    }
-                    return parts[maxPartIndex][0]
-                      .slice(0, -1)
-                      .map(([lng, lat]: [number, number]) => [lat, lng] as [number, number]);
-                  } else {
-                    return geom.geometry.coordinates[0]
-                      .slice(0, -1)
-                      .map(([lng, lat]: [number, number]) => [lat, lng] as [number, number]);
-                  }
-                };
-
-                const diff = difference(featureCollection([oldTurfPoly, newTurfPoly]));
-                if (!diff) {
-                  deleteIds.push(oldT.id);
-                  lossNotifications.push({ userId: oldT.user_id, title: '🚨 領土完全制覇されました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）が「${attackerName}」によって完全に上書きされました。` });
-                  continue;
-                }
-                const remainingAreaSqm = turfArea(diff);
-                const remainingCoords = getCoordsFromPoly(diff);
-                if (remainingAreaSqm < 1 || remainingCoords.length < 3) {
-                  deleteIds.push(oldT.id);
-                  lossNotifications.push({ userId: oldT.user_id, title: '🚨 領土完全制覇されました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）が「${attackerName}」によって完全に上書きされました。` });
-                  continue;
-                }
-                updateStatements.push(
-                  db.prepare('UPDATE territories SET area_polygon = ?, area_sqm = ?, geometry_json = ? WHERE id = ?')
-                    .bind(JSON.stringify(remainingCoords), remainingAreaSqm, JSON.stringify(diff.geometry), oldT.id)
-                );
-                lossNotifications.push({ userId: oldT.user_id, title: '⚠️ 領土が削られました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）の一部が「${attackerName}」によって削られました。` });
-              } catch (pe) {
-                console.error('Failed to process old polygon:', pe);
-              }
-            }
-
-            if (deleteIds.length > 0) {
-              console.log(`Deleting ${deleteIds.length} fully-overwritten territories:`, deleteIds);
-              const placeholders = deleteIds.map(() => '?').join(',');
-              enemyMutations.push(db.prepare(`DELETE FROM territories WHERE id IN (${placeholders})`).bind(...deleteIds));
-            }
-
-            if (updateStatements.length > 0) {
-              console.log(`Updating ${updateStatements.length} overlapping territories`);
-              enemyMutations.push(...updateStatements);
-            }
-
-            if (deleteIds.length > 0 || updateStatements.length > 0) {
-              didConquer = true;
-            }
-          }
+        if (overwrittenIds.length > 0 || opponentUpdates.length > 0) {
+          didConquer = true;
         }
 
         // ── 自分の既存領域およびチーム領域とのマージロジック ──
         // 新領域が自分または同チームメンバーの既存領域と重なる場合、@turf/union で統合する
-        const existingTerritoriesCount = myTeamId
-          ? await db.prepare('SELECT COUNT(*) as cnt FROM territories WHERE team_id = ?').bind(myTeamId).first<{ cnt: number }>()
-          : await db.prepare('SELECT COUNT(*) as cnt FROM territories WHERE user_id = ? AND team_id IS NULL').bind(user.sub).first<{ cnt: number }>();
-
         // Team runs merge with every territory owned by that team; personal runs
         // merge only with the user's personal layer.
         const myTerritories = myTeamId
@@ -922,7 +885,7 @@ const routes = androidApp
         batchStatements.push(...updateStatements);
         batchStatements.push(...insertStatements);
         if (!myTeamId) {
-          batchStatements.push(...await starterCaptureStatements(db,parseRegion(data.area_polygon)));
+          batchStatements.push(...await starterCaptureStatements(db,captureShape));
           batchStatements.push(db.prepare(`INSERT INTO personal_territory_history
             (user_id,claim_key,area_polygon,geometry_json,source) VALUES(?,?,?,?,'capture')`)
             .bind(user.sub, 'run:' + data.activity_session_id, data.area_polygon, null));
@@ -971,7 +934,7 @@ const routes = androidApp
         if (await checkAndUnlockActiveStreak(db, user.sub)) newUnlocked.push('active_streak');
         if (await checkAndUnlockCalorieBurst(db, user.sub)) newUnlocked.push('calorie_burst');
 
-        if (!existingTerritoriesCount || existingTerritoriesCount.cnt === 0) {
+        if (myTerritories.results.length === 0) {
           if (await unlockAchievement(db, user.sub, 'first_close')) {
             newUnlocked.push('first_close');
           }
@@ -1026,6 +989,9 @@ const routes = androidApp
           const tag = candidate.trim();
           return tag === '*' || tag.replace(/^W\//, '') === etag;
         })) return c.body(null, 304);
+        const cacheable = scope === 'all' && !age_band && revision !== null;
+        const cached = cacheable ? worldMapCache.get(db) : undefined;
+        if (cached && cached.revision === revision?.revision) return c.json(cached.payload);
         const territories = await db.prepare(`
           SELECT 
             t.id,
@@ -1049,11 +1015,21 @@ const routes = androidApp
         `).bind(...(scope === 'mine' ? [viewer.sub] : scope === 'friends' ? [viewer.sub,viewer.sub,viewer.sub] : [])).all<{[key:string]:unknown;owner_age:number|null;team_id:string|null}>();
         const display = territories.results.map(({owner_age,...t}) => ({...t,age_band:ageBand(owner_age)}))
           .filter(t => !age_band || (t.team_id == null && t.age_band === age_band));
-        const starter = scope === 'all' && !age_band ? (await listStarterTerritories(db)).map(t => ({
+        const starter = scope === 'all' && !age_band ? (await readStarterTerritoryRows(db)).results.map(t => ({
           id:t.id, team_id:null, user_id:null, user_name:'ランナー', area_sqm:t.area_sqm, age_band:null,
-          geometry_json:JSON.stringify(t.geometry), captured_at:t.created_at, is_starter:true,
+          geometry_json:t.geometry_json, captured_at:t.created_at, is_starter:true,
         })) : [];
-        return c.json({ territories: [...starter, ...display] });
+        const payload = { territories: [...starter, ...display] };
+        if (cacheable && revision) {
+          const latest = await db.prepare('SELECT revision FROM territory_map_revision WHERE id=1').first<{revision:number}>();
+          if (latest?.revision === revision.revision) {
+            worldMapCache.set(db, { revision: revision.revision, payload });
+          } else {
+            // A writer committed during the read. Do not validate a mixed snapshot.
+            c.header('ETag', undefined);
+          }
+        }
+        return c.json(payload);
       } catch (e: any) {
         console.error('Fetch territories error:', e);
         return c.json({ error: '領域データの取得に失敗しました' }, 500);
