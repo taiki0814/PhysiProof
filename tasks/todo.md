@@ -1161,3 +1161,6 @@ Private Drive handoff 6/6 replaced and confirmed by stable ID, folder, size and 
 - Redesigned 24 existing crests and added 36 published crests under クラブ紋章.
 - The 21 applicable field templates use the redesigned revisions. Existing personalized selections retain their pinned versions.
 - Applied all migrations in SQLite and verified counts, all legacy revisions, template references, and 60 distinct image payloads. Reviewed large and small preview samples.
+
+Public release 184f49e. Production deployment 50411539949 and verification 50411540053 passed. Live image endpoints returned the old and redesigned versions and sampled new releases. A new crest was selected and rendered in the production workshop preview.
+Private Drive handoff 6/6 updated with matching file IDs, parent, sizes and MD5. ZIP 25161072 bytes, MD5 2989f6e087442579bb9b7fad90afc43a, SHA-256 81cfab1df69ecd2bd7b085d9198d72028c189655341a810d800cc59d0fd64e22.
