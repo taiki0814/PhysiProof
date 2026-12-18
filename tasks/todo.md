@@ -1155,3 +1155,9 @@ Private Drive handoff 6/6 replaced in place and verified by stable ID, parent, s
 
 Public release 442e771 and test-only follow-up 55effcb. Final verification 50327154254 and Cloudflare deployment 50327154331 succeeded. Production: four basic picker entries, visible rendered thumbnails, two new images in a combined unsaved try-on, and published Japan-inspired template preview. Local 1,434 tests and Worker API smoke 272 checks passed. Catalog screenshots and timing comparisons used no production account writes.
 Private Drive handoff 6/6 replaced and confirmed by stable ID, folder, size and MD5. ZIP 23360822 bytes, MD5 c3ca73fb090331421d95d588ed0ce15f, SHA-256 c58ec96cb6ce0cd46b5a40464ce383a1e58b53701728c9284097ba5d638d5a48, source 55effcb. All 23 prior archive files preserved, Android 0.3.8 signed APK reused.
+
+# Club crests
+
+- Redesigned 24 existing crests and added 36 published crests under クラブ紋章.
+- The 21 applicable field templates use the redesigned revisions. Existing personalized selections retain their pinned versions.
+- Applied all migrations in SQLite and verified counts, all legacy revisions, template references, and 60 distinct image payloads. Reviewed large and small preview samples.

@@ -97,17 +97,24 @@ try{
     }
     check(assetIds.size===total,category+' contains every distinct asset across pages');
   }
-  const emblemsQuery='?kind=emblem&category='+encodeURIComponent('オリジナル')+'&limit=24';
-  const emblems=await(await request('/admin/uniform-assets'+emblemsQuery)).json();
-  const memberEmblems=await(await request('/uniform-assets'+emblemsQuery,{proof:false})).json();
-  check(emblems.total===24&&new Set(emblems.items.map(item=>item.id)).size===24&&emblems.items.every(item=>
-    item.id.startsWith('studio-field-emblem-')&&item.kind==='emblem'&&item.status==='published'&&item.color_mode==='original'),
-    'The administrator listing contains all 24 original emblems');
-  check(JSON.stringify(memberEmblems.items)===JSON.stringify(emblems.items),'Original emblems are selectable without administrator proof');
-  for(const emblem of emblems.items){
-    const full=await request(emblem.image_path.slice(4),{proof:false,identity:false});
-    const thumbnail=await request(emblem.thumbnail_path.slice(4),{proof:false,identity:false});
-    check(await dimensions(full)==='128x128'&&await dimensions(thumbnail)==='108x108',emblem.name+' exposes both PNG sizes');
+  for(const [category,count,revision,idPrefix] of [['オリジナル',24,2,'studio-field-emblem-'],['クラブ紋章',36,1,'club-crest-']]){
+  const seen=new Set();
+  for(let page=1;page<=Math.ceil(count/24);page++){
+      const emblemsQuery='?kind=emblem&category='+encodeURIComponent(category)+'&limit=24&page='+page;
+      const emblems=await(await request('/admin/uniform-assets'+emblemsQuery)).json();
+      const memberEmblems=await(await request('/uniform-assets'+emblemsQuery,{proof:false})).json();
+      check(emblems.total===count&&emblems.items.every(item=>
+        item.id.startsWith(idPrefix)&&item.kind==='emblem'&&item.status==='published'&&item.color_mode==='original'&&item.revision===revision),
+        'The administrator listing contains the published '+category+' emblems');
+      check(JSON.stringify(memberEmblems.items)===JSON.stringify(emblems.items),'Original emblems are selectable without administrator proof');
+      for(const emblem of emblems.items){
+        seen.add(emblem.id);
+        const full=await request(emblem.image_path.slice(4),{proof:false,identity:false});
+        const thumbnail=await request(emblem.thumbnail_path.slice(4),{proof:false,identity:false});
+        check(await dimensions(full)==='160x160'&&await dimensions(thumbnail)==='108x108',emblem.name+' exposes both PNG sizes');
+      }
+    }
+    check(seen.size===count,category+' contains every distinct emblem');
   }
   check(catalog.storage_ready===true&&catalog.storage.provider===provider,'Runtime must have an actual '+provider+' binding');
   response=await request('/admin/uniform-assets',{method:'POST',body:payload});
