@@ -1186,3 +1186,6 @@ Private Drive handoff 6/6 updated and verified. ZIP 26245115 bytes, MD5 4b236ca6
 - Add 12 individually composed club marks, checked at 96px and 36px, in クラブスタンダード.
 - Design references: Premier League current badge guide, Tottenham's identity refresh, and J.League's Cerezo Osaka club profile. Motifs and lettering are original.
 - Verify 12 published entries and 24 PNG rows in SQLite and cover the category in both runtime checks.
+
+Release 4a4a8c4 deployed via 50493543107. Full CI 50493543032 and 282 local Worker checks passed. Production workshop listed all 12 club marks and rendered the tern emblem in preview.
+Private Drive handoff 6/6 updated and verified. ZIP 26312550 bytes, MD5 765100b64e48f4fc448aee6b8fcfd00d, SHA-256 429049b9163a5a7925aedd989bc0ef7f7bc984d7cda6dd205c394b8452a79747.
