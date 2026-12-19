@@ -1172,3 +1172,8 @@ Private Drive handoff 6/6 updated with matching file IDs, parent, sizes and MD5.
 
 Released 720c3f2 via 50488229135; verification 50488229065 passed. Production workshop showed 12 emblems in each of the three collections and the hex observation emblem applied in preview.
 Private Drive handoff 6/6 updated and verified. ZIP 25875964 bytes, MD5 530a8a99909af081611b9507a55ba7f9, SHA-256 5a2fd3875e7e73ac6a5af9188de842a562a1e3d7b2a42f652de7fc19d0191aa7.
+
+# Second wave of emblem collections
+
+- Add 32 original emblems, eight each in 和の印章, モータースポーツ, アウトドアワッペン, and レトロアーケード.
+- Verify all 64 image rows and publication counts in SQLite. Add shop and storage checks for all four categories.

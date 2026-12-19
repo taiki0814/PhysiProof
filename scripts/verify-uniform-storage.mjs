@@ -98,7 +98,9 @@ try{
     check(assetIds.size===total,category+' contains every distinct asset across pages');
   }
   for(const [category,count,revision,idPrefix] of [['オリジナル',24,2,'studio-field-emblem-'],['クラブ紋章',36,1,'club-crest-'],
-    ['フットボール伝統',12,1,'style-crest-heritage-'],['魔法学院',12,1,'style-crest-academy-'],['近未来部隊',12,1,'style-crest-squad-']]){
+    ['フットボール伝統',12,1,'style-crest-heritage-'],['魔法学院',12,1,'style-crest-academy-'],['近未来部隊',12,1,'style-crest-squad-'],
+    ['和の印章',8,1,'style-crest-seal-'],['モータースポーツ',8,1,'style-crest-race-'],
+    ['アウトドアワッペン',8,1,'style-crest-trail-'],['レトロアーケード',8,1,'style-crest-pixel-']]){
   const seen=new Set();
   for(let page=1;page<=Math.ceil(count/24);page++){
       const emblemsQuery='?kind=emblem&category='+encodeURIComponent(category)+'&limit=24&page='+page;
