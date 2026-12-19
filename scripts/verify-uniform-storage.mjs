@@ -101,7 +101,7 @@ try{
     ['フットボール伝統',12,1,'style-crest-heritage-'],['魔法学院',12,1,'style-crest-academy-'],['近未来部隊',12,1,'style-crest-squad-'],
     ['和の印章',8,1,'style-crest-seal-'],['モータースポーツ',8,1,'style-crest-race-'],
     ['アウトドアワッペン',8,1,'style-crest-trail-'],['レトロアーケード',8,1,'style-crest-pixel-'],['クラブスタンダード',12,1,'style-crest-match-'],
-    ['サッカー・クラブ章',8,1,'style-crest-pitch-'],['魔法学院・寮章',8,1,'style-crest-guild-'],['近未来・部隊章',8,1,'style-crest-unit-'],['野生の紋章',16,1,'style-crest-wild-'],['蒼牙の獣章',8,1,'style-crest-frost-']]){
+    ['サッカー・クラブ章',8,1,'style-crest-pitch-'],['魔法学院・寮章',8,1,'style-crest-guild-'],['近未来・部隊章',8,1,'style-crest-unit-'],['野生の紋章',16,1,'style-crest-wild-'],['蒼牙の獣章',20,1,'style-crest-frost-']]){
   const seen=new Set();
   for(let page=1;page<=Math.ceil(count/24);page++){
       const emblemsQuery='?kind=emblem&category='+encodeURIComponent(category)+'&limit=24&page='+page;
