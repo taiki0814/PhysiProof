@@ -101,6 +101,10 @@ try {
   await verify('field pattern collection includes 32 designs', '/uniform-assets?kind=pattern&category='+encodeURIComponent('サッカー新作'), runner, 200, 'GET', undefined, d=>d.total===32);
   await verify('field emblem collection includes 24 marks', '/uniform-assets?kind=emblem&category='+encodeURIComponent('オリジナル'), runner, 200, 'GET', undefined, d=>d.total===24 && d.items.some(a=>a.id.startsWith('studio-field-emblem-')));
   await verify('club crest collection contains 36 new marks', '/uniform-assets?kind=emblem&category='+encodeURIComponent('クラブ紋章'), runner, 200, 'GET', undefined, d=>d.total===36 && d.items.every(a=>a.id.startsWith('club-crest-')));
+  for (const [category,prefix] of [['フットボール伝統','heritage'],['魔法学院','academy'],['近未来部隊','squad']]) {
+    await verify(category+' exposes all 12 original marks to players','/uniform-assets?kind=emblem&category='+encodeURIComponent(category),
+      runner,200,'GET',undefined,d=>d.total===12 && d.items.length===12 && d.items.every(a=>a.id.startsWith('style-crest-'+prefix+'-')));
+  }
   await verify('redesigned crest has a new revision', '/uniform-assets/studio-field-emblem-heron-shield/versions/2', runner, 200, 'GET', undefined, d=>d.asset.revision===2);
   await verify('retired basic pattern remains available as a published asset', '/uniform-assets/studio-field-pattern-velocity/versions/1', runner, 200, 'GET', undefined, d=>d.asset.color_mode==='tint');
   await verify('12 football-inspired templates are editable and published', '/uniforms/templates?category='+encodeURIComponent('サッカー着想'), runner, 200, 'GET', undefined, d=>d.total===12 && d.templates.every(t=>t.design.front_pattern.id.startsWith('studio-field-pattern-')&&t.design.emblem==='none'));

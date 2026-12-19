@@ -1164,3 +1164,8 @@ Private Drive handoff 6/6 replaced and confirmed by stable ID, folder, size and 
 
 Public release 184f49e. Production deployment 50411539949 and verification 50411540053 passed. Live image endpoints returned the old and redesigned versions and sampled new releases. A new crest was selected and rendered in the production workshop preview.
 Private Drive handoff 6/6 updated with matching file IDs, parent, sizes and MD5. ZIP 25161072 bytes, MD5 2989f6e087442579bb9b7fad90afc43a, SHA-256 81cfab1df69ecd2bd7b085d9198d72028c189655341a810d800cc59d0fd64e22.
+
+# Emblem style collections
+
+- Add 36 original crests in three published collections of 12: フットボール伝統, 魔法学院, and 近未来部隊.
+- Verify all version and image rows in SQLite and review an actual PNG montage. Extend storage and runtime checks to cover all three collections.
