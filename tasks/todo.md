@@ -1169,3 +1169,6 @@ Private Drive handoff 6/6 updated with matching file IDs, parent, sizes and MD5.
 
 - Add 36 original crests in three published collections of 12: フットボール伝統, 魔法学院, and 近未来部隊.
 - Verify all version and image rows in SQLite and review an actual PNG montage. Extend storage and runtime checks to cover all three collections.
+
+Released 720c3f2 via 50488229135; verification 50488229065 passed. Production workshop showed 12 emblems in each of the three collections and the hex observation emblem applied in preview.
+Private Drive handoff 6/6 updated and verified. ZIP 25875964 bytes, MD5 530a8a99909af081611b9507a55ba7f9, SHA-256 5a2fd3875e7e73ac6a5af9188de842a562a1e3d7b2a42f652de7fc19d0191aa7.
