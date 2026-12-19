@@ -107,7 +107,7 @@ try {
   }
   for (const [category,prefix] of [['和の印章','seal'],['モータースポーツ','race'],['アウトドアワッペン','trail'],['レトロアーケード','pixel'],['クラブスタンダード','match'],['サッカー・クラブ章','pitch'],['魔法学院・寮章','guild'],['近未来・部隊章','unit'],['野生の紋章','wild'],['蒼牙の獣章','frost']]) {
     const count={match:12,wild:16}[prefix]??8;
-    await verify(category+' exposes all published original marks to players','/uniform-assets?kind=emblem&category='+encodeURIComponent(category),
+    await verify(category+' exposes all published original marks to players','/uniform-assets?kind=emblem&limit=24&category='+encodeURIComponent(category),
       runner,200,'GET',undefined,d=>d.total===count && d.items.length===count && d.items.every(a=>a.id.startsWith('style-crest-'+prefix+'-')));
   }
   await verify('redesigned crest has a new revision', '/uniform-assets/studio-field-emblem-heron-shield/versions/2', runner, 200, 'GET', undefined, d=>d.asset.revision===2);
