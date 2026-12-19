@@ -114,7 +114,9 @@ async function save(db:D1Database,env:UniformStorageBindings,userId:string,id:st
   if(current ? current.revision!==data.revision || current.kind!==data.kind : data.revision!==0)throw new UniformAssetError('別の画面で変更されています。最新の素材を読み直してください。',409);
   const rewardOnly = !!data.reward_only;
   if (current && !!current.reward_only !== rewardOnly) throw new UniformAssetError('宝箱専用かどうかは新規素材の登録時に選んでください。');
-  const usage=await db.prepare("SELECT COALESCE(SUM(byte_size),0) AS bytes,SUM(CASE WHEN created_at>=date('now') THEN 1 ELSE 0 END) AS today FROM uniform_asset_versions").first<{bytes:number;today:number}>();
+  // Catalogue seeds use named IDs and do not consume the admin upload allowance.
+  const usage=await db.prepare(`SELECT COUNT(*) AS today FROM uniform_asset_versions
+    WHERE created_at>=date('now') AND LENGTH(asset_id)=36 AND asset_id NOT GLOB '*[^a-f0-9-]*'`).first<{today:number}>();
   if((usage?.today??0)>=300)throw new UniformAssetError('1日の素材更新上限に達しました。翌日に再試行してください。',413);
   const prefix=storagePrefix(env,id), revision=data.revision+1;
   const keys:{image:string|null;thumbnail:string|null;source:string|null}={image:null,thumbnail:null,source:null};
