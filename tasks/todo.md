@@ -1177,3 +1177,6 @@ Private Drive handoff 6/6 updated and verified. ZIP 25875964 bytes, MD5 530a8a99
 
 - Add 32 original emblems, eight each in 和の印章, モータースポーツ, アウトドアワッペン, and レトロアーケード.
 - Verify all 64 image rows and publication counts in SQLite. Add shop and storage checks for all four categories.
+
+Released d2f3b9a via 50492114973; full verification 50492114919 and local runtime 281 checks passed. Production workshop showed eight emblems per new collection and the pixel spaceship rendered in preview.
+Private Drive handoff 6/6 updated and verified. ZIP 26245115 bytes, MD5 4b236ca6932392f73d53263c0db2ea01, SHA-256 d00d91f6e1d18ff3c03ceaabe10ae5140e2e805825a2fa5efe887d1ceee2cf8b.
