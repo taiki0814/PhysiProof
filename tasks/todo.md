@@ -1180,3 +1180,9 @@ Private Drive handoff 6/6 updated and verified. ZIP 25875964 bytes, MD5 530a8a99
 
 Released d2f3b9a via 50492114973; full verification 50492114919 and local runtime 281 checks passed. Production workshop showed eight emblems per new collection and the pixel spaceship rendered in preview.
 Private Drive handoff 6/6 updated and verified. ZIP 26245115 bytes, MD5 4b236ca6932392f73d53263c0db2ea01, SHA-256 d00d91f6e1d18ff3c03ceaabe10ae5140e2e805825a2fa5efe887d1ceee2cf8b.
+
+# Matchday club marks
+
+- Add 12 individually composed club marks, checked at 96px and 36px, in クラブスタンダード.
+- Design references: Premier League current badge guide, Tottenham's identity refresh, and J.League's Cerezo Osaka club profile. Motifs and lettering are original.
+- Verify 12 published entries and 24 PNG rows in SQLite and cover the category in both runtime checks.
