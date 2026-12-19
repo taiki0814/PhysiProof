@@ -1203,3 +1203,9 @@ Release 5a283dc deployed successfully in 50495638551 and full verification passe
 - Added 12 individually drawn animal crests to 蒼牙の獣章, for 20 published entries. Checked 40 unique RGBA images and migration reapplication in SQLite.
 - Release 3ae88a7 deployed in 50500526354 and full verification 50500526352 passed. Production workshop showed all 20 entries across two pages, rendered the selected dragon, and served all 12 new thumbnails.
 - Verified the private Drive ZIP and five sidecars by ID, size and MD5. ZIP 27062953 bytes, MD5 61b5c4753a04761c0e2e0967ee471330, SHA-256 b5898e3c64a1ccbfd6ec26500bfcf5429524340896aa5394ae8b864ee9602216. Reused Android 0.3.8.
+
+# Third animal crest release
+
+- Added 12 original animal crests in 蒼牙の獣章, for a total of 32. Verified all 64 distinct RGBA images and idempotent migration in SQLite.
+- Release f3479ca deployed via 50501485242 and full verification 50501485307 passed. Production showed all 32 across three pages, rendered the horse, and served the 12 new thumbnails.
+- Private Drive ZIP and five companions verified against local size and MD5. ZIP 27304563 bytes, MD5 8f831e63432a26431fba0e59f5ff23f6, SHA-256 ecea8c2a8eea2a17d25db1f7d33d66597aba4946b10d3d06be4a6a5f4fd5ddb8. Reused Android 0.3.8.
