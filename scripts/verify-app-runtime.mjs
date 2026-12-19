@@ -105,8 +105,8 @@ try {
     await verify(category+' exposes all 12 original marks to players','/uniform-assets?kind=emblem&category='+encodeURIComponent(category),
       runner,200,'GET',undefined,d=>d.total===12 && d.items.length===12 && d.items.every(a=>a.id.startsWith('style-crest-'+prefix+'-')));
   }
-  for (const [category,prefix] of [['和の印章','seal'],['モータースポーツ','race'],['アウトドアワッペン','trail'],['レトロアーケード','pixel'],['クラブスタンダード','match'],['サッカー・クラブ章','pitch'],['魔法学院・寮章','guild'],['近未来・部隊章','unit'],['狼の紋章','wolf']]) {
-    const count={match:12,wolf:16}[prefix]??8;
+  for (const [category,prefix] of [['和の印章','seal'],['モータースポーツ','race'],['アウトドアワッペン','trail'],['レトロアーケード','pixel'],['クラブスタンダード','match'],['サッカー・クラブ章','pitch'],['魔法学院・寮章','guild'],['近未来・部隊章','unit'],['野生の紋章','wild']]) {
+    const count={match:12,wild:16}[prefix]??8;
     await verify(category+' exposes all published original marks to players','/uniform-assets?kind=emblem&category='+encodeURIComponent(category),
       runner,200,'GET',undefined,d=>d.total===count && d.items.length===count && d.items.every(a=>a.id.startsWith('style-crest-'+prefix+'-')));
   }
