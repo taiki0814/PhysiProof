@@ -1197,3 +1197,9 @@ Private Drive handoff 6/6 updated and verified. ZIP 26312550 bytes, MD5 765100b6
 - Admin upload limits now count admin-created revisions and exclude seeded catalogue artwork. The 36 uniform storage integration tests passed. Runtime catalogue verification explicitly requests enough results for the 16-item wildlife collection.
 - Private Drive handoff verified 6/6 by stable IDs, folder, size, and MD5. ZIP source 5a283dc, 26819211 bytes, MD5 72cdd0f59aac87f68ae911cc4407d431, SHA-256 d039811098f9f4f75f00c9e0abb760252443ea559534d8f506f7cf5bb3caddc0. Reused the verified Android 0.3.8 APK.
 Release 5a283dc deployed successfully in 50495638551 and full verification passed in 50495638530.
+
+# Expanded animal crest collection
+
+- Added 12 individually drawn animal crests to 蒼牙の獣章, for 20 published entries. Checked 40 unique RGBA images and migration reapplication in SQLite.
+- Release 3ae88a7 deployed in 50500526354 and full verification 50500526352 passed. Production workshop showed all 20 entries across two pages, rendered the selected dragon, and served all 12 new thumbnails.
+- Verified the private Drive ZIP and five sidecars by ID, size and MD5. ZIP 27062953 bytes, MD5 61b5c4753a04761c0e2e0967ee471330, SHA-256 b5898e3c64a1ccbfd6ec26500bfcf5429524340896aa5394ae8b864ee9602216. Reused Android 0.3.8.
