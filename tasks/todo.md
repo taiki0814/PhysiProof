@@ -1189,3 +1189,11 @@ Private Drive handoff 6/6 updated and verified. ZIP 26245115 bytes, MD5 4b236ca6
 
 Release 4a4a8c4 deployed via 50493543107. Full CI 50493543032 and 282 local Worker checks passed. Production workshop listed all 12 club marks and rendered the tern emblem in preview.
 Private Drive handoff 6/6 updated and verified. ZIP 26312550 bytes, MD5 765100b64e48f4fc448aee6b8fcfd00d, SHA-256 429049b9163a5a7925aedd989bc0ef7f7bc984d7cda6dd205c394b8452a79747.
+
+# Wildlife and reference-style animal emblems
+
+- Published 24 prior club, academy, and squad marks, 16 varied wildlife marks, and eight detailed blue animal marks in 蒼牙の獣章. Removed the wolf-only batch from the player catalogue while retaining stored asset versions.
+- Production displayed all eight reference-style marks, rendered the tiger on the workshop uniform, and served all eight thumbnails. Deployment of the application changes succeeded in 50495264823.
+- Admin upload limits now count admin-created revisions and exclude seeded catalogue artwork. The 36 uniform storage integration tests passed. Runtime catalogue verification explicitly requests enough results for the 16-item wildlife collection.
+- Private Drive handoff verified 6/6 by stable IDs, folder, size, and MD5. ZIP source 5a283dc, 26819211 bytes, MD5 72cdd0f59aac87f68ae911cc4407d431, SHA-256 d039811098f9f4f75f00c9e0abb760252443ea559534d8f506f7cf5bb3caddc0. Reused the verified Android 0.3.8 APK.
+Release 5a283dc deployed successfully in 50495638551 and full verification passed in 50495638530.
