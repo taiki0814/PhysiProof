@@ -106,9 +106,21 @@ try {
       runner,200,'GET',undefined,d=>d.total===12 && d.items.length===12 && d.items.every(a=>a.id.startsWith('style-crest-'+prefix+'-')));
   }
   for (const [category,prefix] of [['和の印章','seal'],['モータースポーツ','race'],['アウトドアワッペン','trail'],['レトロアーケード','pixel'],['クラブスタンダード','match'],['サッカー・クラブ章','pitch'],['魔法学院・寮章','guild'],['近未来・部隊章','unit'],['野生の紋章','wild'],['蒼牙の獣章','frost']]) {
-    const count={match:12,wild:16,frost:20}[prefix]??8;
-    await verify(category+' exposes all published original marks to players','/uniform-assets?kind=emblem&limit=24&category='+encodeURIComponent(category),
-      runner,200,'GET',undefined,d=>d.total===count && d.items.length===count && d.items.every(a=>a.id.startsWith('style-crest-'+prefix+'-')));
+    const count={match:12,wild:16,frost:32}[prefix]??8;
+    const pageSize=24;
+    const seenIds=new Set();
+    for(let offset=0;offset<count;offset+=pageSize){
+      const page=offset/pageSize+1;
+      const query='/uniform-assets?kind=emblem&limit='+pageSize+'&page='+page+'&category='+encodeURIComponent(category);
+      await verify(category+' exposes published marks on page '+page,query,runner,200,'GET',undefined,d=>{
+        if(d.total!==count || d.items.length!==Math.min(pageSize,count-offset))return false;
+        return d.items.every(({id})=>{
+          if(!id.startsWith('style-crest-'+prefix+'-') || seenIds.has(id))return false;
+          seenIds.add(id);
+          return true;
+        });
+      });
+    }
   }
   await verify('redesigned crest has a new revision', '/uniform-assets/studio-field-emblem-heron-shield/versions/2', runner, 200, 'GET', undefined, d=>d.asset.revision===2);
   await verify('retired basic pattern remains available as a published asset', '/uniform-assets/studio-field-pattern-velocity/versions/1', runner, 200, 'GET', undefined, d=>d.asset.color_mode==='tint');
