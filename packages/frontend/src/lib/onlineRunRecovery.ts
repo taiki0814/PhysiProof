@@ -67,6 +67,7 @@ export type PendingRun = CompleteRunningSession & {
   sessionId: string;
   route: RunPoint[];
   stoppedAt: number;
+  distanceSaved?: boolean;
 };
 
 const pendingKey = (uid: string) => 'physiproof_run_pending_' + uid;

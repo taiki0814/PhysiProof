@@ -57,6 +57,8 @@ describe('online run recovery', () => {
     savePendingRun('runner',run);
     expect(getPendingRun('other',run.sessionId)).toBeNull();
     expect(getPendingRun('runner',run.sessionId)).toEqual(run);
+    savePendingRun('runner', {...run, distanceSaved:true});
+    expect(getPendingRun('runner',run.sessionId)?.distanceSaved).toBe(true);
     vi.advanceTimersByTime(300_000);
     expect(getPendingRun('runner',run.sessionId)).toBeNull();
   });

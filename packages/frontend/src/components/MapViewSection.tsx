@@ -171,6 +171,9 @@ export const MapView: React.FC<MapViewProps> = ({
   }, [mapBattleId, battleRefresh]);
   const [isSaving, setIsSaving] = useState(false);
   const savingRef = useRef(false);
+  const [runResult, setRunResult] = useState<{
+    distance: string; territory: string; detail?: string; retry?: boolean;
+  } | null>(null);
   const [pendingRun, setPendingRun] = useState<PendingRun | null>(null);
   useEffect(() => {
     setPendingRun(getPendingRun(currentUser.uid, runningSessionId));
@@ -779,7 +782,13 @@ export const MapView: React.FC<MapViewProps> = ({
     const recordedRoute = route;
     if (savingRef.current) return;
     if (runPaused || !canRecordRunFix()) {
-      alert('オンライン接続が回復してから操作してください。');
+      if (isTracking || pendingRun) setRunResult({
+        distance: pendingRun?.distanceSaved ? `${(pendingRun.distance_m / 1000).toFixed(2)} km 保存済み` : '保存待ち',
+        territory: '判定待ち',
+        detail: '接続を確認し、回復したら終了または保存を再試行してください。',
+        retry: true,
+      });
+      else alert('オンライン接続が回復してから操作してください。');
       return;
     }
     if (isTracking || pendingRun) {
@@ -787,7 +796,7 @@ export const MapView: React.FC<MapViewProps> = ({
       try {
         setIsSaving(true);
         if (!runningSessionId) {
-          alert('オンライン走行セッションが見つかりません。この走行は保存されませんでした。');
+          setRunResult({distance:'未保存', territory:'判定なし', detail:'オンライン走行セッションが見つかりません。接続を確認して新しく計測を開始してください。'});
           clearTrackingData();
           return;
         }
@@ -795,12 +804,12 @@ export const MapView: React.FC<MapViewProps> = ({
         if (!draft) {
           try {
             const native = await finishMotionTelemetry?.() ?? null;
-          const { distance, longest } = summarizeRunRoute(native?.route ?? recordedRoute, native?.route_breaks ?? routeBreaks, getDistanceMeters);
+            const { distance, longest } = summarizeRunRoute(native?.route ?? recordedRoute, native?.route_breaks ?? routeBreaks, getDistanceMeters);
             const metrics = runCompletionMetrics(native,runningSessionId,{
               distance_m: distance,
               duration_sec: trackingStartTime ? Math.max(0,(Date.now()-trackingStartTime)/1000) : 0,
             });
-          draft = {...metrics, sessionId: runningSessionId, route: longest, stoppedAt: Date.now()};
+            draft = {...metrics, sessionId: runningSessionId, route: longest, stoppedAt: Date.now()};
             setPendingRun(draft);
             savePendingRun(uid, draft);
             localStorage.removeItem(`physiproof_run_is_tracking_${uid}`);
@@ -809,7 +818,8 @@ export const MapView: React.FC<MapViewProps> = ({
               void client.api.running.sessions[':id'].$delete({param:{id:runningSessionId}}).catch(() => {});
               clearTrackingData();
             }
-            alert(error instanceof Error ? error.message : 'オンライン計測を完了できませんでした。接続を確認して再試行してください。');
+            setRunResult({distance:'未保存', territory:'判定なし',
+              detail: error instanceof Error ? error.message : 'オンライン計測を完了できませんでした。接続を確認してください。'});
             return;
           }
         }
@@ -817,51 +827,62 @@ export const MapView: React.FC<MapViewProps> = ({
         setIsTracking(false);
 
         setTrackingStartTime(null);
+        const savedDistance = `${(totalDist / 1000).toFixed(2)} km 保存済み`;
         const avgSpeed = durationSec > 0 ? (totalDist / 1000) / (durationSec / 3600) : 0;
 
         if (avgSpeed > 40) {
-          alert(`移動速度が速すぎます（平均速度: ${avgSpeed.toFixed(1)} km/h）。\n自転車や乗り物での移動は禁止されています。徒歩またはランニングで行ってください。`);
+          setRunResult({distance:'未保存', territory:'判定なし', detail:`平均速度が40 km/hを超えたため保存できません（${avgSpeed.toFixed(1)} km/h）。徒歩またはランニングで計測してください。`});
           if (runningSessionId) await client.api.running.sessions[':id'].$delete({ param: { id: runningSessionId } }).catch(() => undefined);
           clearTrackingData();
           return;
         }
 
         if (Date.now() - stoppedAt >= 300_000) {
-          alert('保存を再試行できる時間を過ぎました。保存済みの距離は走行記録で確認してください。');
+          setRunResult({distance:draft.distanceSaved ? savedDistance : '保存結果を確認できません',
+            territory:'判定結果を確認できません', detail:'再試行できる時間を過ぎました。走行履歴とマイエリアを確認してください。'});
           clearTrackingData();
           return;
         }
-        try {
-          const completion = await retryRunRequest(() => client.api.running.sessions[':id'].complete.$post({
-            param: { id: runningSessionId },
-            json: { distance_m: totalDist, duration_sec: durationSec }
-          }, {init:{signal:AbortSignal.timeout(8000)}}));
-          await requireRunSave(completion, '走行記録を保存できませんでした。');
-          if (runningChest) {
-            const data = await completion.json();
-            const result = chestResultSchema.safeParse('chest' in data ? data.chest : null);
-            if (result.success) {
-              const tier = CHEST_TIERS.find(item => item.id === result.data.tier)?.label;
-              const reward = result.data.reward ?? CHEST_REWARDS.find(item => item.id === result.data.reward_id);
-              setClaimedChestIds(ids => ids.includes(runningChest.id) ? ids : [...ids, runningChest.id]);
-              setSelectedChest(null);
-              setChestMessage(reward ? `宝箱（${tier}）から「${reward.name}」を獲得。${reward.kind === 'title' ? 'ホームで称号を選べます。' : '個人ユニフォーム工房で使えます。'}`
-                : `宝箱（${tier}）を開け、達成記念バッジを獲得しました。`);
-              if(result.data.battle_buff?.buff)setChestMessage(message=>`${message} チームに「${result.data.battle_buff!.name}」：保持得点+${result.data.battle_buff!.buff!.boost_percent}%、${result.data.battle_buff!.buff!.duration_minutes}分。重なる部分は強い効果のみ。`);
-            } else {
-              setChestMessage('今回は宝箱を獲得できませんでした。入れ替え時刻と、黄色い円を囲んで一周したかを確認してください。');
+        setRunResult({distance:draft.distanceSaved ? savedDistance : '保存中…', territory:'判定待ち'});
+        if (!draft.distanceSaved) {
+          try {
+            const completion = await retryRunRequest(() => client.api.running.sessions[':id'].complete.$post({
+              param: { id: runningSessionId },
+              json: { distance_m: totalDist, duration_sec: durationSec }
+            }, {init:{signal:AbortSignal.timeout(8000)}}));
+            await requireRunSave(completion, '走行記録を保存できませんでした。');
+            draft = {...draft, distanceSaved:true};
+            setPendingRun(draft);
+            savePendingRun(uid, draft);
+            setRunResult({distance:savedDistance, territory:'判定中…'});
+            if (runningChest && completion.ok) {
+              const data = await completion.json().catch(() => ({}));
+              const result = chestResultSchema.safeParse(data && 'chest' in data ? data.chest : null);
+              if (result.success) {
+                const tier = CHEST_TIERS.find(item => item.id === result.data.tier)?.label;
+                const reward = result.data.reward ?? CHEST_REWARDS.find(item => item.id === result.data.reward_id);
+                setClaimedChestIds(ids => ids.includes(runningChest.id) ? ids : [...ids, runningChest.id]);
+                setSelectedChest(null);
+                setChestMessage(reward ? `宝箱（${tier}）から「${reward.name}」を獲得。${reward.kind === 'title' ? 'ホームで称号を選べます。' : '個人ユニフォーム工房で使えます。'}`
+                  : `宝箱（${tier}）を開け、達成記念バッジを獲得しました。`);
+                if(result.data.battle_buff?.buff)setChestMessage(message=>`${message} チームに「${result.data.battle_buff!.name}」：保持得点+${result.data.battle_buff!.buff!.boost_percent}%、${result.data.battle_buff!.buff!.duration_minutes}分。重なる部分は強い効果のみ。`);
+              } else {
+                setChestMessage('今回は宝箱を獲得できませんでした。入れ替え時刻と、黄色い円を囲んで一周したかを確認してください。');
+              }
             }
+            onCompletedCourseRoute?.(runningSessionId,route);
+          } catch (error) {
+            console.error('Failed to save online running session:', error);
+            const retryable = !(error instanceof RunSaveError) || error.retryable;
+            setRunResult({distance:retryable ? '保存結果を確認中' : '未保存', territory:'判定待ち',
+              detail:error instanceof RunSaveError ? error.message : 'サーバーから保存結果を取得できませんでした。',
+              retry:retryable});
+            if (!retryable) clearTrackingData();
+            return;
           }
-          onCompletedCourseRoute?.(runningSessionId,route);
-        } catch (error) {
-          console.error('Failed to save online running session:', error);
-          const retryable = !(error instanceof RunSaveError) || error.retryable;
-          alert((error instanceof RunSaveError ? error.message : '走行記録の保存結果を確認できませんでした。') +
-            (retryable ? '\n接続が回復したら「保存を再試行」を押してください。' : ''));
-          if (!retryable) clearTrackingData();
-          return;
         }
 
+        setRunResult({distance:savedDistance, territory:'判定中…'});
         if (route.length >= 2) {
           try {
             let isLoopDetected = false;
@@ -953,7 +974,7 @@ export const MapView: React.FC<MapViewProps> = ({
             }
 
             if (calculatedArea <= 0.1 || finalCoords.length < 3) {
-              alert('走行距離は記録しましたが、領域を生成できませんでした。距離記録は残ります。');
+              setRunResult({distance:savedDistance, territory:'獲得なし', detail:'記録された経路から有効な領域の形を作れませんでした。'});
               clearTrackingData();
               onRunSaved();
                   return;
@@ -984,11 +1005,10 @@ export const MapView: React.FC<MapViewProps> = ({
                 setJustClaimedId(dataJson.id);
                 setTimeout(() => setJustClaimedId(null), 5000);
               }
-              const timeLabel = timePeriod === 'morning' ? '朝' : timePeriod === 'afternoon' ? '昼' : '夜';
-              const modeLabel = isLoopDetected ? '囲まれた範囲' : '通り道（幅12m）の周辺';
-              alert(`ルートの記録を終了し、${modeLabel}を支配領域として保存しました！\n面積: ${calculatedArea.toFixed(2)} ㎡\n時間帯: ${timeLabel}`);
+              const modeLabel = isLoopDetected ? '囲んだ範囲' : '走った経路の周辺';
+              setRunResult({distance:savedDistance, territory:'保存済み', detail:`${modeLabel}を領域として確定しました。マイエリアで確認できます。`});
             } else {
-              alert('この走行の領域はすでに保存されています。');
+              setRunResult({distance:savedDistance, territory:'保存済み', detail:'この走行の領域はすでに確定しています。'});
             }
             fetchTerritories();
             setBattleRefresh(v => v + 1);
@@ -997,18 +1017,17 @@ export const MapView: React.FC<MapViewProps> = ({
           } catch (e) {
             console.error('Area calculation error:', e);
             const retryable = !(e instanceof RunSaveError) || e.retryable;
-            alert('距離記録は保存されました。' +
-              (e instanceof RunSaveError ? e.message : '領域の保存結果を確認できませんでした。') +
-              (retryable ? '\n接続が回復したら「保存を再試行」を押してください。' : ''));
+            setRunResult({distance:savedDistance, territory:retryable ? '保存結果を確認中' : '獲得なし',
+              detail:e instanceof RunSaveError ? e.message : 'サーバーから領域の保存結果を取得できませんでした。',
+              retry:retryable});
             if (!retryable) clearTrackingData();
             onRunSaved();
           }
-        } else if (route.length > 0) {
-          alert('走行距離を記録しました。領域を作るには走行距離が不足していました。');
+        } else {
+          setRunResult({distance:savedDistance, territory:'獲得なし',
+            detail:'連続した有効なGPS測位点が足りませんでした。次回はGPSの状態を確認してから走ってください。'});
           clearTrackingData();
           onRunSaved();
-        } else {
-          clearTrackingData();
         }
       } finally {
         savingRef.current = false;
@@ -1025,6 +1044,7 @@ export const MapView: React.FC<MapViewProps> = ({
       }
       const sessionId = await startOnlineRun(mapBattleId || undefined, activityMode === 'personal' || mapBattleId ? selectedChest ?? undefined : undefined);
       if (!sessionId) return;
+      setRunResult(null);
       setChestMessage('');
       setIsTracking(true);
       setRoute([]);
@@ -1416,6 +1436,19 @@ export const MapView: React.FC<MapViewProps> = ({
         <AppIcon name={isSaving ? 'loading' : isTracking ? 'stop' : 'play'} className={isSaving ? 'pp-icon-spin' : ''} />{' '}
         {isSaving ? '処理中...' : runPaused ? '接続を再確認中…' : pendingRun ? '保存を再試行' : isTracking ? '記録を終了して領域化' : 'ランニングを開始する'}
       </button>
+      {(runResult || pendingRun) && (
+        <section aria-label="走行結果" style={{marginBottom:12,padding:14,border:'1px solid #425c70',borderRadius:12,background:'#12202e',color:'#eef6ff'}}>
+          <h3 style={{margin:'0 0 8px'}}>走行結果</h3>
+          <div role="status" aria-atomic="true">
+            <dl style={{display:'grid',gridTemplateColumns:'auto 1fr',gap:'6px 14px',margin:0}}>
+              <dt>走行距離</dt><dd style={{margin:0}}>{runResult?.distance ?? (pendingRun?.distanceSaved ? `${(pendingRun.distance_m / 1000).toFixed(2)} km 保存済み` : '保存結果を確認中')}</dd>
+              <dt>領域の判定</dt><dd style={{margin:0}}>{runResult?.territory ?? '判定待ち'}</dd>
+            </dl>
+            {runResult?.detail && <p style={{margin:'8px 0 0'}}>{runResult.detail}</p>}
+            {(runResult?.retry || (!runResult && pendingRun)) && <p style={{margin:'8px 0 0'}}>画面を開いたまま接続を確認し、回復後に「{pendingRun ? '保存を再試行' : '記録を終了して領域化'}」を押してください。</p>}
+          </div>
+        </section>
+      )}
       <div className="pp-map-filters" style={{
         display: 'flex', 
         backgroundColor: 'rgba(10, 10, 10, 0.95)', 

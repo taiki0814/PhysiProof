@@ -101,7 +101,7 @@ const OnlineRequiredGate = ({ children }: { children: React.ReactNode }) => {
         <div style={{ fontSize: '2.5rem' }}><AppIcon name={isChecking ? 'globe' : 'offline'} /></div>
         <h1 style={{ fontSize: '1.2rem' }}>{isChecking ? 'オンライン接続を確認中…' : 'オンライン接続が必要です'}</h1>
         <p style={{ color: '#aab2c0', lineHeight: 1.7, fontSize: '0.9rem' }}>
-          接続が戻るまで、計測と保存を一時停止します。通信が途切れていた区間は記録に加算されません。
+          接続が戻るまで、計測と保存を一時停止します。通信が途切れていた区間は記録に加算されません。走行を終了した直後は、この画面を開いたまま接続を戻し、マップに「保存を再試行」が表示されたら押してください。
         </p>
         <button onClick={() => recheck.current()} style={{ marginTop: '0.5rem', padding: '0.7rem 1.2rem', border: 0, borderRadius: '10px', background: '#00d4ff', color: '#001015', fontWeight: 800, cursor: 'pointer' }}>接続を再確認</button>
       </div>
