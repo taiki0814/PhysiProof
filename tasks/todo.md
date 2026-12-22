@@ -1268,3 +1268,9 @@ Request: actually add/change/remove a distance reward in production and verify t
 - [x] Inspect trends without altering consent or feature settings; recommend removing the dedicated menu while preserving personal records. No feature deletion authorized or performed.
 
 See docs/production-distance-rewards-qa-20261222.md. This is live Web/admin/player-screen verification, not an outdoor GPS or Android earning test. Only the explicitly created high-threshold test definition changed in production; no existing rule, real run, outfit or consent setting changed. No application fix or deployment needed. Drive auto-update remains stopped.
+
+# Separate run completion outcomes
+
+- Published dcbe328. Cloudflare deployment 51100120819 and verification 51100120821 succeeded. Production Web map loaded; the local browser connection to the isolated QA server timed out, so no browser run completion or tab-by-tab logins were measured.
+- Twelve focused online recovery, native bridge and completion tests passed. Physical Android and emulator UI execution were unavailable for this change.
+- In a disposable Worker/D1/KV fixture, five distinct accounts logged in concurrently and each retrieved its authenticated profile. Login responses took 172–173 ms in one local sample. The fixture passed 289 API checks, then the test database and fixture credentials were removed. No test account was created in production.
