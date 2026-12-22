@@ -1209,3 +1209,13 @@ Release 5a283dc deployed successfully in 50495638551 and full verification passe
 - Added 12 original animal crests in 蒼牙の獣章, for a total of 32. Verified all 64 distinct RGBA images and idempotent migration in SQLite.
 - Release f3479ca deployed via 50501485242 and full verification 50501485307 passed. Production showed all 32 across three pages, rendered the horse, and served the 12 new thumbnails.
 - Private Drive ZIP and five companions verified against local size and MD5. ZIP 27304563 bytes, MD5 8f831e63432a26431fba0e59f5ff23f6, SHA-256 ecea8c2a8eea2a17d25db1f7d33d66597aba4946b10d3d06be4a6a5f4fd5ddb8. Reused Android 0.3.8.
+
+# Retire retro arcade emblems (2026-12-22)
+
+Request: remove the disliked retro arcade collection from the selectable emblem catalogue. Retire the eight seeded pixel emblems with additive0074, retain immutable versions/images for saved uniforms, preserve all other collections.
+
+- [x] Verify exactly8 retirements, idempotency, preserved images/versions and player category removal.
+- [ ] Commit/push/deploy and verify the live catalogue.
+- [ ] Restore the latest private handoff archives, reuse signed0.3.8 and update/verify all6 existing Drive files.
+
+Local checks: all migrations in SQLite verified exactly8 published-to-hidden transitions, no change to any other asset status, immutable version/image rows unchanged, and idempotent reapplication. Actual Worker289, KV447 and R2compat447 checks passed; public category/list disappearance and preserved original PNG are covered. Existing uniform-asset integration36 checks passed. Latest private Drive ZIP (2026-12-19) downloaded with MD58f831e63432a26431fba0e59f5ff23f6 so newer sanitized archives can be preserved. No native change or new APK.

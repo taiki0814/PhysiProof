@@ -105,7 +105,12 @@ try {
     await verify(category+' exposes all 12 original marks to players','/uniform-assets?kind=emblem&category='+encodeURIComponent(category),
       runner,200,'GET',undefined,d=>d.total===12 && d.items.length===12 && d.items.every(a=>a.id.startsWith('style-crest-'+prefix+'-')));
   }
-  for (const [category,prefix] of [['和の印章','seal'],['モータースポーツ','race'],['アウトドアワッペン','trail'],['レトロアーケード','pixel'],['クラブスタンダード','match'],['サッカー・クラブ章','pitch'],['魔法学院・寮章','guild'],['近未来・部隊章','unit'],['野生の紋章','wild'],['蒼牙の獣章','frost']]) {
+  await verify('retired arcade emblems and category are absent from new selections', '/uniform-assets?kind=emblem&category='+encodeURIComponent('レトロアーケード'),
+    runner,200,'GET',undefined,d=>d.total===0&&d.items.length===0&&!d.categories.includes('レトロアーケード'));
+  const retiredImage=await runtime.dispatchFetch('http://foope-qa.invalid/api/uniform-assets/style-crest-pixel-spacecraft/versions/1/image/full');
+  cases.push({name:'retired arcade image remains readable for saved uniforms',passed:retiredImage.status===200&&retiredImage.headers.get('content-type')==='image/png'});
+  await retiredImage.arrayBuffer();
+  for (const [category,prefix] of [['和の印章','seal'],['モータースポーツ','race'],['アウトドアワッペン','trail'],['クラブスタンダード','match'],['サッカー・クラブ章','pitch'],['魔法学院・寮章','guild'],['近未来・部隊章','unit'],['野生の紋章','wild'],['蒼牙の獣章','frost']]) {
     const count={match:12,wild:16,frost:32}[prefix]??8;
     const pageSize=24;
     const seenIds=new Set();

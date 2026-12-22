@@ -100,7 +100,7 @@ try{
   for(const [category,count,revision,idPrefix] of [['オリジナル',24,2,'studio-field-emblem-'],['クラブ紋章',36,1,'club-crest-'],
     ['フットボール伝統',12,1,'style-crest-heritage-'],['魔法学院',12,1,'style-crest-academy-'],['近未来部隊',12,1,'style-crest-squad-'],
     ['和の印章',8,1,'style-crest-seal-'],['モータースポーツ',8,1,'style-crest-race-'],
-    ['アウトドアワッペン',8,1,'style-crest-trail-'],['レトロアーケード',8,1,'style-crest-pixel-'],['クラブスタンダード',12,1,'style-crest-match-'],
+    ['アウトドアワッペン',8,1,'style-crest-trail-'],['クラブスタンダード',12,1,'style-crest-match-'],
     ['サッカー・クラブ章',8,1,'style-crest-pitch-'],['魔法学院・寮章',8,1,'style-crest-guild-'],['近未来・部隊章',8,1,'style-crest-unit-'],['野生の紋章',16,1,'style-crest-wild-'],['蒼牙の獣章',32,1,'style-crest-frost-']]){
   const seen=new Set();
   for(let page=1;page<=Math.ceil(count/24);page++){
@@ -120,6 +120,9 @@ try{
     }
     check(seen.size===count,category+' contains every distinct emblem');
   }
+  const retired=await(await request('/uniform-assets?kind=emblem&category='+encodeURIComponent('レトロアーケード'),{proof:false})).json();
+  check(retired.total===0&&retired.items.length===0&&!retired.categories.includes('レトロアーケード'),'Retired arcade emblems must not appear in the player catalogue');
+  check(await dimensions(await request('/uniform-assets/style-crest-pixel-spacecraft/versions/1/image/full',{proof:false,identity:false}))==='160x160','Saved arcade uniforms keep their original image');
   check(catalog.storage_ready===true&&catalog.storage.provider===provider,'Runtime must have an actual '+provider+' binding');
   response=await request('/admin/uniform-assets',{method:'POST',body:payload});
   const body=await response.json();
