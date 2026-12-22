@@ -1215,7 +1215,9 @@ Release 5a283dc deployed successfully in 50495638551 and full verification passe
 Request: remove the disliked retro arcade collection from the selectable emblem catalogue. Retire the eight seeded pixel emblems with additive0074, retain immutable versions/images for saved uniforms, preserve all other collections.
 
 - [x] Verify exactly8 retirements, idempotency, preserved images/versions and player category removal.
-- [ ] Commit/push/deploy and verify the live catalogue.
+- [x] Commit/push/deploy and verify the live catalogue.
 - [ ] Restore the latest private handoff archives, reuse signed0.3.8 and update/verify all6 existing Drive files.
 
 Local checks: all migrations in SQLite verified exactly8 published-to-hidden transitions, no change to any other asset status, immutable version/image rows unchanged, and idempotent reapplication. Actual Worker289, KV447 and R2compat447 checks passed; public category/list disappearance and preserved original PNG are covered. Existing uniform-asset integration36 checks passed. Latest private Drive ZIP (2026-12-19) downloaded with MD58f831e63432a26431fba0e59f5ff23f6 so newer sanitized archives can be preserved. No native change or new APK.
+
+Release46fe9006838bae491ef70a60408c09b0db6a6034 pushed. Deploy50936611994 and verification50936612098 succeeded:1434tests/79files, startup10, type/build, actual Worker289 and KV447/R2compat447. Migration0074 applied successfully. Logged-in production workshop no longer listed the retro category; searching レトロアーケード returned no published material, and normal emblems reappeared after clearing the search. Retained spacecraft PNG opened in the normal production browser at160x160; an independent CLI request returned403, so image availability is based on actual browser rendering and runtime checks rather than that CLI request. No real uniform save, user-data deletion, plan or Android change. Latest previous Drive ZIP verified with32 sanitized record files and the same signed0.3.8APK. Private handoff refresh pending.
