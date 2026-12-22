@@ -1257,3 +1257,14 @@ Initial release26395b82b6ff29ab301d0835b5c29ab34e0b91a6 deployed via50949071325.
 Resumed2026-12-22 14:56 after automatic-review quota failure. Final actual Worker336 checks and final production build passed. Read-only picker is verified without an editor approval token; original guarded upload/source endpoints still reject that session. Previous complete release26395b8 passed deploy50949071325 and verification50949071405. No Drive package or upload performed. Final picker-fix release pending.
 
 Completed final releasea3285ca23fab3df616c9383ec5e5befa98860f1d: deploy50985732225 and verification50985732242 succeeded. CI1454 tests/80files, startup10, types/build, KV449, R2compat449 and actual Worker336 all passed. Production administrator session opened an original distance rule and loaded all12 published reward thumbnails without a new sign-in; form closed without saving. Fresh player screen retained the original distance milestones and earned1km reward. No live rule, personal uniform or real GPS record was modified for QA. Primary admin tab left on /admin?tab=distance-rewards. No native changes/new APK, and no Drive package/build/upload under the updated instruction. Verification servers were stopped. Receipt-only documentation commit uses[skip ci].
+# Production distance reward CRUD verification (2026-12-22)
+
+Request: actually add/change/remove a distance reward in production and verify the player-facing result; discuss whether running trends should remain.
+
+- [x] Verify no existing account qualifies for the high test thresholds; snapshot the6 original rules.
+- [x] Through production UI, create1 test emblem at100,000km, change its name/asset/threshold to90,000km, convert it to a title, then soft-delete it.
+- [x] Player UI after reload: added card, changed name/distance/image, correct move from uniform rewards to home titles, locked equip controls, removal and return to6 cards.
+- [x] Read-only D1 after-check: test definition1/archived1/awards0/active definitions6; all original rule fields byte-for-byte equivalent after JSON normalization.
+- [x] Inspect trends without altering consent or feature settings; recommend removing the dedicated menu while preserving personal records. No feature deletion authorized or performed.
+
+See docs/production-distance-rewards-qa-20261222.md. This is live Web/admin/player-screen verification, not an outdoor GPS or Android earning test. Only the explicitly created high-threshold test definition changed in production; no existing rule, real run, outfit or consent setting changed. No application fix or deployment needed. Drive auto-update remains stopped.
