@@ -52,7 +52,7 @@ export default function AdminDistanceRewards(){
      {kind==='title'?<p>報酬名をそのまま称号として使います。獲得後、ホームの「獲得した称号・装飾」から装備できます。</p>:<div>
        <p>「ユニフォーム管理」で報酬専用素材として登録・公開した画像を選択します。選んだ素材の部位カラー設定も利用できます。</p>
        {asset&&<div className="pp-distance-admin-selection"><RewardEmblemImage assetRef={asset}/><span>選択した素材</span></div>}
-       <UniformAssetPicker key={kind} kind={kind} rewardOnly value={asset??undefined} onSelect={ref=>setValue('asset',ref,{shouldDirty:true,shouldValidate:true})}/>
+       <UniformAssetPicker key={kind} kind={kind} rewardOnly rewardCatalog="distance" value={asset??undefined} onSelect={ref=>setValue('asset',ref,{shouldDirty:true,shouldValidate:true})}/>
      </div>}
      {Object.keys(formState.errors).length>0&&<p role="alert">報酬名、必要距離、種類に合う素材を確認してください。</p>}
      <div className="pp-chest-admin-actions"><button type="submit" className="pp-admin-primary">{busy?'処理中…':'保存'}</button><button type="button" onClick={()=>setEditing(undefined)}>閉じる</button></div>

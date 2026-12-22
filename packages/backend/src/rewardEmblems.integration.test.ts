@@ -34,6 +34,18 @@ suite('administrator-managed lifetime distance rewards',()=>{
  const api='/admin/distance-rewards';
  const payload={name:'Managed reward',kind:'emblem',required_distance_m:2000,asset:{id:'reward-distance-first-step',revision:1},revision:0};
  const admin=()=>sql("UPDATE users SET role='admin' WHERE id=?",owner);
+ it('selects published reward metadata with admin login alone, without exposing drafts, originals or upload access',async()=>{
+   const path=api+'/assets?kind=emblem';
+   expect((await request(path,null)).status).toBe(401);expect((await request(path)).status).toBe(403);admin();
+   let res=await request(path);expect(res.status).toBe(200);expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+   const data=await res.json() as any;expect(data.total).toBe(12);expect(data.items.every((a:any)=>a.reward_only&&a.status==='published')).toBe(true);
+   expect(JSON.stringify(data)).not.toContain('labels_base64');
+   sql("UPDATE uniform_assets SET status='draft' WHERE id='reward-distance-first-step'");
+   res=await request(path+'&status=all&search='+encodeURIComponent('はじまりの一歩'));expect((await res.json() as any).items).toEqual([]);
+   expect((await request('/admin/uniform-assets?kind=emblem')).status).toBe(403);
+   expect((await request('/admin/uniform-assets',owner,'POST',{})).status).toBe(403);
+   expect((await request('/admin/uniform-assets/reward-distance-city-strider/source/1')).status).toBe(403);
+ });
  async function create(data:Record<string,unknown>={}){
    const response=await request(api,owner,'POST',{...payload,...data});expect(response.status).toBe(201);
    return (await response.json() as any).id as string;

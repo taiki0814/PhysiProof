@@ -441,6 +441,9 @@ try {
   await verify('distance admin anonymous denied',managedDistanceApi,null,401);
   await verify('distance admin member denied',managedDistanceApi,runner,403);
   await verify('distance admin lists original six rules',managedDistanceApi,admin,200,'GET',undefined,data=>data.items.length===6);
+  await verify('distance read-only reward picker requires admin',managedDistanceApi+'/assets?kind=emblem',runner,403);
+  await verify('distance public reward picker works without editor approval',managedDistanceApi+'/assets?kind=emblem',
+    {accessToken:admin.accessToken},200,'GET',undefined,data=>data.total===12&&data.items.every(a=>a.reward_only&&a.status==='published'));
   const distanceTitleCreated=await verify('admin adds distance title',managedDistanceApi,admin,201,'POST',distanceTitle);
   const distanceTitlePath=managedDistanceApi+'/'+distanceTitleCreated.id;
   await verify('unearned distance title denied','/map-chests/distance-title',runner,403,'PUT',{reward_id:distanceTitleCreated.id});

@@ -6,14 +6,16 @@ import StudioUniformPreview from './StudioUniformPreview';
 import UniformAssetThumbnail from './UniformAssetThumbnail';
 import './UniformStudio.css';
 
-export default function UniformAssetPicker({kind,value,onSelect,rewardOnly=false}: {kind:UniformAsset['kind'];value?:UniformAssetRef;onSelect:(ref:UniformAssetRef)=>void;rewardOnly?:boolean}) {
+export default function UniformAssetPicker({kind,value,onSelect,rewardOnly=false,rewardCatalog}: {kind:UniformAsset['kind'];value?:UniformAssetRef;onSelect:(ref:UniformAssetRef)=>void;rewardOnly?:boolean;rewardCatalog?:'distance'}) {
   const [search,setSearch]=useState(''),[query,setQuery]=useState(''),[page,setPage]=useState(1),[category,setCategory]=useState('');
   const [catalog,setCatalog]=useState<UniformAssetList>(),[error,setError]=useState(''),[refresh,setRefresh]=useState(0);
   useEffect(()=>{const timer=setTimeout(()=>{setPage(1);setQuery(search);},250);return()=>clearTimeout(timer);},[search]);
   useEffect(()=>{
     let active=true;setCatalog(undefined);setError('');
     const filters = {kind,search:query,category,page:String(page),limit:'12' as const};
-    const request = rewardOnly
+    const request = rewardCatalog==='distance'
+      ?client.api.admin['distance-rewards'].assets.$get({query:filters})
+      :rewardOnly
       ? client.api.admin['uniform-assets'].$get({query:{...filters,status:'published',reward_only:'true'}})
       : client.api['uniform-assets'].$get({query:filters});
     void request.then(async res=>{
@@ -21,7 +23,7 @@ export default function UniformAssetPicker({kind,value,onSelect,rewardOnly=false
       if(active)setCatalog(uniformAssetListSchema.parse(body));
     }).catch(e=>{if(active)setError(e.message);});
     return()=>{active=false;};
-  },[kind,query,category,page,refresh,rewardOnly]);
+  },[kind,query,category,page,refresh,rewardOnly,rewardCatalog]);
   return <div className="pp-studio-picker">
     <div className="pp-studio-search"><input aria-label="素材を検索" placeholder="素材名を検索" maxLength={80} value={search} onChange={e=>setSearch(e.target.value)}/>
       <select aria-label="素材カテゴリ" value={category} onChange={e=>{setCategory(e.target.value);setPage(1);}}><option value="">すべてのカテゴリ</option>{catalog?.categories.map(c=><option key={c}>{c}</option>)}</select><button type="button" onClick={()=>setRefresh(n=>n+1)}>再読込</button></div>

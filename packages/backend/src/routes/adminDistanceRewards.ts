@@ -1,7 +1,7 @@
 import {Hono} from 'hono';
 import {zValidator} from '@hono/zod-validator';
 import type {D1Database} from '@cloudflare/workers-types';
-import {DISTANCE_REWARD_LIMIT,distanceRewardIdSchema,distanceRewardRevisionSchema,distanceRewardListSchema,saveDistanceRewardSchema} from '@my-app/shared';
+import {DISTANCE_REWARD_LIMIT,distanceRewardIdSchema,distanceRewardRevisionSchema,distanceRewardListSchema,saveDistanceRewardSchema,uniformAssetQuerySchema,uniformAssetListSchema} from '@my-app/shared';
 import type {SaveDistanceReward} from '@my-app/shared';
 import {firebaseAuth} from '../middleware/auth';
 import {distanceRewardSnapshot} from '../services/distanceEmblems';
@@ -18,6 +18,21 @@ export const adminDistanceRewardRoutes=new Hono<Env>().use('*',firebaseAuth)
    c.header('Cache-Control','private, no-store');
    const role=await c.env.DB.prepare('SELECT role FROM users WHERE id=?').bind(c.get('firebaseUser').sub).first<{role:string}>();
    if(role?.role!=='admin')return c.json({error:'管理者権限が必要です。'},403);await next();
+ })
+ .get('/assets',zValidator('query',uniformAssetQuerySchema),async c=>{
+   // Only public version metadata is selectable here. Uploads, draft images and
+   // drawing originals keep the separate recent-auth guard in uniformAssets.
+   const q=c.req.valid('query'),db=c.env.DB,args:(string|number)[]=[q.kind];
+   const conditions=["a.kind=?","a.reward_only=1","a.status='published'","json_extract(v.metadata_json,'$.status')='published'"];
+   if(q.search){conditions.push('(instr(lower(a.name),lower(?))>0 OR instr(lower(a.description),lower(?))>0)');args.push(q.search,q.search);}
+   if(q.category){conditions.push('a.category=?');args.push(q.category);}
+   const from=`FROM uniform_assets a JOIN uniform_asset_versions v ON v.asset_id=a.id AND v.revision=a.revision WHERE ${conditions.join(' AND ')}`;
+   const [rows,count,categories]=await Promise.all([
+     db.prepare(`SELECT v.metadata_json ${from} ORDER BY a.sort_order,a.name,a.id LIMIT ? OFFSET ?`).bind(...args,Number(q.limit),(Number(q.page)-1)*Number(q.limit)).all<{metadata_json:string}>(),
+     db.prepare(`SELECT COUNT(*) n ${from}`).bind(...args).first<{n:number}>(),
+     db.prepare("SELECT DISTINCT category FROM uniform_assets WHERE kind=? AND reward_only=1 AND status='published' ORDER BY category").bind(q.kind).all<{category:string}>(),
+   ]);
+   return c.json(uniformAssetListSchema.parse({items:rows.results.map(r=>JSON.parse(r.metadata_json)),total:count?.n??0,categories:categories.results.map(r=>r.category),storage_ready:false}));
  })
  .get('/',async c=>{
    const rows=await c.env.DB.prepare(`SELECT ${distanceRewardSnapshot} reward_json FROM distance_reward_catalog r

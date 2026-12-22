@@ -39,6 +39,7 @@
 - `GET /api/map-chests/distance-rewards`：要認証、本人のみ、`Cache-Control: private, no-store`。累計距離・装備中の称号IDと、現在の報酬および獲得済み報酬を返す。各項目は`id/name/kind/required_distance_m/asset/revision/unlocked_at/retired/changed`。条件達成済みの未付与分を冪等に補完する。
 - `PUT /api/map-chests/distance-title`：本人の獲得済み距離称号を装備・解除する。`{reward_id:string|null}`を指定。宝箱の称号と同時には装備せず、後から選択したものを使用する。自動で付く既存の距離ランクは変更しない。
 - `GET/POST /api/admin/distance-rewards`、`PUT/DELETE /api/admin/distance-rewards/:id`：管理者のみ。名称・種類（エンブレム／柄／称号）・必要距離・固定素材バージョンを指定。APIはm単位の整数、画面は0.01〜100,000kmを0.01km単位で入力。更新・削除には`revision`が必要。有効な定義は200件まで。画像は公開中の報酬専用素材を選ぶ。称号は報酬名を表示に使い、画像を指定しない。
+- `GET /api/admin/distance-rewards/assets`：管理者ログインで公開済みの報酬専用素材を検索・ページ指定する、候補選択専用の読み取りAPI。追加の原稿編集認証は不要。非管理者・下書き画像・図形原稿・部位マップ原本・アップロード操作は許可しない。画像の新規登録や原稿の編集は、従来のユニフォーム管理の再認証を維持する。
 - 既存の`GET /api/map-chests/distance-emblems`は古い画面向け互換APIとして、元の6点のエンブレムに絞って返す。新しい報酬や柄・称号の表示には画面を再読み込みする。
 - `distance_reward_catalog`：配布ルール。削除は論理削除で以後の配布を止める。距離を下げた後は達成済みの未獲得者に次の報酬表示・走行完了時等で付与し、上げても獲得済みは剥奪しない。
 - `distance_reward_unlocks`：利用者・報酬IDが主キー。獲得時の名称・種類・必要距離・素材・バージョンと獲得日時を固定保存。定義を変更しても既得報酬を新しい内容に置換・再配布しない。削除後も所持・配色・装備は残り、「獲得時の内容を保持」と表示する。未獲得の人には削除した定義を表示しない。
