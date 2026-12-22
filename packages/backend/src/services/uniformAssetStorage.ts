@@ -9,6 +9,8 @@ import {getStorageBody} from './uniformStorage';
 import type {UniformStorageBindings} from './uniformStorage';
 import {uniformCatalogImages} from '../data/uniformCatalogImages';
 import {uniformFootballImages} from '../data/uniformFootballImages';
+import {distanceEmblemStatements} from './distanceEmblems';
+import {DISTANCE_EMBLEMS,distanceEmblemAssetId} from '@my-app/shared';
 
 const bundledUniformImages = {...uniformCatalogImages, ...uniformFootballImages};
 export type UniformAssetVersionRow = { metadata_json: string; image_key: string | null; thumbnail_key: string | null; source_key: string | null };
@@ -21,6 +23,9 @@ export async function assetVersion(db: D1Database, ref: UniformAssetRef): Promis
   return row ? { asset: uniformAssetSchema.parse(JSON.parse(row.metadata_json)), row } : null;
 }
 export async function validateUniformReferences(db: D1Database, design: UniformDesign, allowDraft = false, personalOwner?: string) {
+  const distanceIds=new Set(DISTANCE_EMBLEMS.map(r=>distanceEmblemAssetId(r.id)));
+  if(personalOwner&&uniformAssetReferences(design).some(({ref})=>distanceIds.has(ref.id)))
+    await db.batch(distanceEmblemStatements(db,personalOwner));
   if (design.version === 2) {
     const selected = [design.front_pattern, design.back_pattern, design.emblem];
     const rewardIds = CHEST_REWARDS.filter(reward => selected.includes(reward.id)).map(reward => reward.id);
@@ -40,9 +45,10 @@ export async function validateUniformReferences(db: D1Database, design: UniformD
     if (version.asset.reward_only) {
       const owned = personalOwner && await db.prepare(`SELECT 1 FROM map_chest_claims
         WHERE user_id=? AND reward_json IS NOT NULL AND json_extract(reward_json, '$.asset.id')=?
-          AND json_extract(reward_json, '$.asset.revision')=? LIMIT 1`)
-        .bind(personalOwner, ref.id, ref.revision).first();
-      if (!owned) throw new UniformAssetError('個人ユニフォームには獲得済みの宝箱素材を選んでください。');
+          AND json_extract(reward_json, '$.asset.revision')=?
+        UNION ALL SELECT 1 FROM distance_emblem_unlocks WHERE user_id=? AND asset_id=? AND asset_revision=? LIMIT 1`)
+        .bind(personalOwner, ref.id, ref.revision,personalOwner,ref.id,ref.revision).first();
+      if (!owned) throw new UniformAssetError('個人ユニフォームには獲得済みの報酬素材を選んでください。');
     }
   }
   if(design.version===2)for(const role of ['front_pattern','back_pattern','emblem'] as const){
@@ -115,6 +121,10 @@ export async function validateUniformPng(dataUrl: string, maxDimension: number, 
 }
 export async function storageObject(env: UniformStorageBindings & {DB?: D1Database}, key: string | null, type: string) {
   if (!key) throw new UniformAssetError('素材画像が見つかりません。', 404);
+  if(type==='application/json'&&key.startsWith('uniform-field-v1/')){
+    const source=await env.DB?.prepare('SELECT source_json FROM uniform_field_sources WHERE source_key=?').bind(key).first<{source_json:string}>();
+    if(source)return new Response(source.source_json,{headers:{'Content-Type':type,'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+  }
   const catalogImage = type === 'image/png' && key.startsWith('uniform-field-v1/')
     ? await env.DB?.prepare('SELECT png_base64 FROM uniform_field_images WHERE image_key=?').bind(key).first<{png_base64:string}>()
     : undefined;

@@ -428,6 +428,32 @@ try {
   if (exchanged?.session) await verify('temporary Android session logout', '/auth/logout', exchanged.session, 200, 'POST', {});
   await verify('logout', '/auth/logout', outsider, 200, 'POST', {});
   await verify('logged-out session denied', '/users/me', outsider, 401);
+  await verify('anonymous distance rewards denied','/map-chests/distance-emblems',null,401);
+  const rewardRun=randomUUID();
+  await db.prepare(`INSERT INTO running_sessions(id,user_id,activity_mode,status,distance_m,duration_sec,completed_at)
+    VALUES(?,?,'personal','completed',1000,600,CURRENT_TIMESTAMP)`).bind(rewardRun,runner.userId).run();
+  const distanceRewards=await verify('existing eligible runner receives distance emblems','/map-chests/distance-emblems',runner,200,'GET',undefined,
+    data=>data.items.length===6&&data.items[0].unlocked_at!==null&&data.total_distance_m>=1000);
+  await verify('distance rewards are idempotent','/map-chests/distance-emblems',runner,200,'GET',undefined,
+    data=>data.items[0].unlocked_at===distanceRewards.items[0].unlocked_at);
+  for(const category of ['走行距離の勲章','宝箱の秘宝'])await verify(category+' is reward-only','/uniform-assets?kind=emblem&category='+encodeURIComponent(category),runner,200,'GET',undefined,data=>data.total===0);
+  for(const code of ['corner-swallow','moon-lantern','wayfinder-owl','alley-cat','sky-griffin','lost-city-key','first-step','city-strider','wind-chaser','horizon-traveler','world-wings','endless-footprints']){
+    const id='reward-'+(['first-step','city-strider','wind-chaser','horizon-traveler','world-wings','endless-footprints'].includes(code)?'distance-':'chest-')+code;
+    await verify(code+' seeded color parts','/uniform-assets/'+id+'/versions/1/regions',runner,200,'GET',undefined,
+      data=>data.regions.width===192&&data.regions.parts.length>=5&&data.regions.labels_base64.length===49152);
+    const response=await runtime.dispatchFetch('http://foope-qa.invalid/api/uniform-assets/'+id+'/versions/1/image/full');
+    const png=Buffer.from(await response.arrayBuffer());cases.push({name:code+' seeded PNG',passed:response.status===200&&png.readUInt32BE(16)===192&&png.readUInt32BE(20)===192});
+  }
+  // Preserve all valid defaults from the actual personal design instead of
+  // trusting an incomplete payload when checking the new reward reference.
+  const uniformState=await request('/uniforms/me',runner);
+  const currentDesign=uniformState.data.uniforms.personal.design;
+  assert.equal(currentDesign.version,2,'Reward fixture must use the studio renderer');
+  {
+    const earnedDesign={...currentDesign,emblem:distanceRewards.items[0].asset,part_colors:{emblem:{'part-1':'#34BB88','part-5':'#132540'}}};
+    await verify('owned distance emblem palette persists','/uniforms/personal',runner,200,'PUT',{design:earnedDesign,revision:uniformState.data.uniforms.personal.revision});
+    await verify('saved reward palette round trip','/uniforms/me',runner,200,'GET',undefined,data=>data.uniforms.personal.design.part_colors.emblem['part-1']==='#34BB88');
+  }
   const result = { result: cases.every(item => item.passed) ? 'passed' : 'failed', checks: cases.length,
     runtime: 'real workerd/D1/KV; isolated synthetic data; external providers disabled', cases };
   await writeFile(join(evidenceDir, 'api-runtime-results.json'), JSON.stringify(result, null, 2));

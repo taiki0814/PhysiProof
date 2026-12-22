@@ -180,7 +180,7 @@ sqlSuite('shared chest placement and private rewards on real SQL', () => {
     const run = await start(target, 0);
     await sendTrace(run, 0);
     const prize = await finish(run, 0);
-    expect(prize).toMatchObject({ tier: 'medium', reward_id: expect.stringMatching(/^chest-/) });
+    expect(prize).toMatchObject({ tier: 'medium', reward_id: expect.any(String) });
     expect(await finish(run, 0)).toEqual(prize);
     expect(one('SELECT COUNT(*) n FROM running_chest_points')?.n).toBe(0);
     expect((await nearby(0)).chests).toEqual(expect.arrayContaining([expect.objectContaining({id:target,claimed:true})]));
@@ -188,7 +188,8 @@ sqlSuite('shared chest placement and private rewards on real SQL', () => {
     expect((await request('/running/sessions', 'POST', { activity_mode: 'personal', chest_id: target })).status).toBe(409);
 
     const design = createStudioUniform();
-    if (prize?.reward_id === 'chest-compass') design.emblem = prize.reward_id;
+    if(prize?.reward?.asset)design.emblem=prize.reward.asset;
+    else if (prize?.reward_id === 'chest-compass') design.emblem = prize.reward_id;
     else design.front_pattern = 'chest-switchback';
     expect((await request('/uniforms/personal', 'PUT', { design, revision: 0 }, 1)).status).toBe(400);
     expect((await request('/uniforms/personal', 'PUT', { design, revision: 0 }, 0)).status).toBe(200);
@@ -226,13 +227,14 @@ sqlSuite('shared chest placement and private rewards on real SQL', () => {
 
   it('draws without duplicates, gives a completion badge when the tier is complete, and rejects open or expired challenges', async () => {
     const claimed: Array<ChestResult | null> = [];
-    for (let index = 0; index < 3; index++) {
+    const pool=Number(one("SELECT COUNT(*) n FROM chest_reward_catalog WHERE tier='medium' AND archived=0 AND kind<>'buff'")!.n);
+    for (let index = 0; index < pool+1; index++) {
       const id = await start(addChest(), 0);
       await sendTrace(id, 0);
       claimed.push(await finish(id, 0));
     }
-    expect(new Set(claimed.slice(0, 2).map(prize => prize?.reward_id)).size).toBe(2);
-    expect(claimed[2]).toEqual({ tier: 'medium', reward_id: null });
+    expect(new Set(claimed.slice(0,pool).map(prize => prize?.reward_id)).size).toBe(pool);
+    expect(claimed[pool]).toEqual({ tier: 'medium', reward_id: null });
     const open = await start(addChest(), 0);
     await sendTrace(open, 0, loop(85).slice(0, 15));
     expect(await finish(open, 0)).toBeNull();
@@ -247,7 +249,8 @@ sqlSuite('shared chest placement and private rewards on real SQL', () => {
     const title: SaveChestReward = { name: '夜明けの走者', kind: 'title', tier: 'medium', revision: 0, asset: null, builtin_code: null, buff: null };
     expect((await request(admin, 'GET', undefined, -1)).status).toBe(401);
     expect((await request(admin, 'POST', title, 0)).status).toBe(403);
-    for (const id of ['chest-compass', 'chest-switchback']) {
+    const initialPool=sqlite.prepare("SELECT id FROM chest_reward_catalog WHERE tier='medium' AND archived=0").all() as {id:string}[];
+    for (const {id} of initialPool) {
       expect((await request(`${admin}/${id}`, 'DELETE', { revision: 1 }, 1)).status).toBe(200);
     }
     const buff = { ...title, name: '小さな追い風', kind: 'buff', buff: { boost_percent: 10, duration_minutes: 15 } };

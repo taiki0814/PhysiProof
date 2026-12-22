@@ -6,6 +6,7 @@ import type {UniformDesign,StudioUniformDesign,UniformPersonalization} from '@my
 import StudioUniformPreview from './StudioUniformPreview';
 import UniformAssetPicker from './UniformAssetPicker';
 import UniformPartColors from './UniformPartColors';
+import DistanceEmblemRewards,{RewardEmblemImage} from './DistanceEmblemRewards';
 import InfoHint from './InfoHint';
 import renderer from '../lib/uniformStudio/renderer';
 import {studioRendererInput} from '../lib/uniformStudio/client';
@@ -47,7 +48,7 @@ export default function StudioUniformEditor({design:saved,revision,isTeam,editab
   const imageRole=parts==='emblem'?'emblem':patternKey,imageRef=design[imageRole];
   const rewardAssets = rewardInventory?.items.filter(reward => reward.kind === parts) ?? [];
   function palette(role:'front_pattern'|'back_pattern'|'emblem',colors:Record<string,string>){const next={...design.part_colors};if(Object.keys(colors).length)next[role]=colors;else delete next[role];change('part_colors',Object.keys(next).length?next:undefined);}
-  function selectImage(role:'front_pattern'|'back_pattern'|'emblem',value:StudioUniformDesign[typeof role]){change(role,value);palette(role,{});}
+  function selectImage(role:'front_pattern'|'back_pattern'|'emblem',value:StudioUniformDesign[typeof role]){if(JSON.stringify(design[role])===JSON.stringify(value))return;change(role,value);palette(role,{});}
   return <form className="pp-uniform-editor pp-studio-editor" onSubmit={handleSubmit(async value=>{
     if(!editable||!online||!ready)return;setMessage('');
     try{await onSave(value,revision);reset(value);setMessage('ユニフォームを保存しました。');}catch(e){setMessage(e instanceof Error?e.message:'保存できませんでした。');}
@@ -76,7 +77,7 @@ export default function StudioUniformEditor({design:saved,revision,isTeam,editab
                 aria-pressed={typeof imageRef === 'string' ? imageRef === reward.builtin_code
                   : imageRef.id === reward.asset?.id && imageRef.revision === reward.asset?.revision}
                 onClick={() => { const value = reward.asset ?? reward.builtin_code; if (value) selectImage(imageRole, value); }}>
-                {reward.name}
+                {reward.asset&&<RewardEmblemImage assetRef={reward.asset}/>}{reward.name}
               </button>)}
             </div>
           </div>}
@@ -84,6 +85,7 @@ export default function StudioUniformEditor({design:saved,revision,isTeam,editab
           {rewardInventory && !rewardAssets.length && <p>まだ獲得した素材はありません。</p>}
           {!!rewardInventory?.completion_badges && <p>宝箱の達成記念バッジ {rewardInventory.completion_badges} 個</p>}
         </div>}
+        {personalRewards&&!isTeam&&parts==='emblem'&&<DistanceEmblemRewards selected={typeof design.emblem==='object'?design.emblem:undefined} onSelect={ref=>selectImage('emblem',ref)}/>}
         <h4>素材ライブラリ</h4>
         <UniformAssetPicker key={parts} kind={parts} value={parts==='model'?design.model:parts==='pattern'&&typeof design[patternKey]==='object'?design[patternKey] as {id:string;revision:number}:parts==='emblem'&&typeof design.emblem==='object'?design.emblem:undefined}
           onSelect={ref=>parts==='model'?change('model',ref):selectImage(imageRole,ref)}/>

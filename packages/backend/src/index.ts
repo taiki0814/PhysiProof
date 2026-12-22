@@ -28,6 +28,7 @@ import { runTelemetryRoutes } from './routes/runTelemetry';
 import { runningPlaceRoutes, adminRunningPlaceRoutes } from './routes/runningPlaces';
 import {runningCourseRoutes,profileCourseRoutes,courseRewardRoutes} from './routes/runningCourses';
 import {courseRewardStatements} from './services/runningCourses';
+import {distanceEmblemStatements} from './services/distanceEmblems';
 import {externalRunningRoutes} from './routes/externalRunning';
 import {routeContributionRoutes,adminRouteContributionRoutes} from './routes/routeContributions';
 import {routeProposalRoutes} from './routes/routeProposals';
@@ -562,6 +563,7 @@ const routes = androidApp
               AND ((b.map_rules_version = 0 AND s.battle_id IS NULL) OR b.id = s.battle_id)
           `).bind(sessionId),
           ...(session.course_id?courseRewardStatements(db,user.sub):[]),
+          ...distanceEmblemStatements(db,user.sub),
           ...(chestTier ? [claimChest(db, sessionId, user.sub, chestTier),claimBattleChestBuff(db,sessionId,user.sub,chestTier)] : []),
         ]);
 

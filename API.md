@@ -961,6 +961,10 @@ GPSによるトラッキングデータに基づき、新規の支配領域（�
 
 `GET/PUT /api/admin/chest-placement`、`GET /api/teams/battle-options`、`POST /api/teams/chest-region`、`GET /api/teams/opponents`、`GET /api/battle-maps/:id/chests`を追加。申込の`chests_enabled`・`chest_buff_ids`、概要の`chest_rules`、得点の`chest_bonus_points`、終了結果の`battle_buff`に対応。認証・権限・制限・設定固定・互換性は [宝箱と対戦の仕様](docs/battle-treasure-chests.md) を参照。
 
+# 2026-12-22 装飾エンブレム報酬
+
+`GET /api/map-chests/distance-emblems`を追加。要認証・本人専用で、`total_distance_m`と`items: [{id,name,required_distance_m,asset:{id,revision},unlocked_at:string|null}]`を返す。6段階の距離報酬を条件達成時に冪等付与する。宝箱用6点を既存の抽選に追加。個人ユニフォーム保存では宝箱または距離報酬の獲得をサーバーで検証する。部位カラーの取得・保存は既存APIを使用。詳細は[報酬仕様](docs/reward-emblems.md)。
+
 ## 運営の初期領域・全国追加 API（2026-12-15）
 
 すべて通常の認証に加えサーバーで管理者ロールを確認する。

@@ -1,0 +1,391 @@
+[
+  {
+    "id": "reward-chest-corner-swallow",
+    "name": "街角のツバメ",
+    "tier": "small",
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#38C6C0"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#E8FAE9"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#F5BB66"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#E06B66"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#142C44"
+      }
+    ]
+  },
+  {
+    "id": "reward-chest-moon-lantern",
+    "name": "月夜のランタン",
+    "tier": "small",
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#E7B958"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#FFF1C1"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#344F79"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#B79CE0"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#20273F"
+      }
+    ]
+  },
+  {
+    "id": "reward-chest-wayfinder-owl",
+    "name": "道標のフクロウ",
+    "tier": "medium",
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#EAB969"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#FFF0C9"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#2E727C"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#CE684F"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#1C3348"
+      },
+      {
+        "id": "part-6",
+        "name": "光",
+        "color": "#FFFFFF"
+      }
+    ]
+  },
+  {
+    "id": "reward-chest-alley-cat",
+    "name": "秘密の路地猫",
+    "tier": "medium",
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#8BA7DD"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#DBE8FF"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#F3C56C"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#DA8CAC"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#222D47"
+      }
+    ]
+  },
+  {
+    "id": "reward-chest-sky-griffin",
+    "name": "天空のグリフォン",
+    "tier": "large",
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#F2C96B"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#FFF0BD"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#427B99"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#DF8366"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#182B43"
+      }
+    ]
+  },
+  {
+    "id": "reward-chest-lost-city-key",
+    "name": "幻都の鍵",
+    "tier": "large",
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#EBC276"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#FFF0B8"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#7872B6"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#54B9B3"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#252B48"
+      }
+    ]
+  },
+  {
+    "id": "reward-distance-first-step",
+    "name": "はじまりの一歩",
+    "required_distance_m": 1000,
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#60BE91"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#D6F3BD"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#6FA8B5"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#E7B774"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#1D3B3C"
+      }
+    ]
+  },
+  {
+    "id": "reward-distance-city-strider",
+    "name": "街を駆ける者",
+    "required_distance_m": 10000,
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#F08362"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#FFF1D2"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#599CAD"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#E9BD6F"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#22394B"
+      }
+    ]
+  },
+  {
+    "id": "reward-distance-wind-chaser",
+    "name": "風を追う者",
+    "required_distance_m": 100000,
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#54BCD0"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#E0F8FF"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#6C8CC7"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#E8BF6A"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#1E3451"
+      }
+    ]
+  },
+  {
+    "id": "reward-distance-horizon-traveler",
+    "name": "地平線の旅人",
+    "required_distance_m": 500000,
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#ECA86A"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#FFEAC0"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#69AAA2"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#6481B3"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#25364D"
+      }
+    ]
+  },
+  {
+    "id": "reward-distance-world-wings",
+    "name": "世界を巡る翼",
+    "required_distance_m": 2000000,
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#7EBCCA"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#E1F7ED"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#8C88C4"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#E5BE69"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#23324D"
+      }
+    ]
+  },
+  {
+    "id": "reward-distance-endless-footprints",
+    "name": "果てなき足跡",
+    "required_distance_m": 10000000,
+    "parts": [
+      {
+        "id": "part-1",
+        "name": "主役",
+        "color": "#BE9AE0"
+      },
+      {
+        "id": "part-2",
+        "name": "ハイライト",
+        "color": "#EEE3FF"
+      },
+      {
+        "id": "part-3",
+        "name": "背景・翼",
+        "color": "#5689B9"
+      },
+      {
+        "id": "part-4",
+        "name": "装飾",
+        "color": "#E8BF6B"
+      },
+      {
+        "id": "part-5",
+        "name": "輪郭",
+        "color": "#242E50"
+      }
+    ]
+  }
+]

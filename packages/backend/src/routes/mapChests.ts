@@ -5,11 +5,13 @@ import { chestInventorySchema, chestLocationSchema, chestPreviewSchema, equipChe
 import { firebaseAuth } from '../middleware/auth';
 import { acquiredChestReward, chestWeekEnd, populateChestWeek, readChestPreview } from '../services/mapChests';
 import { findPrefecture } from '../services/prefectureSpots';
+import {distanceEmblemInventory} from '../services/distanceEmblems';
 
 type Env = { Bindings: { DB: D1Database }; Variables: { firebaseUser: { sub: string } } };
 export const mapChestRoutes = new Hono<Env>()
   .use('*', firebaseAuth)
   .use('*', async (c, next) => { await next(); c.header('Cache-Control', 'private, no-store'); })
+  .get('/distance-emblems', async c => c.json(await distanceEmblemInventory(c.env.DB,c.get('firebaseUser').sub)))
   .get('/sessions/:id/preview', async c => {
     const preview = await readChestPreview(c.env.DB, c.req.param('id'), c.get('firebaseUser').sub);
     return c.json(chestPreviewSchema.parse({ preview }));
