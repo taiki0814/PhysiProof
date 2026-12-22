@@ -24,3 +24,8 @@
   overflow-wrap: anywhere;
 }
 .pp-chest-admin-list small { display: block; color: #a0b5c5; margin-top: .25rem; }
+.pp-distance-admin-summary,.pp-distance-admin-selection{display:flex;gap:.7rem;align-items:center;min-width:0}
+.pp-distance-admin-summary .pp-reward-emblem-image{width:60px;height:60px}
+.pp-distance-admin-summary>div{min-width:0;overflow-wrap:anywhere}
+.pp-distance-admin-search{display:grid;gap:.3rem;margin-top:1rem}
+.pp-distance-admin-search input{box-sizing:border-box;width:100%;min-width:0;padding:.65rem;font-size:1rem;border-radius:8px}

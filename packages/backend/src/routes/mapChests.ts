@@ -1,17 +1,27 @@
 import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import type { D1Database } from '@cloudflare/workers-types';
-import { chestInventorySchema, chestLocationSchema, chestPreviewSchema, equipChestTitleSchema, mapChestsSchema } from '@my-app/shared';
+import { chestInventorySchema, chestLocationSchema, chestPreviewSchema, equipChestTitleSchema, mapChestsSchema,equipDistanceTitleSchema } from '@my-app/shared';
 import { firebaseAuth } from '../middleware/auth';
 import { acquiredChestReward, chestWeekEnd, populateChestWeek, readChestPreview } from '../services/mapChests';
 import { findPrefecture } from '../services/prefectureSpots';
-import {distanceEmblemInventory} from '../services/distanceEmblems';
+import {distanceEmblemInventory,distanceRewardInventory,distanceEmblemStatements} from '../services/distanceEmblems';
 
 type Env = { Bindings: { DB: D1Database }; Variables: { firebaseUser: { sub: string } } };
 export const mapChestRoutes = new Hono<Env>()
   .use('*', firebaseAuth)
   .use('*', async (c, next) => { await next(); c.header('Cache-Control', 'private, no-store'); })
   .get('/distance-emblems', async c => c.json(await distanceEmblemInventory(c.env.DB,c.get('firebaseUser').sub)))
+  .get('/distance-rewards',async c=>c.json(await distanceRewardInventory(c.env.DB,c.get('firebaseUser').sub)))
+  .put('/distance-title',zValidator('json',equipDistanceTitleSchema),async c=>{
+    const user=c.get('firebaseUser').sub,{reward_id}=c.req.valid('json'),db=c.env.DB;
+    if(!reward_id){await db.prepare('DELETE FROM distance_reward_equipment WHERE user_id=?').bind(user).run();return c.json({reward_id:null});}
+    await db.batch(distanceEmblemStatements(db,user));
+    const result=await db.prepare(`INSERT INTO distance_reward_equipment(user_id,reward_id)
+      SELECT user_id,reward_id FROM distance_reward_unlocks WHERE user_id=? AND reward_id=? AND json_extract(reward_json,'$.kind')='title'
+      ON CONFLICT(user_id) DO UPDATE SET reward_id=excluded.reward_id`).bind(user,reward_id).run();
+    return result.meta.changes?c.json({reward_id}):c.json({error:'獲得済みの距離報酬の称号を選んでください。'},403);
+  })
   .get('/sessions/:id/preview', async c => {
     const preview = await readChestPreview(c.env.DB, c.req.param('id'), c.get('firebaseUser').sub);
     return c.json(chestPreviewSchema.parse({ preview }));

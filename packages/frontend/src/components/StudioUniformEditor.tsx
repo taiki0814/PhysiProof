@@ -85,7 +85,7 @@ export default function StudioUniformEditor({design:saved,revision,isTeam,editab
           {rewardInventory && !rewardAssets.length && <p>まだ獲得した素材はありません。</p>}
           {!!rewardInventory?.completion_badges && <p>宝箱の達成記念バッジ {rewardInventory.completion_badges} 個</p>}
         </div>}
-        {personalRewards&&!isTeam&&parts==='emblem'&&<DistanceEmblemRewards selected={typeof design.emblem==='object'?design.emblem:undefined} onSelect={ref=>selectImage('emblem',ref)}/>}
+        {personalRewards&&!isTeam&&parts!=='model'&&<DistanceEmblemRewards kind={parts} selected={typeof imageRef==='object'?imageRef:undefined} onSelect={ref=>selectImage(imageRole,ref)}/>}
         <h4>素材ライブラリ</h4>
         <UniformAssetPicker key={parts} kind={parts} value={parts==='model'?design.model:parts==='pattern'&&typeof design[patternKey]==='object'?design[patternKey] as {id:string;revision:number}:parts==='emblem'&&typeof design.emblem==='object'?design.emblem:undefined}
           onSelect={ref=>parts==='model'?change('model',ref):selectImage(imageRole,ref)}/>

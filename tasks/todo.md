@@ -1238,3 +1238,16 @@ Local reward verification: full suite1445 checks/80 files passed before the fina
 Reward release30c91804a2411f9301705959bce348659ac7d757 pushed. Cloudflare deployment50944990072 and verification50944990191 succeeded. Migration0075 applied and Worker compressed upload2717.09KiB. Production personal emblem screen showed all6 distance milestones with loaded108px thumbnails and automatically granted the1km emblem to an already-qualified account; existing saved uniform unchanged. Admin chest catalogue showed all6 newly seeded emblems in the correct tiers, retaining the previous rewards/buffs. Private handoff refresh is the remaining completion step.
 
 Final CI confirmed1446 tests/80 files plus startup10 passed; actual Worker320 and both storage modes448 each passed. Private Drive handoff completed and all6 stable IDs read back with matching size/MD5, unchanged folder and private sharing. Package sourcef8258cd61460017079d313eb2c4768735405317f; ZIP27,694,252bytes/726entries, MD5602d6bd94b836aa583fb031d25064928, SHA256f1326f4d2fd8203983a11e57317a677f89289704b0883d094baa95b5ace92182. All33 previous sanitized records preserved byte-for-byte, with1 new note (34 total). ZIP CRC/entry hashes/secret exclusions and unchanged signed complete0.3.8APK verified. Original SVG/PNG collection available locally in output/reward-emblems/foope-reward-emblems.zip. No paid service, native change, real user uniform save or actual GPS export. Verification servers stopped and responsive override reset. This receipt-only documentation commit needs no identical package rebuild.
+# Managed distance rewards and stopped automatic Drive updates (2026-12-22)
+
+Request: let administrators add/change/remove running-distance rewards and thresholds. New instruction: stop automatic handoff Drive updates; preserve existing private files.
+
+- [x] Add editable D1 rules and immutable ownership snapshots; migrate original6 and existing awards.
+- [x] Admin screen: emblem/pattern/title, name,0.01–100,000km, published reward-only asset, search, revision guard, soft deletion.
+- [x] Player inventory/equipment: thresholds applied to future awards, lower-threshold backfill, earned content/colors retained, exclusive chest/distance collectible titles.
+- [x] Update AGENTS/continuation/guide to stop automatic Drive builds/uploads.
+- [ ] Finish validation, deploy, verify live screen and commit/push.
+
+Local: full1453 tests/80 files passed; type checks passed. Actual isolated Worker334 passed. At390px, administrator added an emblem at0.25km, changed to0.5km, searched/deleted it, then added a0.1km title. Qualified runner received/equipped it; after administrator deletion and reload, the original title and equipment remained. No horizontal overflow; no production data changed. Drive package generation/upload deliberately not performed under the new instruction. Native code unchanged; complete0.3.8 remains valid.
+
+Production build and final type checks passed; on-disk KV449 and R2compat449 passed, including restart persistence. Ordinary uniform saves do not trigger distance grants; grant checks run for selected reward-only assets. UI image lists expand in bounded batches. Release pending.

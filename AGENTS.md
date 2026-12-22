@@ -11,9 +11,9 @@ Read `.agent/rules/architecture.md`, `tasks/todo.md`, and `tasks/lessons.md` bef
 - `.android-local/foope-pilot.keystore` と `.android-local/signing.json` の両方を確認する。欠けていれば新しい配布鍵を作らず、必要なものを報告する。鍵・パスワードをGit／Drive／チャット／ログへ出さない。
 - 公式apksignerで署名、aaptでパッケージ・バージョンを照合し、新規・上書き更新共通の完全版1本とチェックサムを既存の非公開引き継ぎ先へ保存する。
 
-## Keep the home-PC handoff current
+## Home-PC handoff: automatic updates stopped
 
-User instruction (2026-12-09): after each completed development task, automatically update the existing private handoff Drive files. This applies to future work in this repository too.
+User instruction (2026-12-22): do not automatically update the handoff Drive. This replaces the2026-12-09 instruction. Do not rebuild or upload the handoff after routine development tasks. Preserve existing private files and archives. Perform the workflow below only when the user explicitly requests a handoff update. Routine commit/push/deployment remains authorized.
 
 1. Finish checks, commit/push the requested changes and verify any production deployment first. Update `docs/home-pc-handoff.md` and the relevant specifications when behavior changes.
 2. Write a brief sanitized update note with the request, final behavior, commit and checks. Keep previous sanitized chat records; never replace them with an empty archive. Do not include credentials, internal reasoning/tool logs, signing keys, local DBs or actual GPS records.
@@ -21,4 +21,4 @@ User instruction (2026-12-09): after each completed development task, automatica
 4. Use the connected Google Drive tools to replace the **existing** file IDs in `docs/handoff-drive.json` using `update_file(fileId=..., file_uri=...)`. Update the ZIP, guide, resumption prompt, manifest, checksum and latest update note. Stable file IDs preserve links. Do not create new public links, change sharing, or save Google credentials in Git. If the Drive connector is unavailable, retain the verified local package and report that cloud sync remains incomplete.
 5. Read back Drive metadata. Compare remote ZIP size and MD5 with the local file; record the source commit and verification result in `tasks/todo.md`. A receipt-only documentation commit may use `[skip ci]` and does not require rebuilding the identical source package again.
 
-These are task-completion updates by the coding agent, not a scheduled polling service. Application development uses a local checkout, not a live Git working tree on Drive. Signing secrets require a separate safe transfer for future native releases.
+When explicitly requested, these updates are performed by the coding agent, not a scheduled polling service. Application development uses a local checkout, not a live Git working tree on Drive. Signing secrets require a separate safe transfer for future native releases.

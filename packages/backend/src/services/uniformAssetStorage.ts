@@ -10,7 +10,6 @@ import type {UniformStorageBindings} from './uniformStorage';
 import {uniformCatalogImages} from '../data/uniformCatalogImages';
 import {uniformFootballImages} from '../data/uniformFootballImages';
 import {distanceEmblemStatements} from './distanceEmblems';
-import {DISTANCE_EMBLEMS,distanceEmblemAssetId} from '@my-app/shared';
 
 const bundledUniformImages = {...uniformCatalogImages, ...uniformFootballImages};
 export type UniformAssetVersionRow = { metadata_json: string; image_key: string | null; thumbnail_key: string | null; source_key: string | null };
@@ -23,9 +22,7 @@ export async function assetVersion(db: D1Database, ref: UniformAssetRef): Promis
   return row ? { asset: uniformAssetSchema.parse(JSON.parse(row.metadata_json)), row } : null;
 }
 export async function validateUniformReferences(db: D1Database, design: UniformDesign, allowDraft = false, personalOwner?: string) {
-  const distanceIds=new Set(DISTANCE_EMBLEMS.map(r=>distanceEmblemAssetId(r.id)));
-  if(personalOwner&&uniformAssetReferences(design).some(({ref})=>distanceIds.has(ref.id)))
-    await db.batch(distanceEmblemStatements(db,personalOwner));
+  let distanceChecked=false;
   if (design.version === 2) {
     const selected = [design.front_pattern, design.back_pattern, design.emblem];
     const rewardIds = CHEST_REWARDS.filter(reward => selected.includes(reward.id)).map(reward => reward.id);
@@ -43,10 +40,12 @@ export async function validateUniformReferences(db: D1Database, design: UniformD
       throw new UniformAssetError('使用する素材の種類・公開状態・バージョンを確認してください。');
     }
     if (version.asset.reward_only) {
+      if(personalOwner&&!distanceChecked){await db.batch(distanceEmblemStatements(db,personalOwner));distanceChecked=true;}
       const owned = personalOwner && await db.prepare(`SELECT 1 FROM map_chest_claims
         WHERE user_id=? AND reward_json IS NOT NULL AND json_extract(reward_json, '$.asset.id')=?
           AND json_extract(reward_json, '$.asset.revision')=?
-        UNION ALL SELECT 1 FROM distance_emblem_unlocks WHERE user_id=? AND asset_id=? AND asset_revision=? LIMIT 1`)
+        UNION ALL SELECT 1 FROM distance_reward_unlocks WHERE user_id=?
+          AND json_extract(reward_json,'$.asset.id')=? AND json_extract(reward_json,'$.asset.revision')=? LIMIT 1`)
         .bind(personalOwner, ref.id, ref.revision,personalOwner,ref.id,ref.revision).first();
       if (!owned) throw new UniformAssetError('個人ユニフォームには獲得済みの報酬素材を選んでください。');
     }

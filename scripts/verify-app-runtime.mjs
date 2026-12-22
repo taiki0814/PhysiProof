@@ -436,6 +436,27 @@ try {
     data=>data.items.length===6&&data.items[0].unlocked_at!==null&&data.total_distance_m>=1000);
   await verify('distance rewards are idempotent','/map-chests/distance-emblems',runner,200,'GET',undefined,
     data=>data.items[0].unlocked_at===distanceRewards.items[0].unlocked_at);
+  const managedDistanceApi='/admin/distance-rewards';
+  const distanceTitle={name:'Synthetic distance title',kind:'title',asset:null,required_distance_m:100000,revision:0};
+  await verify('distance admin anonymous denied',managedDistanceApi,null,401);
+  await verify('distance admin member denied',managedDistanceApi,runner,403);
+  await verify('distance admin lists original six rules',managedDistanceApi,admin,200,'GET',undefined,data=>data.items.length===6);
+  const distanceTitleCreated=await verify('admin adds distance title',managedDistanceApi,admin,201,'POST',distanceTitle);
+  const distanceTitlePath=managedDistanceApi+'/'+distanceTitleCreated.id;
+  await verify('unearned distance title denied','/map-chests/distance-title',runner,403,'PUT',{reward_id:distanceTitleCreated.id});
+  await verify('admin lowers distance threshold',distanceTitlePath,admin,200,'PUT',{...distanceTitle,required_distance_m:10,revision:1});
+  await verify('dynamic title granted to existing qualified runner','/map-chests/distance-rewards',runner,200,'GET',undefined,
+    data=>data.items.some(r=>r.id===distanceTitleCreated.id&&r.unlocked_at&&r.kind==='title'&&r.revision===2));
+  await verify('owned distance title equips','/map-chests/distance-title',runner,200,'PUT',{reward_id:distanceTitleCreated.id});
+  await verify('admin changes future award content',distanceTitlePath,admin,200,'PUT',{...distanceTitle,name:'Replacement title',revision:2});
+  await verify('stale distance edit denied',distanceTitlePath,admin,409,'PUT',{...distanceTitle,revision:2});
+  await verify('distance award snapshot survives edit','/map-chests/distance-rewards',runner,200,'GET',undefined,
+    data=>data.items.some(r=>r.id===distanceTitleCreated.id&&r.name===distanceTitle.name&&r.required_distance_m===10&&r.changed));
+  await verify('admin archives distance rule',distanceTitlePath,admin,200,'DELETE',{revision:3});
+  await verify('earned distance title survives removal','/map-chests/distance-rewards',runner,200,'GET',undefined,
+    data=>data.equipped_title===distanceTitleCreated.id&&data.items.some(r=>r.id===distanceTitleCreated.id&&r.retired));
+  await verify('unearned archived distance rule hidden','/map-chests/distance-rewards',friend,200,'GET',undefined,
+    data=>data.items.every(r=>r.id!==distanceTitleCreated.id));
   for(const category of ['走行距離の勲章','宝箱の秘宝'])await verify(category+' is reward-only','/uniform-assets?kind=emblem&category='+encodeURIComponent(category),runner,200,'GET',undefined,data=>data.total===0);
   for(const code of ['corner-swallow','moon-lantern','wayfinder-owl','alley-cat','sky-griffin','lost-city-key','first-step','city-strider','wind-chaser','horizon-traveler','world-wings','endless-footprints']){
     const id='reward-'+(['first-step','city-strider','wind-chaser','horizon-traveler','world-wings','endless-footprints'].includes(code)?'distance-':'chest-')+code;

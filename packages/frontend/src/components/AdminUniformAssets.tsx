@@ -131,8 +131,8 @@ export default function AdminUniformAssets(){
           <label>説明<textarea {...register('description')} maxLength={160}/></label>
           <label>公開状態<select {...register('status')}><option value="draft">下書き</option><option value="published">公開中</option><option value="hidden">非表示</option></select></label>
           {kind !== 'model' && (editing
-            ? (editing.reward_only && <small>宝箱専用素材</small>)
-            : <label><span><input type="checkbox" {...register('reward_only')} /> 宝箱専用素材にする</span></label>)}
+            ? (editing.reward_only && <small>報酬専用素材（宝箱・距離）</small>)
+            : <label><span><input type="checkbox" {...register('reward_only')} /> 報酬専用素材にする（宝箱・距離）</span></label>)}
           <label>表示順<input type="number" {...register('sort_order',{valueAsNumber:true})} min="0" max="999999"/></label>
           {kind==='model'?<>
             <InfoHint label="モデル定義とは" text="シャツの外形・袖・襟・縫い目を正面／背面のSVG座標で定義した、服本体の設計データです。新しい服の形を追加するための上級者向け機能で、柄・エンブレムの追加や部位別カラーには不要です。通常は標準モデルを選ぶだけで使えます。"/>

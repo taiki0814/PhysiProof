@@ -2,7 +2,7 @@
 
 作成：2026年12月9日。学校PCの作業フォルダーは `C:\dev\PhysiProof`。アプリ名は **foope**（foot・physical・effort）。GitHubやパッケージID等には互換性のため旧名PhysiProofが残る。
 
-引き継ぎDriveは開発作業の完了ごとに更新する。同じZIP・資料のファイルIDを維持するため、保存先リンクはそのまま使える。更新時刻と収録元コミットは `MANIFEST.json` と「02_最新の更新.txt」を確認する。更新手順はリポジトリの `AGENTS.md`、保存先IDは `docs/handoff-drive.json`。パッケージ作成はPython3で `scripts/build-home-handoff.py` を使い、既存の会話記録を引き継ぐ。
+2026-12-22の依頼により、引き継ぎDriveの自動更新を停止した。今後は明示的に依頼があった場合のみ更新する。既存の非公開ファイル・記録はそのまま保持する。Driveの収録時点は`MANIFEST.json`と「02_最新の更新.txt」を確認し、最新コードはGitHubから取得する。手動更新を依頼された際の手順は`AGENTS.md`、保存先IDは`docs/handoff-drive.json`。パッケージ作成はPython3で`scripts/build-home-handoff.py`を使い、既存の会話記録を引き継ぐ。
 
 ## 最初にすること
 

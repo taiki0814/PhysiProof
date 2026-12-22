@@ -10,6 +10,7 @@ import { ACHIEVEMENT_DEFINITIONS } from '@my-app/shared';
 import AdminUniformWorkspace from '../components/AdminUniformWorkspace';
 import AdminNavigation, { ADMIN_SECTIONS, type AdminSection } from '../components/AdminNavigation';
 import AdminChestRewards from '../components/AdminChestRewards';
+import AdminDistanceRewards from '../components/AdminDistanceRewards';
 import AdminTableScroll from '../components/AdminTableScroll';
 import RunningPlaceAdmin from '../components/RunningPlaceAdmin';
 import AdminRouteContributions from '../components/AdminRouteContributions';
@@ -932,6 +933,7 @@ const AdminDashboard: React.FC = () => {
         </div>
         <div hidden={activeTab !== 'uniform-templates'}><AdminUniformWorkspace /></div>
         {activeTab === 'chest-rewards' && <AdminChestRewards />}
+        {activeTab === 'distance-rewards' && <AdminDistanceRewards />}
         {activeTab === 'running-places' && <RunningPlaceAdmin/>}
         {activeTab === 'route-contributions' && <AdminRouteContributions/>}
         {activeTab === 'battery-test' && <AdminBatteryBenchmark/>}

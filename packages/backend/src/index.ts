@@ -34,6 +34,7 @@ import {routeContributionRoutes,adminRouteContributionRoutes} from './routes/rou
 import {routeProposalRoutes} from './routes/routeProposals';
 import { mapChestRoutes } from './routes/mapChests';
 import { adminChestRewardRoutes } from './routes/adminChestRewards';
+import {adminDistanceRewardRoutes} from './routes/adminDistanceRewards';
 import { adminChestPlacementRoutes, battleSetupRoutes, availableBattleBuffs } from './routes/battleSetup';
 import { adminStarterTerritoryRoutes } from './routes/starterTerritories';
 import { readStarterTerritoryRows, starterCaptureStatements, starterRegionBounds } from './services/starterTerritories';
@@ -143,6 +144,7 @@ const routes = androidApp
   .route('/notifications/devices', notificationDeviceRoutes)
   .route('/map-chests', mapChestRoutes)
   .route('/admin/chest-rewards', adminChestRewardRoutes)
+  .route('/admin/distance-rewards',adminDistanceRewardRoutes)
   .route('/admin/chest-placement', adminChestPlacementRoutes)
   .route('/admin/starter-territories', adminStarterTerritoryRoutes)
   .route('/teams', battleSetupRoutes)

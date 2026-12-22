@@ -1,7 +1,7 @@
 import {z} from 'zod';
 import {uniformAssetRefSchema} from './uniform-studio.schema';
 
-// These milestones match existing running-title thresholds. Distances are meters.
+// Initial seed/artwork definitions only. Live reward rules are managed in D1.
 export const DISTANCE_EMBLEMS = [
   {id:'first-step',name:'はじまりの一歩',required_distance_m:1_000},
   {id:'city-strider',name:'街を駆ける者',required_distance_m:10_000},
@@ -20,3 +20,30 @@ export const distanceEmblemInventorySchema=z.object({
   total_distance_m:z.number().finite().nonnegative(),items:z.array(distanceEmblemSchema).max(6),
 });
 export const distanceEmblemAssetId=(id:typeof DISTANCE_EMBLEMS[number]['id'])=>'reward-distance-'+id;
+
+export const DISTANCE_REWARD_LIMIT=200;
+export const distanceRewardIdSchema=z.string().regex(/^[a-zA-Z0-9_-]{1,80}$/);
+const distanceRewardFields=z.object({
+  name:z.string().trim().min(1).max(40),kind:z.enum(['emblem','pattern','title']),
+  required_distance_m:z.number().int().min(10).max(100_000_000).multipleOf(10),
+  asset:uniformAssetRefSchema.nullable(),
+});
+const validDistanceReward=(v:{kind:string;asset:unknown})=>v.kind==='title'?!v.asset:!!v.asset;
+export const saveDistanceRewardSchema=distanceRewardFields.extend({revision:z.number().int().nonnegative()}).strict()
+  .refine(validDistanceReward,'種類に対応する報酬専用素材を選択してください。');
+export const distanceRewardFormSchema=distanceRewardFields.omit({required_distance_m:true}).extend({
+  required_distance_km:z.number().finite().min(.01).max(100_000).multipleOf(.01),revision:z.number().int().nonnegative(),
+}).strict().refine(validDistanceReward,'種類に対応する報酬専用素材を選択してください。');
+export const managedDistanceRewardSchema=distanceRewardFields.extend({id:distanceRewardIdSchema,revision:z.number().int().positive()}).strict()
+  .refine(validDistanceReward,'報酬の種類と内容が一致しません。');
+export const distanceRewardListSchema=z.object({items:z.array(managedDistanceRewardSchema).max(DISTANCE_REWARD_LIMIT)});
+export const distanceRewardInventorySchema=z.object({
+  total_distance_m:z.number().finite().nonnegative(),equipped_title:distanceRewardIdSchema.nullable(),
+  items:z.array(distanceRewardFields.extend({id:distanceRewardIdSchema,revision:z.number().int().positive(),
+    unlocked_at:z.string().nullable(),retired:z.boolean(),changed:z.boolean()}).strict().refine(validDistanceReward)),
+});
+export const distanceRewardRevisionSchema=z.object({revision:z.number().int().positive()}).strict();
+export const equipDistanceTitleSchema=z.object({reward_id:distanceRewardIdSchema.nullable()}).strict();
+export type SaveDistanceReward=z.infer<typeof saveDistanceRewardSchema>;
+export type DistanceRewardForm=z.infer<typeof distanceRewardFormSchema>;
+export type ManagedDistanceReward=z.infer<typeof managedDistanceRewardSchema>;

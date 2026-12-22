@@ -979,3 +979,6 @@ GPSによるトラッキングデータに基づき、新規の支配領域（�
 |POST|`/api/admin/starter-territories/populate`|`operation_id`(UUID), `prefecture`(JP-01〜47)で20件追加|
 
 全国追加は成功時200で `added:20, already_done:false` を返す。同じ操作ID・県の再送は新規追加せず `already_done:true`。409で `retryable:true` なら競合後に再試行し、`false` なら候補不足。県内の20件と完了記録は同時に確定する。全国公開上限は2,048件。ユーザーの獲得済み領域や既存初期領域に重なる追加は拒否する。公開マップでは従来どおり通常の他プレイヤー領域として表示し、管理者情報や追加記録は公開しない。
+# 2026-12-22 管理可能な距離報酬
+
+`GET/POST /api/admin/distance-rewards`、`PUT/DELETE /api/admin/distance-rewards/:id`を追加。管理者が名称・エンブレム／柄／称号・必要距離・素材を設定できる。`GET /api/map-chests/distance-rewards`と`PUT /api/map-chests/distance-title`で本人の達成・装備を扱う。変更・削除は既得報酬を置換しない。入力範囲、固定スナップショット、バージョン競合、旧API互換は[報酬仕様](docs/reward-emblems.md)を参照。

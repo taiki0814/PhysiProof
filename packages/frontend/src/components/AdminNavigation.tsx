@@ -13,6 +13,7 @@ export const ADMIN_SECTIONS = [
   { id: 'route-contributions', label: '提供ルート', icon: 'map' },
   { id: 'uniform-templates', label: 'ユニフォーム管理', icon: 'uniform' },
   { id: 'chest-rewards', label: '宝箱の報酬', icon: 'award' },
+  { id: 'distance-rewards', label: '走行距離の報酬', icon: 'award' },
   { id: 'api-usage', label: 'API使用状況', icon: 'radio' },
   { id: 'battery-test', label: '電池消費テスト', icon: 'settings' },
   { id: 'design-docs', label: '設計資料', icon: 'document' },
