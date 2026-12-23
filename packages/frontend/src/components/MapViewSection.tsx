@@ -310,7 +310,9 @@ export const MapView: React.FC<MapViewProps> = ({
     const refresh = () => { if (document.visibilityState === 'visible') void fetchTerritories(); };
     const timer = window.setInterval(refresh, 30000);
     window.addEventListener('focus', refresh);
-    return () => { ++requestSequence.current; window.clearInterval(timer); window.removeEventListener('focus', refresh); };
+    const privacyChanged=()=>{setTerritories([]);void fetchTerritories();};
+    window.addEventListener('foope-territory-privacy-changed',privacyChanged);
+    return () => { ++requestSequence.current; window.clearInterval(timer); window.removeEventListener('focus', refresh); window.removeEventListener('foope-territory-privacy-changed',privacyChanged); };
   }, [worldScope, currentUser.uid]);
 
   useEffect(() => {
@@ -1481,7 +1483,7 @@ export const MapView: React.FC<MapViewProps> = ({
         <select aria-label="領域の所有者の年代" value={ageFilter} onChange={e => setAgeFilter(e.target.value)} style={{ minHeight:44, fontSize:16, background:'#12202e', color:'#fff', padding:'6px 12px', borderRadius:10, border:'1px solid #395268' }}>
           <option value="">すべての年代</option>{AGE_BANDS.map(b => <option key={b.value} value={b.value}>{b.label}</option>)}
         </select>
-        <InfoHint label="マップの表示範囲" text="全員はすべての個人領域、フレンドは自分と承認済みフレンドの領域です。表示の絞り込みだけで、領域の所有権や得点は変わりません。プロフィールの非公開設定は通常マップには適用されません。" />
+        <InfoHint label="マップの表示範囲" text="全員は公開設定で閲覧できる領域、フレンドはそのうち相互承認済みフレンドの領域です。表示の絞り込みで所有権や得点は変わりません。" />
       </label>}
       {territoryError && <div role="alert">{territoryError}<button type="button" onClick={() => void fetchTerritories()}>再試行</button></div>}
 

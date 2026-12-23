@@ -1,0 +1,30 @@
+.pp-territory-privacy-dialog {
+  width: min(calc(100% - 2rem), 36rem);
+  max-height: 90dvh;
+  overflow: auto;
+  padding: 1rem;
+  box-sizing: border-box;
+  border: 1px solid #425c70;
+  border-radius: 12px;
+  background: #12202e;
+  color: #eef6ff;
+  color-scheme: dark;
+  overflow-wrap: anywhere;
+}
+.pp-territory-privacy-dialog button,
+.pp-territory-privacy-dialog input:not([type="checkbox"]) {
+  min-height: 44px;
+  margin: .25rem;
+}
+.pp-territory-privacy-dialog input:not([type="checkbox"]) {
+  display: block;
+  max-width: 100%;
+  font-size: 16px;
+}
+.pp-territory-privacy-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: .3rem;
+}
+.pp-territory-privacy-dialog::backdrop { background: rgb(0 0 0 / 74%); }

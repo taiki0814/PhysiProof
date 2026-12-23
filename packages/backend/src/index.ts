@@ -21,6 +21,7 @@ import { androidAuthRoutes } from './routes/androidAuth';
 import { notificationDeviceRoutes } from './routes/notificationDevices';
 import { battleInvitationNotificationStatements } from './services/battleNotifications';
 import { enqueueBattleNotificationPush, drainPushNotifications } from './services/pushNotifications';
+import { territoryPrivacyRoutes, canViewTerritory } from './routes/territoryPrivacy';
 import { profileMapRoutes } from './routes/profileMaps';
 import { runningTrendRoutes } from './routes/runningTrends';
 import { RUNNING_TRENDS_ENABLED } from '@my-app/shared';
@@ -106,9 +107,6 @@ type Variables = {
   };
 };
 
-type PublicTerritoryMap = { territories: Array<Record<string, unknown>> };
-const worldMapCache = new WeakMap<D1Database, { revision: number; payload: PublicTerritoryMap }>();
-
 const app = new Hono<{ Bindings: Bindings; Variables: Variables }>()
   .basePath('/api')
   .onError((err, c) => {
@@ -167,6 +165,7 @@ const routes = androidApp
   .route('/uniform-assets', uniformAssetRoutes)
   .route('/admin/uniform-assets', adminUniformAssetRoutes)
   .route('/battle-maps', battleMapRoutes)
+  .route('/territory-privacy', territoryPrivacyRoutes)
   .route('/teams/battles', battleOperationRoutes)
   .get('/health', (c) => c.json({ online: true }))
   .post(
@@ -976,27 +975,18 @@ const routes = androidApp
   )
   .get(
     '/territories',
-    optionalAuth,
+    async (c,next) => { c.header('Cache-Control','private, no-store'); await next(); },
+    firebaseAuth,
     zValidator('query', territoryMapQuerySchema),
     async (c) => {
       const db = c.env.DB;
       const { scope, age_band } = c.req.valid('query');
-      const viewer = c.get('firebaseUser');
-      if (scope !== 'all' && !viewer) return c.json({ error: '再ログインしてください。' }, 401);
+      const viewerId = c.get('firebaseUser').sub;
       try {
-        c.header('Cache-Control', scope === 'all' ? 'public, max-age=0, must-revalidate' : 'private, no-store');
-        const revision = scope === 'all' ? await db.prepare('SELECT revision FROM territory_map_revision WHERE id=1').first<{revision:number}>() : null;
-        const etag = revision ? `"territories-${revision.revision}-${age_band ?? 'all'}"` : null;
-        if (etag) c.header('ETag', etag);
-        // Cloudflare can weaken response ETags (W/...) during delivery. GET
-        // validation compares representation tags without the optional weak prefix.
-        if (etag && c.req.header('If-None-Match')?.split(',').some(candidate => {
-          const tag = candidate.trim();
-          return tag === '*' || tag.replace(/^W\//, '') === etag;
-        })) return c.body(null, 304);
-        const cacheable = scope === 'all' && !age_band && revision !== null;
-        const cached = cacheable ? worldMapCache.get(db) : undefined;
-        if (cached && cached.revision === revision?.revision) return c.json(cached.payload);
+        const scopeFilter = scope === 'mine' ? 'AND t.user_id=viewer.id AND t.team_id IS NULL'
+          : scope === 'friends' ? `AND t.team_id IS NULL AND (t.user_id=viewer.id OR (
+            EXISTS(SELECT 1 FROM friends WHERE user_id=viewer.id AND friend_id=t.user_id)
+            AND EXISTS(SELECT 1 FROM friends WHERE friend_id=viewer.id AND user_id=t.user_id)))` : '';
         const territories = await db.prepare(`
           SELECT 
             t.id,
@@ -1014,27 +1004,16 @@ const routes = androidApp
             t.address
           FROM territories t
           JOIN users u ON t.user_id = u.id
-          ${scope === 'mine' ? 'WHERE t.user_id=? AND t.team_id IS NULL' : scope === 'friends' ? `WHERE t.team_id IS NULL AND (t.user_id=? OR (
-            EXISTS(SELECT 1 FROM friends WHERE user_id=? AND friend_id=t.user_id)
-            AND EXISTS(SELECT 1 FROM friends WHERE friend_id=? AND user_id=t.user_id)))` : ''}
-        `).bind(...(scope === 'mine' ? [viewer.sub] : scope === 'friends' ? [viewer.sub,viewer.sub,viewer.sub] : [])).all<{[key:string]:unknown;owner_age:number|null;team_id:string|null}>();
+          CROSS JOIN (SELECT ? AS id) viewer
+          WHERE ${canViewTerritory('t.user_id','viewer.id')} ${scopeFilter}
+        `).bind(viewerId).all<{[key:string]:unknown;owner_age:number|null;team_id:string|null}>();
         const display = territories.results.map(({owner_age,...t}) => ({...t,age_band:ageBand(owner_age)}))
           .filter(t => !age_band || (t.team_id == null && t.age_band === age_band));
         const starter = scope === 'all' && !age_band ? (await readStarterTerritoryRows(db)).results.map(t => ({
           id:t.id, team_id:null, user_id:null, user_name:'ランナー', area_sqm:t.area_sqm, age_band:null,
           geometry_json:t.geometry_json, captured_at:t.created_at, is_starter:true,
         })) : [];
-        const payload = { territories: [...starter, ...display] };
-        if (cacheable && revision) {
-          const latest = await db.prepare('SELECT revision FROM territory_map_revision WHERE id=1').first<{revision:number}>();
-          if (latest?.revision === revision.revision) {
-            worldMapCache.set(db, { revision: revision.revision, payload });
-          } else {
-            // A writer committed during the read. Do not validate a mixed snapshot.
-            c.header('ETag', undefined);
-          }
-        }
-        return c.json(payload);
+        return c.json({ territories: [...starter, ...display] });
       } catch (e: any) {
         console.error('Fetch territories error:', e);
         return c.json({ error: '領域データの取得に失敗しました' }, 500);

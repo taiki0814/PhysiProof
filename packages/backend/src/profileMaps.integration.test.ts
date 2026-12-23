@@ -51,6 +51,7 @@ const capture = (userId: string, id: string, team: string | null = null) => sql(
 const mutual = () => {
   sql('INSERT INTO friends(user_id,friend_id) VALUES(?,?),(?,?)',owner,friend,friend,owner);
   sql("UPDATE users SET territory_map_visibility='friends' WHERE id=?",owner);
+  sql('INSERT INTO territory_privacy(user_id,worldwide,revision) VALUES(?,1,1),(?,1,1)',owner,friend);
 };
 beforeEach(async () => {
   native = new DatabaseSync(':memory:'); native.exec('PRAGMA foreign_keys=ON');
@@ -69,16 +70,16 @@ describeSQLite('age and profile territory privacy', () => {
     for (const age of [0,121,1.5,NaN]) expect(profileAgeSchema.safeParse(age).success).toBe(false);
     expect(signupSchema.safeParse({name:'N',loginId:'new',password:'password'}).success).toBe(false);
     expect([ageBand(null),ageBand(9),ageBand(19),ageBand(20),ageBand(120)]).toEqual(['unknown','under10','10','20','100+']);
-    const result = await (await request('/territories',null)).json() as any;
+    const result = await (await request('/territories')).json() as any;
     expect(result.territories.find((t:any)=>t.id==='owner-area').age_band).toBe('10');
     expect(JSON.stringify(result)).not.toContain('owner_age');
     expect(result.territories.every((t:any)=>!('age' in t))).toBe(true);
   });
   it('filters decades and rejects unknown filter values without writes', async () => {
     const before = rows('SELECT total_changes() AS n')[0].n;
-    const response = await request('/territories?age_band=10',null);
+    const response = await request('/territories?age_band=10');
     expect((await response.json() as any).territories.map((t:any)=>t.id)).toEqual(['owner-area']);
-    expect((await request('/territories?age_band=invalid',null)).status).toBe(400);
+    expect((await request('/territories?age_band=invalid')).status).toBe(400);
     expect(rows('SELECT total_changes() AS n')[0].n).toBe(before);
   });
   it('rejects guessed UIDs and unsigned JWTs in production auth', async () => {
@@ -118,20 +119,44 @@ describeSQLite('age and profile territory privacy', () => {
     const res = await request('/territories?scope=friends');
     expect(res.headers.get('Cache-Control')).toContain('no-store');
     expect((await res.json() as any).territories.map((t:any)=>t.id).sort()).toEqual(['friend-area','owner-area']);
-    const all = await (await request('/territories',null)).json() as any;
-    expect(all.territories.map((t:any)=>t.id)).toContain('outsider-area');
+    const all = await (await request('/territories')).json() as any;
+    expect(all.territories.map((t:any)=>t.id)).not.toContain('outsider-area');
   });
-  it('validates the device snapshot against a revision including age and ownership changes', async () => {
-    const first = await request('/territories',null);
-    const etag = first.headers.get('ETag')!;
-    for (const tag of [etag, 'W/'+etag, '"another-revision", W/'+etag]) {
-      expect((await request('/territories',null,'GET',undefined,{'If-None-Match':tag})).status).toBe(304);
-    }
-    sql('UPDATE users SET age=31 WHERE id=?',owner);
-    expect((await request('/territories',null,'GET',undefined,{'If-None-Match':etag})).status).toBe(200);
-    const second = (await request('/territories',null)).headers.get('ETag')!;
-    sql("DELETE FROM territories WHERE id='owner-area'");
-    expect((await request('/territories',null,'GET',undefined,{'If-None-Match':second})).status).toBe(200);
+  it('enforces private defaults, explicit grants, mutual opt-in and blocks on every map read', async () => {
+    const path='/territory-privacy';
+    const update=(user:string,revision:number,worldwide:boolean,shared_with:string[]=[],blocked:string[]=[]) =>
+      request(path,user,'PUT',{revision,worldwide,shared_with,blocked});
+    const map=async (viewer:string,scope='all')=>{
+      const response=await request('/territories?scope='+scope,viewer,'GET',undefined,{'If-None-Match':'*'});
+      expect(response.status).toBe(200);
+      expect(response.headers.get('Cache-Control')).toContain('no-store');
+      expect(response.headers.get('ETag')).toBeNull();
+      return ((await response.json()) as any).territories.filter((t:any)=>t.user_id).map((t:any)=>t.id).sort();
+    };
+    for(const scope of ['all','mine','friends'])expect((await request('/territories?scope='+scope,null)).status).toBe(401);
+    expect(await (await request(path)).json()).toMatchObject({worldwide:false,revision:0,shared_with:[],blocked:[]});
+    expect(await map(friend)).toEqual(['friend-area']);
+    expect((await update(owner,0,true)).status).toBe(200);
+    expect(await map(friend)).toEqual(['friend-area']);
+    expect((await update(friend,0,true)).status).toBe(200);
+    expect(await map(friend)).toEqual(['friend-area','owner-area']);
+    sql('INSERT INTO friends(user_id,friend_id) VALUES(?,?),(?,?)',owner,friend,friend,owner);
+    sql("UPDATE users SET territory_map_visibility='friends' WHERE id=?",owner);
+    expect((await request(`/profiles/${owner}/territory-map`,friend)).status).toBe(200);
+    expect((await update(friend,1,true,[],[owner])).status).toBe(200);
+    expect(await map(friend)).toEqual(['friend-area']);
+    expect((await request(`/profiles/${owner}/territory-map`,friend)).status).toBe(403);
+    expect((await update(friend,2,true)).status).toBe(200);
+    expect((await update(owner,1,false,[outsider])).status).toBe(200);
+    expect(await map(friend)).toEqual(['friend-area']);
+    expect(await map(outsider)).toEqual(['outsider-area','owner-area']);
+    expect((await update(owner,1,true)).status).toBe(409);
+    expect((await update(outsider,0,false,[],[owner])).status).toBe(200);
+    expect(await map(outsider)).toEqual(['outsider-area']);
+    expect((await update(outsider,1,false)).status).toBe(200);
+    expect((await update(owner,2,false,[outsider],[outsider])).status).toBe(200);
+    expect(await map(outsider)).toEqual(['outsider-area']);
+    expect(await map(owner,'mine')).toEqual(['owner-area']);
   });
   it('saves age/visibility only for the authenticated owner', async () => {
     const result = await request('/users/me',owner,'PUT',{name:'Owner',avatar_id:'default',age:21,territory_map_visibility:'friends'});

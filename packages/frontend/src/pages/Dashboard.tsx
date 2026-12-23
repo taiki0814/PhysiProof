@@ -26,6 +26,7 @@ import MealAnalysisSection from '../components/MealAnalysisSection';
 import { DASHBOARD_MENUS, dashboardMenuVisibility, initialDashboardTab, type DashboardTab } from '../lib/dashboardMenus';
 import { ExerciseSection } from '../components/ExerciseSection';
 import { MapView } from '../components/MapViewSection';
+import TerritoryPrivacySettings from '../components/TerritoryPrivacySettings';
 import { ProfileModal } from '../components/ProfileModal';
 import { ProfileTerritoryMap } from '../components/ProfileTerritoryMap';
 import type { TerritoryMapVisibility } from '@my-app/shared';
@@ -117,6 +118,7 @@ const Dashboard: React.FC = () => {
   } | null>(null);
   const nativeNotifications = useNotificationSettingsModel();
   useEffect(()=>{if(mainPanel.current)mainPanel.current.scrollTop=0;},[activeTab]);
+  const [showTerritoryPrivacy,setShowTerritoryPrivacy]=useState(false);
   const [showProfileModal, setShowProfileModal] = useState(false);
   const [showTerritoryProfile, setShowTerritoryProfile] = useState(false);
   const [uniformState, setUniformState] = useState<UniformState | null>(null);
@@ -1358,6 +1360,7 @@ const Dashboard: React.FC = () => {
       {/* --- Bottom Navigation (Mobile) --- */}
       <DashboardNavigation active={activeTab} onChange={setActiveTab} visibility={menuVisibility} tracking={isTracking}/>
 
+      <TerritoryPrivacySettings key={currentUser.uid} open={showTerritoryPrivacy} onClose={()=>setShowTerritoryPrivacy(false)}/>
       {showProfileModal && (
         <ProfileModal
           notificationSettings={<NativeNotificationSettings notifications={nativeNotifications} />}
@@ -1365,6 +1368,7 @@ const Dashboard: React.FC = () => {
           onClose={() => setShowProfileModal(false)}
           onSave={handleSaveProfile}
           onVitalsSaved={handleVitalsSaved}
+          onTerritoryPrivacy={()=>{setShowProfileModal(false);setShowTerritoryPrivacy(true);}}
           onViewTerritories={() => { setShowProfileModal(false); setShowTerritoryProfile(true); }}
         />
       )}

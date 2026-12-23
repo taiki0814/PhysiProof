@@ -42,6 +42,7 @@ interface ProfileModalProps {
   };
   onClose: () => void;
   notificationSettings?: React.ReactNode;
+  onTerritoryPrivacy?: () => void;
   onViewTerritories?: () => void;
   onVitalsSaved?: (vitals: ProfileVitals) => void;
   onSave: (name: string, avatar: string, avatarImage: string | null, loginId?: string, password?: string, age?: number, visibility?: TerritoryMapVisibility) => void;
@@ -51,7 +52,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
   currentUser, 
   onClose, 
   onSave,
-  onViewTerritories,
+  onViewTerritories, onTerritoryPrivacy,
   onVitalsSaved,
   notificationSettings,
 }) => {
@@ -299,6 +300,7 @@ export const ProfileModal: React.FC<ProfileModalProps> = ({
             <small style={{ color: '#aab2c0' }}>通常マップには「10代」などの年代のみ表示します。</small>
           </div>
           <div>
+            {onTerritoryPrivacy && <button type="button" onClick={onTerritoryPrivacy}>支配領域の公開設定</button>}
             <label htmlFor="profile-map-visibility" style={labelStyle}>プロフィールの領域・履歴・保存コース</label>
             <select id="profile-map-visibility" value={visibility} onChange={e => setVisibility(e.target.value as TerritoryMapVisibility)} style={inputStyle}>
               <option value="private">非公開（自分だけ）</option>

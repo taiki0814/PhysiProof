@@ -231,6 +231,8 @@ try {
   const received = pending.data?.received ?? pending.data?.incoming ?? [];
   const requestId = received[0]?.id ?? (await db.prepare("SELECT id FROM friend_requests WHERE sender_id=? AND receiver_id=? AND status='pending'").bind(runner.userId, friend.userId).first())?.id;
   if (requestId) await verify('friend accepts', '/friends/request/respond', friend, 200, 'POST', { request_id: requestId, action: 'accept' });
+  await verify('owner grants explicit territory access', '/territory-privacy', runner, 200, 'PUT',
+    {worldwide:false,shared_with:[friend.userId],blocked:[],revision:0});
   await verify('friend profile map allowed', '/profiles/' + runner.userId + '/territory-map', friend);
   await verify('private map toggle', '/users/me', runner, 200, 'PUT', { ...profile, territory_map_visibility: 'private' });
   await verify('private map denies friend', '/profiles/' + runner.userId + '/territory-map', friend, 403);
@@ -394,11 +396,8 @@ try {
       data=>data.territories.some(entry=>entry.id===starterId&&entry.is_starter&&entry.user_id===null&&entry.user_name==='ランナー'));
     await verify('starter area is absent from the owner-only view', '/territories?scope=mine', runner, 200, 'GET', undefined,
       data=>data.territories.every(entry=>entry.id!==starterId));
-    const publicWorld = await request('/territories?scope=all',runner);
-    const cacheTag = publicWorld.response.headers.get('etag');
-    assert.ok(cacheTag);
-    const unchangedWorld = await request('/territories?scope=all',null,'GET',undefined,{'If-None-Match':cacheTag});
-    cases.push({name:'repeated unfiltered world supports conditional reads',passed:unchangedWorld.status===304});
+    await verify('public territory map requires login', '/territories?scope=all', null, 401);
+
     await verify('overlapping starter publication is rejected',starters,admin,409,'POST',{outlines:[outline]});
     await verify('ordinary user cannot delete a starter area',starters+'/'+starterId,runner,403,'DELETE');
     const beforeCapture = await db.prepare("SELECT area_sqm FROM starter_territories WHERE id=?").bind(starterId).first();
@@ -414,9 +413,6 @@ try {
     const afterCapture = await db.prepare("SELECT area_sqm FROM starter_territories WHERE id=?").bind(starterId).first();
     cases.push({name:'partial claim subtracts captured area',passed:afterCapture?.area_sqm>0&&afterCapture?.area_sqm<beforeCapture.area_sqm});
     await captureStarter('remaining starter capture',outline);
-    const refreshedWorld = await request('/territories?scope=all',null,'GET',undefined,{'If-None-Match':cacheTag});
-    cases.push({name:'cached world invalidates after a capture',passed:refreshedWorld.status===200 &&
-      refreshedWorld.response.headers.get('etag')!==cacheTag && refreshedWorld.data?.territories.every(entry=>entry.id!==starterId)});
     await verify('fully captured starter area disappears from public map', '/territories?scope=all', runner, 200, 'GET', undefined,
       data=>data.territories.every(entry=>entry.id!==starterId));
     const secondOutline=outline.map(([lat,lng])=>[lat+0.015,lng+0.01]);
