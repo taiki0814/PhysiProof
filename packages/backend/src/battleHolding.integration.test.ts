@@ -1223,7 +1223,7 @@ describeSQLite('isolated/shared battle maps: transactional API and real migratio
     const mapped = await (await f.request(`/battle-maps/${id}`)).json() as any;
     expect(mapped.spots[0].owner_team_id).toBe(teams.a);
     expect(mapped.territories.find((t: any) => t.team_id===teams.b).geometry.coordinates).toHaveLength(2);
-    const ordinary = await (await f.request('/territories')).json() as any;
+    const ordinary = await (await f.request('/territories',users.b)).json() as any;
     expect(ordinary.territories.find((t: any) => t.id===defender).geometry_json).toBe(JSON.stringify(rest));
     const splitter: Coordinates = [[34.997,139.0015],[34.997,139.0025],[35.005,139.0025],[35.005,139.0015]];
     const next = f.completedSession();
