@@ -94,9 +94,16 @@ try {
   for (const path of ['/users/me', '/missions/today', '/exercises/me', '/meals/history', '/achievements/me', '/notifications', '/friends', '/friends/requests',
     '/teams/me', '/teams', '/teams/battles', '/ranking', '/territories?scope=all', '/territories?scope=mine', '/territories?scope=friends',
     '/uniforms/me', '/uniforms/templates', '/uniform-assets?kind=model', '/running/steps/me', '/running/courses', '/running/rewards',
-    '/running/trends?scope=personal&weeks=4', '/running/trends?scope=community&weeks=8', '/running/places', '/running/places/preferences',
+    '/running/places/preferences',
     '/running/external', '/auth/google/config', '/schedules']) {
     await verify('member read ' + path, path, runner);
+  }
+  for (const path of ['/running/trends?scope=personal&weeks=4', '/running/trends?scope=community&weeks=8', '/running/places', '/running/places/trends?place_id=imperial-palace-surroundings']) {
+    await verify('suspended statistics ' + path, path, runner, 410);
+  }
+  for (const path of ['/running/trends/preferences', '/running/places/preferences']) {
+    await verify('suspended statistics reject opt-in ' + path, path, runner, 410, 'PUT', { sharing: true });
+    await verify('suspended statistics allow withdrawal ' + path, path, runner, 200, 'PUT', { sharing: false }, d=>d.sharing===false);
   }
   await verify('field pattern collection includes 32 designs', '/uniform-assets?kind=pattern&category='+encodeURIComponent('サッカー新作'), runner, 200, 'GET', undefined, d=>d.total===32);
   await verify('field emblem collection includes 24 marks', '/uniform-assets?kind=emblem&category='+encodeURIComponent('オリジナル'), runner, 200, 'GET', undefined, d=>d.total===24 && d.items.some(a=>a.id.startsWith('studio-field-emblem-')));
@@ -317,9 +324,10 @@ try {
     await verify('owner removes Android binding', '/notifications/devices/' + binding.binding_id, friend, 200, 'DELETE');
   }
   for (const path of ['/admin/summary', '/admin/users', '/admin/territories', '/admin/exercises', '/admin/achievements', '/admin/notifications', '/admin/settings',
-    '/admin/api-usage', '/admin/running-places', '/admin/uniform-templates', '/admin/uniform-assets?kind=model', '/admin/chest-rewards']) {
+    '/admin/api-usage', '/admin/uniform-templates', '/admin/uniform-assets?kind=model', '/admin/chest-rewards']) {
     await verify('administrator read ' + path, path, admin);
   }
+  await verify('suspended statistics administration', '/admin/running-places', admin, 410);
   const run = await verify('online run starts', '/running/sessions', runner, 201, 'POST', { activity_mode: 'personal' });
   if (run?.session_id) {
     await verify('foreign run heartbeat denied', '/running/sessions/' + run.session_id + '/heartbeat', outsider, [403,404,409], 'POST', {});

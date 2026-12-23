@@ -23,6 +23,7 @@ import { battleInvitationNotificationStatements } from './services/battleNotific
 import { enqueueBattleNotificationPush, drainPushNotifications } from './services/pushNotifications';
 import { profileMapRoutes } from './routes/profileMaps';
 import { runningTrendRoutes } from './routes/runningTrends';
+import { RUNNING_TRENDS_ENABLED } from '@my-app/shared';
 import { profileVitalsRoutes } from './routes/profileVitals';
 import { runTelemetryRoutes } from './routes/runTelemetry';
 import { runningPlaceRoutes, adminRunningPlaceRoutes } from './routes/runningPlaces';
@@ -1977,6 +1978,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
         for (const row of settings.results) {
           settingsMap[row.key] = row.value;
         }
+        if (!RUNNING_TRENDS_ENABLED) settingsMap.show_running_trends_menu = 'false';
         return c.json({ settings: settingsMap });
       } catch (e: any) {
         console.error('Admin settings get error:', e);
@@ -2008,7 +2010,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
           db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind('show_map_menu', body.show_map_menu ?? 'true'),
           db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind('show_uniform_menu', body.show_uniform_menu ?? 'true'),
           db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind('show_exercise_menu', 'false'),
-          db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind('show_running_trends_menu', body.show_running_trends_menu ?? 'true'),
+          db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind('show_running_trends_menu', RUNNING_TRENDS_ENABLED ? body.show_running_trends_menu ?? 'true' : 'false'),
           db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind('show_ai_predict_menu', 'false'),
           db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind('show_meal_menu', body.show_meal_menu ?? 'true'),
           db.prepare('INSERT OR REPLACE INTO system_settings (key, value) VALUES (?, ?)').bind('show_friends_menu', body.show_friends_menu ?? 'true'),
@@ -2528,6 +2530,7 @@ __SCHEDULE_ADD__:{"title":"予定のタイトル","scheduled_at":"ISO8601形式�
         for (const row of settings.results) {
           settingsMap[row.key] = row.value;
         }
+        if (!RUNNING_TRENDS_ENABLED) settingsMap.show_running_trends_menu = 'false';
         return c.json({ success: true, settings: settingsMap });
       } catch (e: any) {
         console.error('Failed to get system settings:', e);

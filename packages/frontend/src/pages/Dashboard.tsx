@@ -23,7 +23,6 @@ import HomeHubSection from '../components/HomeHubSection';
 import RPGStatsSection from '../components/RPGStatsSection';
 import NotificationsCenter from '../components/NotificationsCenter';
 import MealAnalysisSection from '../components/MealAnalysisSection';
-import RunningTrendsSection from '../components/RunningTrendsSection';
 import { DASHBOARD_MENUS, dashboardMenuVisibility, initialDashboardTab, type DashboardTab } from '../lib/dashboardMenus';
 import { ExerciseSection } from '../components/ExerciseSection';
 import { MapView } from '../components/MapViewSection';
@@ -1187,7 +1186,6 @@ const Dashboard: React.FC = () => {
             <h2 style={{ background: 'linear-gradient(90deg, #fff, #888)', WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', fontFamily: "'Share Tech Mono', monospace" }}>
               {activeTab === 'map' && 'マップ・ランニング'}
               {activeTab === 'exercise' && '運動証明'}
-              {activeTab === 'trends' && '走行傾向'}
               {activeTab === 'meal' && '食事解析'}
               {activeTab === 'friends' && 'フレンド'}
               {activeTab === 'team' && '所属チーム'}
@@ -1317,7 +1315,6 @@ const Dashboard: React.FC = () => {
               />
             )}
             
-            {activeTab === 'trends' && <RunningTrendsSection />}
             
             {activeTab === 'meal' && (
               <MealAnalysisSection 

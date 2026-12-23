@@ -9,7 +9,6 @@ export const ADMIN_SECTIONS = [
   { id: 'achievements', label: '実績管理', icon: 'ranking' },
   { id: 'notifications', label: '通知管理', icon: 'bell' },
   { id: 'settings', label: 'システム設定', icon: 'settings' },
-  { id: 'running-places', label: '通過統計エリア', icon: 'map' },
   { id: 'route-contributions', label: '提供ルート', icon: 'map' },
   { id: 'uniform-templates', label: 'ユニフォーム管理', icon: 'uniform' },
   { id: 'chest-rewards', label: '宝箱の報酬', icon: 'award' },

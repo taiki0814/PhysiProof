@@ -3,7 +3,6 @@ import type { AppIconName } from '../components/AppIcon';
 export const DASHBOARD_MENUS = [
   { key:'home', label:'ホーム', icon:'home', setting:'show_home_menu' },
   { key:'map', label:'マップ', icon:'map', setting:'show_map_menu' },
-  { key:'trends', label:'走行傾向', icon:'activity', setting:'show_running_trends_menu' },
   { key:'uniform', label:'ユニフォーム', icon:'uniform', setting:'show_uniform_menu' },
   { key:'meal', label:'食事', icon:'meal', setting:'show_meal_menu' },
   { key:'friends', label:'フレンド', icon:'friends', setting:'show_friends_menu' },

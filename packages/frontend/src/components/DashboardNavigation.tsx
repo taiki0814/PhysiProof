@@ -3,7 +3,7 @@ import {DASHBOARD_MENUS,type DashboardTab} from '../lib/dashboardMenus';
 import AppIcon from './AppIcon';
 
 const mainKeys=['home','map','team','ranking'];
-const descriptions:Record<string,string>={home:'走行をはじめる・自分の記録',map:'領域と宝箱・ランニング計測',team:'メンバー・チーム対戦',ranking:'個人とチームの順位',trends:'走行の傾向・場所別の統計',uniform:'色・柄・エンブレムを編集',friends:'フレンドの追加・プロフィール',meal:'食事を記録・解析'};
+const descriptions:Record<string,string>={home:'走行をはじめる・自分の記録',map:'領域と宝箱・ランニング計測',team:'メンバー・チーム対戦',ranking:'個人とチームの順位',uniform:'色・柄・エンブレムを編集',friends:'フレンドの追加・プロフィール',meal:'食事を記録・解析'};
 export default function DashboardNavigation({active,onChange,visibility,tracking=false}:{active:DashboardTab;onChange:(tab:DashboardTab)=>void;visibility:Record<string,boolean>;tracking?:boolean}){
   const [open,setOpen]=useState(false),dialog=useRef<HTMLDialogElement>(null),more=useRef<HTMLButtonElement>(null);
   const visible=DASHBOARD_MENUS.filter(t=>visibility[t.key]!==false),main=visible.filter(t=>mainKeys.includes(t.key)),others=visible.filter(t=>!mainKeys.includes(t.key));

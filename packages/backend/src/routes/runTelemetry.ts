@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import type { D1Database } from '@cloudflare/workers-types';
 import { evaluateRunTelemetry, runTelemetrySchema, runStepSummarySchema, ownStepsSchema, placesAtFix,
-  type PreviousRunMotion, type RunFix, type RunningPlace } from '@my-app/shared';
+  RUNNING_TRENDS_ENABLED, type PreviousRunMotion, type RunFix, type RunningPlace } from '@my-app/shared';
 import { firebaseAuth } from '../middleware/auth';
 import {advanceCourse,emptyCourseProgress,courseProgressSchema,telemetryDistance,type CoursePoint} from '@my-app/shared';
 import { CHEST_MAX_TRACE_POINTS } from '@my-app/shared';
@@ -26,7 +26,7 @@ export const runTelemetryRoutes=new Hono<Env>().use('*',firebaseAuth)
     const session=await db.prepare(`SELECT s.id,u.share_place_trends,s.course_id,s.chest_id FROM running_sessions s JOIN users u ON u.id=s.user_id WHERE s.id=? AND s.user_id=? AND s.status='active'
       AND julianday(s.last_heartbeat_at)>=julianday('now','-90 seconds')`).bind(id,user).first<{id:string;share_place_trends:number;course_id:string|null;chest_id:string|null}>();
     if(!session)return c.json({error:'有効なオンライン走行が見つかりません。'},409);
-    if(p.source==='unavailable'&&session.share_place_trends!==1&&!session.course_id&&!session.chest_id)return c.json(runStepSummarySchema.parse({source:'unavailable',measured_steps:0,eligible_steps:0,state:'baseline'}));
+    if(p.source==='unavailable'&&(!RUNNING_TRENDS_ENABLED||session.share_place_trends!==1)&&!session.course_id&&!session.chest_id)return c.json(runStepSummarySchema.parse({source:'unavailable',measured_steps:0,eligible_steps:0,state:'baseline'}));
     const old=await db.prepare('SELECT * FROM running_motion WHERE session_id=?').bind(id).first<MotionRow>();
     if(old&&p.sequence<=old.sequence)return c.json({error:'重複または順序が逆の計測データです。'},409);
     if(old&&old.sequence>=0&&(p.recorded_at_ms<=old.recorded_at_ms||old.source!==p.source))return c.json({error:'計測時計または取得方法が変わりました。走行を再開してください。'},409);
@@ -48,7 +48,7 @@ export const runTelemetryRoutes=new Hono<Env>().use('*',firebaseAuth)
         summary.course_laps=courseProgress.laps;
       }
     }
-    const places=session.share_place_trends===1&&summary.state==='moving'&&p.fix
+    const places=RUNNING_TRENDS_ENABLED&&session.share_place_trends===1&&summary.state==='moving'&&p.fix
       ?placesAtFix((await db.prepare('SELECT * FROM running_places WHERE active=1 LIMIT 100').all<RunningPlace & {revision:number}>()).results.map(place=>({...place,active:true})),p.fix.latitude,p.fix.longitude):[];
     // Bucket at an even hour in Japan time, not even UTC (Japan is UTC+9).
     const japanBucket=new Date(Math.floor((now+32400000)/7200000)*7200000-32400000).toISOString();
@@ -57,9 +57,9 @@ export const runTelemetryRoutes=new Hono<Env>().use('*',firebaseAuth)
       db.prepare(`UPDATE running_motion SET sequence=?,recorded_at_ms=?,received_at_ms=?,steps=?,source=?,last_fix_json=?,measured_steps=?,eligible_steps=?,state=?,write_token=?
         WHERE session_id=? AND sequence=? AND EXISTS(SELECT 1 FROM running_sessions WHERE id=? AND user_id=? AND status='active'
           AND julianday(last_heartbeat_at)>=julianday('now','-90 seconds'))
-          AND (?='android_step_counter' OR EXISTS(SELECT 1 FROM users WHERE id=? AND share_place_trends=1)
+          AND (?='android_step_counter' OR (?=1 AND EXISTS(SELECT 1 FROM users WHERE id=? AND share_place_trends=1))
             OR EXISTS(SELECT 1 FROM running_sessions WHERE id=? AND (course_id IS NOT NULL OR chest_id IS NOT NULL)))`)
-        .bind(p.sequence,p.recorded_at_ms,now,p.steps,p.source,p.fix?JSON.stringify(p.fix):null,summary.measured_steps,summary.eligible_steps,summary.state,nonce,id,old?.sequence??-1,id,user,p.source,user,id),
+        .bind(p.sequence,p.recorded_at_ms,now,p.steps,p.source,p.fix?JSON.stringify(p.fix):null,summary.measured_steps,summary.eligible_steps,summary.state,nonce,id,old?.sequence??-1,id,user,p.source,RUNNING_TRENDS_ENABLED?1:0,user,id),
       ...(storeChestPoint ? [db.prepare(`INSERT INTO running_chest_points(session_id, sequence, latitude, longitude, captured_at)
         SELECT session_id, sequence, ?, ?, ? FROM running_motion WHERE session_id=? AND write_token=?`)
         .bind(chestFix?.latitude ?? null, chestFix?.longitude ?? null, chestFix?.captured_at_ms ?? now, id, nonce)] : []),

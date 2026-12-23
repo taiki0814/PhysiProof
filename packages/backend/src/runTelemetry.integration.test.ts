@@ -7,6 +7,10 @@ import app from './index';
 import {issueSession} from './services/authSession';
 import {purgeRunningTelemetry} from './services/runningRetention';
 import {runningTrendWindow,placeTrendResponseSchema,type RunTelemetry} from '@my-app/shared';
+// Archived place-statistics behavior remains covered without enabling it in production.
+vi.mock('@my-app/shared', async importOriginal => ({
+  ...await importOriginal<typeof import('@my-app/shared')>(), RUNNING_TRENDS_ENABLED: true,
+}));
 let DatabaseSync:any;try{DatabaseSync=createRequire(import.meta.url)('node:sqlite').DatabaseSync;}catch{}
 const sqlite=DatabaseSync?describe:describe.skip;
 const owner=randomUUID(),other=randomUUID();

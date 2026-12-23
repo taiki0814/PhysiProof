@@ -1,5 +1,5 @@
 import {useEffect,useRef,useState} from 'react';
-import {placeSharingSchema,runStepSummarySchema,type NativeRunState,type RunFix} from '@my-app/shared';
+import {runStepSummarySchema,type NativeRunState,type RunFix} from '@my-app/shared';
 import client from './hc';
 import {hasNativeRunBridge,nativeRunCommand} from './nativeRun';
 import {foregroundRequests} from './foregroundRequests';
@@ -115,10 +115,11 @@ export function useRunTelemetry(sessionId:string|null,isTracking:boolean,onNativ
   }
   useEffect(()=>{
     if(!sessionId||!isTracking)return;
+    if(!active.current&&!courseSelected&&!chestSelected)return;
     let disposed=false,pending:object|null=null,sharing=courseSelected||chestSelected;
     const snapshots=foregroundRequests(()=>document.visibilityState!=='hidden');
     const id=sessionId;
-    if(!active.current&&!sharing)void client.api.running.places.preferences.$get().then(async res=>{if(res.ok){sharing=placeSharingSchema.parse(await res.json()).sharing;if(sharing&&!disposed)void sample();}}).catch(()=>{});
+    // Browser telemetry is needed only for course/chest verification while trends are suspended.
     async function sample(final=false){
       if(disposed||completed.current||(!final&&finishing.current))return;
       const native=active.current;

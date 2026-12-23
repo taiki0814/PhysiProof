@@ -1274,3 +1274,15 @@ See docs/production-distance-rewards-qa-20261222.md. This is live Web/admin/play
 - Published dcbe328. Cloudflare deployment 51100120819 and verification 51100120821 succeeded. Production Web map loaded; the local browser connection to the isolated QA server timed out, so no browser run completion or tab-by-tab logins were measured.
 - Twelve focused online recovery, native bridge and completion tests passed. Physical Android and emulator UI execution were unavailable for this change.
 - In a disposable Worker/D1/KV fixture, five distinct accounts logged in concurrently and each retrieved its authenticated profile. Login responses took 172–173 ms in one local sample. The fixture passed 289 API checks, then the test database and fixture credentials were removed. No test account was created in production.
+
+# Pause running trends after home-PC sync (2026-12-23)
+
+Request: temporarily remove running trends and check home-PC Git updates. Routine release is authorized; automatic Drive updates remain stopped.
+
+- [x] Fetch origin/main and fast-forward d464c9b to aa5b8a3 (application dcbe328 plus release receipt); no conflict or local tracked changes. Preserve the new separate distance/territory completion outcomes.
+- [x] Remove player trends/admin passage-area entries and old deep-link access; prevent old settings from restoring the menu.
+- [x] Suspend aggregation, new opt-ins and new passage collection; retain withdrawal, running records, steps, anti-cheat, courses, chests and retention cleanup.
+- [x] Keep the archived aggregation tests explicitly isolated from the default disabled production configuration; add real-SQL tests for the suspension.
+- [ ] Complete checks and production release/visual verification. No native changes or APK rebuild expected. No Drive package generation or upload.
+
+Local verification:1460 tests/81 files plus startup10 passed; both TypeScript checks and production Vite build passed. Real disposable Worker/D1/KV passed341 checks, including disabled statistics, rejected opt-ins and supported consent withdrawal. Default-disabled real-SQL coverage verifies that legacy consents do not collect passages, native steps/anti-cheat survive, and old settings cannot restore the menus. Course and chest suites run with the production-disabled configuration. No production data edited. Production session remains available for post-deployment screen checks.

@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+// Temporarily suspended. Reintroducing statistics requires a consent review;
+// existing stored preferences must not silently restart location collection.
+export const RUNNING_TRENDS_ENABLED: boolean = false;
+export const RUNNING_TRENDS_PAUSED_MESSAGE = '走行傾向は現在停止中です。ランニング記録と歩数は引き続き利用できます。';
+
 export const RUNNING_TREND_MIN_PARTICIPANTS = 5;
 export const runningTrendQuerySchema = z.object({
   scope: z.enum(['personal', 'community']).default('community'),

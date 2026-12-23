@@ -6,6 +6,7 @@ import {runningTrendWindow,type RunningTrendResponse} from '@my-app/shared';
 import {RunningTrendChart} from './RunningTrendsSection';
 import ProfileVitalsForm from './ProfileVitalsForm';
 import {DASHBOARD_MENUS,dashboardMenuVisibility,initialDashboardTab} from '../lib/dashboardMenus';
+import {ADMIN_SECTIONS} from './AdminNavigation';
 
 const fixture=(scope:'personal'|'community'):RunningTrendResponse=>({
   ...runningTrendWindow(4),weeks:4,scope,timezone:'Asia/Tokyo',method:'run_starts',sharing:false,min_participants:5,
@@ -23,15 +24,15 @@ describe('independent running trends UI and navigation',()=>{
     expect(own).toContain('月曜日 0〜2時：0回');
   });
   it('uses a single menu set for desktop, mobile and admin, without retired deep links',()=>{
-    expect(DASHBOARD_MENUS.map(m=>m.key)).toEqual(['home','map','trends','uniform','meal','friends','team','ranking']);
-    expect(initialDashboardTab('?tab=trends')).toBe('trends');
-    for(const tab of ['chat','ai-predict','unknown'])expect(initialDashboardTab('?tab='+tab)).toBe('home');
-    expect(dashboardMenuVisibility({show_running_trends_menu:'false',show_chat_menu:'true'})).toMatchObject({trends:false,map:true});
+    expect(DASHBOARD_MENUS.map(m=>m.key)).toEqual(['home','map','uniform','meal','friends','team','ranking']);
+    for(const tab of ['trends','chat','ai-predict','unknown'])expect(initialDashboardTab('?tab='+tab)).toBe('home');
+    expect(dashboardMenuVisibility({show_running_trends_menu:'true',show_chat_menu:'true'})).not.toHaveProperty('trends');
+    expect(ADMIN_SECTIONS.map(section=>section.id)).not.toContain('running-places');
     const source=readFileSync(new URL('../pages/Dashboard.tsx',import.meta.url),'utf8');
     expect(source).toContain('<DashboardNavigation');
     expect(source).toContain('visibility={menuVisibility}');
     expect(source).not.toMatch(/import (ChatSection|AIPredictSection)/);
-    expect(source).toContain('<RunningTrendsSection');
+    expect(source).not.toContain('<RunningTrendsSection');
     expect(source).toContain('onVitalsSaved={handleVitalsSaved}');
   });
   it('keeps body values editable independently, optional and private with 16px mobile inputs',()=>{

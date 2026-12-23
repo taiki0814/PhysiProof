@@ -44,6 +44,16 @@ afterEach(() => {
 });
 
 describe('run telemetry lifecycle', () => {
+  it('does not start statistics preferences, browser uploads or polling for an ordinary Web run', async () => {
+    vi.stubGlobal('window', {});
+    const timer = vi.spyOn(globalThis, 'setInterval');
+    try {
+      // hc has no API mock here: an obsolete preferences request would fail this test.
+      const motion = useRunTelemetry(id, true, vi.fn(), vi.fn());
+      expect(timer).not.toHaveBeenCalled();
+      expect(await motion.finish()).toBeNull();
+    } finally { timer.mockRestore(); }
+  });
   it('returns the complete final native distance and time, rather than only drawing points', async () => {
     const final={...state,session_id:id,route:[[35,139],[35.1,139]],distance_m:12,elapsed_seconds:120};
     fixture(command => ({data:command.command==='finish'?final:

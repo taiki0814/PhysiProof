@@ -2,34 +2,37 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import type { D1Database } from '@cloudflare/workers-types';
 import { publicRunningPlaceSchema,runningPlaceListSchema,placeSharingSchema,placeTrendQuerySchema,
-  placeTrendResponseSchema,runningTrendWindow,type RunningTrendCell } from '@my-app/shared';
+  placeTrendResponseSchema,runningTrendWindow,RUNNING_TRENDS_ENABLED,RUNNING_TRENDS_PAUSED_MESSAGE,type RunningTrendCell } from '@my-app/shared';
 import { firebaseAuth } from '../middleware/auth';
 type Env={Bindings:{DB:D1Database};Variables:{firebaseUser:{sub:string}}};
 const place=(row:Record<string,unknown>)=>({...row,active:row.active===1});
 export const runningPlaceRoutes=new Hono<Env>().use('*',firebaseAuth)
   .get('/',async c=>{
+    if(!RUNNING_TRENDS_ENABLED)return c.json({error:RUNNING_TRENDS_PAUSED_MESSAGE},410);
     const rows=await c.env.DB.prepare('SELECT * FROM running_places WHERE active=1 ORDER BY name LIMIT 100').all<Record<string,unknown>>();
     return c.json(runningPlaceListSchema.parse({places:rows.results.map(place)}));
   })
   .get('/preferences',async c=>{
     const row=await c.env.DB.prepare('SELECT share_place_trends FROM users WHERE id=?').bind(c.get('firebaseUser').sub).first<{share_place_trends:number}>();
     if(!row)return c.json({error:'ユーザーが見つかりません。'},404);
-    return c.json({sharing:row.share_place_trends===1});
+    return c.json({sharing:RUNNING_TRENDS_ENABLED&&row.share_place_trends===1});
   })
   .put('/preferences',zValidator('json',placeSharingSchema),async c=>{
     const {sharing}=c.req.valid('json'),user=c.get('firebaseUser').sub,db=c.env.DB;
+    if(sharing&&!RUNNING_TRENDS_ENABLED)return c.json({error:RUNNING_TRENDS_PAUSED_MESSAGE},410);
     const results=await db.batch([
       db.prepare(`UPDATE users SET place_trends_epoch=place_trends_epoch+CASE WHEN share_place_trends<>? THEN 1 ELSE 0 END,
         place_trends_consented_at=CASE WHEN ?=0 THEN NULL WHEN share_place_trends=0 THEN strftime('%Y-%m-%dT%H:%M:%fZ','now') ELSE place_trends_consented_at END,share_place_trends=? WHERE id=?`).bind(sharing?1:0,sharing?1:0,sharing?1:0,user),
       // Also run this after opt-in: expired records have no useful purpose.
       db.prepare("DELETE FROM running_place_passages WHERE (?=0 AND user_id=?) OR julianday(bucket_at)<julianday('now','-56 days')").bind(sharing?1:0,user),
       // Browser location is needed only for consented statistics, unlike native anti-cheat.
-      db.prepare("UPDATE running_motion SET last_fix_json=NULL,steps=NULL WHERE ?=0 AND source='unavailable' AND session_id IN(SELECT id FROM running_sessions WHERE user_id=? AND course_id IS NULL)").bind(sharing?1:0,user),
+      db.prepare("UPDATE running_motion SET last_fix_json=NULL,steps=NULL WHERE ?=0 AND source='unavailable' AND session_id IN(SELECT id FROM running_sessions WHERE user_id=? AND course_id IS NULL AND chest_id IS NULL)").bind(sharing?1:0,user),
     ]);
     if(!results[0].meta.changes)return c.json({error:'ユーザーが見つかりません。'},404);
     return c.json({sharing});
   })
   .get('/trends',zValidator('query',placeTrendQuerySchema),async c=>{
+    if(!RUNNING_TRENDS_ENABLED)return c.json({error:RUNNING_TRENDS_PAUSED_MESSAGE},410);
     const db=c.env.DB,{place_id,weeks:raw}=c.req.valid('query'),weeks=Number(raw) as 4|8,window=runningTrendWindow(weeks);
     const row=await db.prepare('SELECT * FROM running_places WHERE id=? AND active=1').bind(place_id).first<Record<string,unknown>>();
     if(!row)return c.json({error:'集計場所が見つかりません。'},404);
@@ -52,6 +55,7 @@ export const runningPlaceRoutes=new Hono<Env>().use('*',firebaseAuth)
 export const adminRunningPlaceRoutes=new Hono<Env>().use('*',firebaseAuth).use('*',async(c,next)=>{
   const user=await c.env.DB.prepare('SELECT role FROM users WHERE id=?').bind(c.get('firebaseUser').sub).first<{role:string}>();
   if(user?.role!=='admin')return c.json({error:'管理者権限が必要です。'},403);
+  if(!RUNNING_TRENDS_ENABLED)return c.json({error:RUNNING_TRENDS_PAUSED_MESSAGE},410);
   await next();
 })
   .get('/',async c=>c.json(runningPlaceListSchema.parse({places:(await c.env.DB.prepare('SELECT * FROM running_places ORDER BY name LIMIT 100').all<Record<string,unknown>>()).results.map(place)})))

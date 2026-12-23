@@ -2,7 +2,7 @@ import { Hono } from 'hono';
 import { zValidator } from '@hono/zod-validator';
 import type { D1Database } from '@cloudflare/workers-types';
 import { runningTrendQuerySchema, runningTrendPreferenceSchema, runningTrendResponseSchema,
-  runningTrendWindow, RUNNING_TREND_MIN_PARTICIPANTS } from '@my-app/shared';
+  runningTrendWindow, RUNNING_TREND_MIN_PARTICIPANTS, RUNNING_TRENDS_ENABLED, RUNNING_TRENDS_PAUSED_MESSAGE } from '@my-app/shared';
 import type { RunningTrendCell } from '@my-app/shared';
 import { firebaseAuth } from '../middleware/auth';
 
@@ -11,6 +11,7 @@ type Group = { weekday: number; slot: number; runs: number; participants: number
 
 export const runningTrendRoutes = new Hono<Env>().use('*', firebaseAuth)
   .get('/', zValidator('query', runningTrendQuerySchema), async c => {
+    if (!RUNNING_TRENDS_ENABLED) return c.json({ error: RUNNING_TRENDS_PAUSED_MESSAGE }, 410);
     const { scope, weeks: rawWeeks } = c.req.valid('query');
     const weeks = Number(rawWeeks) as 4 | 8;
     const window = runningTrendWindow(weeks);
@@ -46,6 +47,7 @@ export const runningTrendRoutes = new Hono<Env>().use('*', firebaseAuth)
   })
   .put('/preferences', zValidator('json', runningTrendPreferenceSchema), async c => {
     const { sharing } = c.req.valid('json');
+    if (sharing && !RUNNING_TRENDS_ENABLED) return c.json({ error: RUNNING_TRENDS_PAUSED_MESSAGE }, 410);
     // Repeated opt-in does not backdate or extend consent; re-enabling starts anew.
     const updated = await c.env.DB.prepare(`UPDATE users SET running_trends_consented_at=CASE
         WHEN ?=0 THEN NULL WHEN share_running_trends=0 THEN strftime('%Y-%m-%dT%H:%M:%fZ','now')

@@ -1,11 +1,17 @@
 import { createRequire } from 'node:module';
 import { readFileSync, readdirSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { D1Database } from '@cloudflare/workers-types';
 import app from './index';
 import { issueSession } from './services/authSession';
 import { runningTrendWindow, runningTrendResponseSchema } from '@my-app/shared';
+
+// Retain the archived aggregation/consent regression coverage. The production
+// disabled configuration is tested separately in runningTrendsPaused.integration.test.ts.
+vi.mock('@my-app/shared', async importOriginal => ({
+  ...await importOriginal<typeof import('@my-app/shared')>(), RUNNING_TRENDS_ENABLED: true,
+}));
 
 let DatabaseSync: any;
 try { DatabaseSync=createRequire(import.meta.url)('node:sqlite').DatabaseSync; } catch {}
@@ -57,7 +63,7 @@ sqlite('real SQL running trends, consent and private body profile',()=>{
     expect(row('SELECT share_running_trends,running_trends_consented_at,current_weight,height FROM users WHERE id=?',viewer))
       .toMatchObject({share_running_trends:0,running_trends_consented_at:null,current_weight:65,height:170});
     expect(row("SELECT name FROM sqlite_master WHERE type='index' AND name='idx_running_trends_start'")).toBeTruthy();
-    expect(row("SELECT value FROM system_settings WHERE key='show_running_trends_menu'").value).toBe('true');
+    expect(row("SELECT value FROM system_settings WHERE key='show_running_trends_menu'").value).toBe('false');
   });
   it('requires real sessions for reads, preferences and body writes',async()=>{
     for(const auth of ['', 'test-token:'+viewer,'e30.fake.fake','0'.repeat(64)]){
