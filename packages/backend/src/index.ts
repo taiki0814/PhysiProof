@@ -679,7 +679,7 @@ const routes = androidApp
 
       const address = await reverseGeocode(data.latitude, data.longitude);
       const enemyMutations: D1PreparedStatement[] = [];
-      const lossNotifications: Array<{ userId: string; title: string; message: string }> = [];
+      const lossNotifications: Array<{ userId: string; title: string; subject: string; outcome: string }> = [];
       let didConquer = false;
 
       try {
@@ -740,7 +740,7 @@ const routes = androidApp
             const diff = difference(featureCollection([oldTurfPoly, captureShape]));
             if (!diff) {
               overwrittenIds.push(oldT.id);
-              lossNotifications.push({ userId: oldT.user_id, title: '🚨 領土完全制覇されました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）が「${attackerName}」によって完全に上書きされました。` });
+              lossNotifications.push({ userId: oldT.user_id, title: '🚨 領土完全制覇されました', subject: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）が`, outcome: '完全に上書きされました。' });
               continue;
             }
             const remainingAreaSqm = turfArea(diff);
@@ -748,14 +748,14 @@ const routes = androidApp
             const remainingCoords = getCoordsFromPoly(diff);
             if (remainingAreaSqm < 1 || remainingCoords.length < 3) {
               overwrittenIds.push(oldT.id);
-              lossNotifications.push({ userId: oldT.user_id, title: '🚨 領土完全制覇されました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）が「${attackerName}」によって完全に上書きされました。` });
+              lossNotifications.push({ userId: oldT.user_id, title: '🚨 領土完全制覇されました', subject: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）が`, outcome: '完全に上書きされました。' });
               continue;
             }
             opponentUpdates.push(
               db.prepare('UPDATE territories SET area_polygon = ?, area_sqm = ?, geometry_json = ? WHERE id = ?')
                 .bind(JSON.stringify(remainingCoords), remainingAreaSqm, JSON.stringify(diff.geometry), oldT.id)
             );
-            lossNotifications.push({ userId: oldT.user_id, title: '⚠️ 領土が削られました', message: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）の一部が「${attackerName}」によって削られました。` });
+            lossNotifications.push({ userId: oldT.user_id, title: '⚠️ 領土が削られました', subject: `あなたの領土（${oldT.address || '緯度 ' + oldT.latitude.toFixed(4) + ' 付近'}）の一部が`, outcome: '削られました。' });
           } catch (pe) {
             console.error('Failed to process old polygon:', pe);
           }
@@ -902,7 +902,7 @@ const routes = androidApp
 
         // Notifications/achievements are emitted only after the territory transaction succeeded.
         for (const notice of lossNotifications) {
-          await createTerritoryNotification(db, notice.userId, notice.title, notice.message, 'territory_lost');
+          await createTerritoryNotification(db, notice, user.sub, attackerName);
         }
         if (didConquer && await unlockAchievement(db, user.sub, 'conqueror')) newUnlocked.push('conqueror');
 
@@ -3786,12 +3786,19 @@ async function awardXp(db: D1Database, userId: string, xpAmount: number, claim?:
   };
 }
 
-async function createTerritoryNotification(db: D1Database, victimUserId: string, title: string, message: string, type: string) {
-  const notifId = crypto.randomUUID();
+async function createTerritoryNotification(
+  db: D1Database,
+  notice: {userId:string;title:string;subject:string;outcome:string},
+  attackerId: string,
+  attackerName: string,
+) {
   try {
-    await db.prepare('INSERT INTO notifications (id, user_id, title, message, type) VALUES (?, ?, ?, ?, ?)')
-      .bind(notifId, victimUserId, title, message, type)
-      .run();
+    await db.prepare(`INSERT INTO notifications (id, user_id, title, message, type)
+      SELECT ?, recipient.id, ?, CASE WHEN ${canViewTerritory('attacker.id','recipient.id')}
+        THEN ? ELSE ? END, 'territory_lost'
+      FROM (SELECT ? AS id) attacker CROSS JOIN (SELECT ? AS id) recipient`)
+      .bind(crypto.randomUUID(), notice.title, notice.subject+'「'+attackerName+'」によって'+notice.outcome,
+        notice.subject+notice.outcome, attackerId, notice.userId).run();
   } catch (e) {
     console.error('Failed to create territory notification:', e);
   }

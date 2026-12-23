@@ -184,6 +184,10 @@ describeSQLite('age and profile territory privacy', () => {
     const saved = await request('/territories',owner,'POST',payload);
     expect(saved.status, await saved.text()).toBe(200);
     expect(rows('SELECT * FROM personal_territory_history WHERE claim_key=?','run:'+session)).toHaveLength(1);
+    const notices=rows("SELECT message FROM notifications WHERE user_id=? AND type='territory_lost'",friend);
+    expect(notices).toHaveLength(1);
+    expect(notices[0].message).toContain('完全に上書きされました');
+    expect(notices[0].message).not.toContain('Owner');
     expect((await request('/territories',owner,'POST',payload)).status).toBe(409);
     sql('DELETE FROM territories WHERE user_id=?',owner);
     const history = await (await request(`/profiles/${owner}/territory-map?mode=history`)).json() as any;
